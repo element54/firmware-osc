@@ -1,6 +1,7 @@
 # The OSRP core of the firmware: lines and the device's side of a session,
 # without any hardware. Built as an ESP-IDF component on the device and as
-# a plain library for the tests on the host (see ../../host).
+# a plain library elsewhere: on the host for the tests (see ..) and in
+# ports without ESP-IDF.
 set(OSRP_SOURCES src/line.cpp src/device.cpp)
 
 if(ESP_PLATFORM)

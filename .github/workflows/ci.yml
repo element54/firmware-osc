@@ -14,7 +14,7 @@ jobs:
           submodules: true
       - name: Build the OSRP core, its tests and the simulator
         run: |
-          cmake -S esp32/host -B build/osc-host
+          cmake -S core -B build/osc-host
           cmake --build build/osc-host
       - name: Test the OSRP core against the test vectors
         run: ctest --test-dir build/osc-host --output-on-failure

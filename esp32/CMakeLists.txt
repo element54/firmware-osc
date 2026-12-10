@@ -2,8 +2,10 @@
 #
 # OSC firmware for the ESP32-C3 and ESP32-S3:
 # `idf.py set-target esp32c3 build` or `idf.py set-target esp32s3 build`.
-# The OSRP core is in components/osrp; its host tests are in host/.
+# The OSRP core, shared with other ports, is the component in ../core/osrp.
 cmake_minimum_required(VERSION 3.22)
+
+set(EXTRA_COMPONENT_DIRS "${CMAKE_CURRENT_LIST_DIR}/../core/osrp")
 
 set(PROJECT_VER "0.1.0")
 include($ENV{IDF_PATH}/tools/cmake/project.cmake)

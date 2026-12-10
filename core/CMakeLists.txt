@@ -1,8 +1,9 @@
-# Tests of the firmware's OSRP core on the host, against the language-neutral
-# test vectors in the osrp/ submodule, and a simulator that
-# speaks OSRP over TCP for trying a host without a board.
+# The firmware's OSRP core, shared by every port (esp32/ and those to come),
+# built on the host: its tests against the language-neutral test vectors in
+# the osrp/ submodule, and a simulator that speaks OSRP over TCP for trying a
+# host without a board.
 #
-#   cmake -S esp32/host -B build/osc-host
+#   cmake -S core -B build/osc-host
 #   cmake --build build/osc-host
 #   ctest --test-dir build/osc-host --output-on-failure
 cmake_minimum_required(VERSION 3.16)
@@ -14,12 +15,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Werror)
 endif()
 
-add_subdirectory(../components/osrp osrp)
+add_subdirectory(osrp)
 
 enable_testing()
 # The specification's test vectors; another folder may be given, e.g. a
 # checkout of the specification with changes not yet in the submodule.
-set(OSRP_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../osrp/test-vectors"
+set(OSRP_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../osrp/test-vectors"
     CACHE PATH "The OSRP test vectors")
 
 add_executable(osrp_tests tests/main.cpp tests/line_test.cpp tests/device_test.cpp

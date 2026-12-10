@@ -13,7 +13,7 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 | Part | State |
 | --- | --- |
-| OSRP core (`esp32/components/osrp`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
+| OSRP core (`core/osrp`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
 | Simulator on the host (`osc_sim`, OSRP over TCP) | done |
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Firmware update, Bluetooth LE | later |
@@ -22,20 +22,22 @@ It runs on the ESP32-C3 and the ESP32-S3; the first board is an ESP32-C3.
 Boards with inputs and relays of their own are chosen when building
 (`menuconfig`, "OSC board"): so far the Waveshare ESP32-S3-ETH-8DI-8RO and
 its PoE version ESP32-S3-POE-ETH-8DI-8RO.
-The core has no hardware code, so other
-ESP32 chips (and other microcontrollers) only need the glue.
+The core has no hardware code and lives outside `esp32/`, so other
+ESP32 chips and other microcontrollers (a port sits beside `esp32/`)
+only need the glue.
 
 ## Layout
 
-- `esp32/components/osrp/`: the OSRP core in C++17 without hardware; an
-  ESP-IDF component on the device, a plain library on the host. The
+- `core/osrp/`: the OSRP core in C++17 without hardware, shared by every
+  port; an ESP-IDF component in `esp32/`, a plain library elsewhere. The
   firmware hands it the host's lines, the input edges and the time
   (`osrp::Device`) and reaches the pins and the flash through
   `osrp::Hardware` and `osrp::Storage`.
-- `esp32/host/`: the tests of the core, against the language-neutral
+- `core/`: the tests of the core on the host, against the language-neutral
   [test vectors](https://github.com/element54/osrp/tree/main/test-vectors) of the
   OSRP specification (the `osrp/` submodule): the lines, and whole
   conversations with a host played line by line. Also the simulator.
+- `esp32/`: the ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`main/`).
 
 ## Tests and simulator on the host
 
@@ -45,7 +47,7 @@ Needs CMake and a C++17 compiler. The test vectors come from the
 `git submodule update --init` in a clone made without.
 
 ```sh
-cmake -S esp32/host -B build/osc-host
+cmake -S core -B build/osc-host
 cmake --build build/osc-host
 ctest --test-dir build/osc-host --output-on-failure
 ```
