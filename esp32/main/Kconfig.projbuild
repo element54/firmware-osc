@@ -11,7 +11,7 @@ config OSC_BOARD_GENERIC
     bool "Any ESP32-C3 or ESP32-S3 board (the chip's free GPIOs)"
 
 config OSC_BOARD_WAVESHARE_ETH_8DI_8RO
-    bool "Waveshare ESP32-S3-ETH-8DI-8RO (8 inputs, 8 relays)"
+    bool "Waveshare ESP32-S3-ETH-8DI-8RO or ESP32-S3-POE-ETH-8DI-8RO (8 inputs, 8 relays)"
     depends on IDF_TARGET_ESP32S3
 
 endchoice

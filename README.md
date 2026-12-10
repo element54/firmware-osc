@@ -20,7 +20,8 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 It runs on the ESP32-C3 and the ESP32-S3; the first board is an ESP32-C3.
 Boards with inputs and relays of their own are chosen when building
-(`menuconfig`, "OSC board"): so far the Waveshare ESP32-S3-ETH-8DI-8RO.
+(`menuconfig`, "OSC board"): so far the Waveshare ESP32-S3-ETH-8DI-8RO and
+its PoE version ESP32-S3-POE-ETH-8DI-8RO.
 The core has no hardware code, so other
 ESP32 chips (and other microcontrollers) only need the glue.
 
@@ -120,7 +121,8 @@ the DevKitC-1's USB-UART bridge is wired to them, and the ROM prints its
 boot messages on 43 while the chip starts). Modules with 1.8 V flash (e.g.
 N16R16VA) run GPIO 47 at 1.8 V.
 
-**Waveshare ESP32-S3-ETH-8DI-8RO:** built with
+**Waveshare ESP32-S3-ETH-8DI-8RO and ESP32-S3-POE-ETH-8DI-8RO** (the same
+pins; module ESP32-S3-WROOM-1U-N16R8): built with
 
 ```sh
 idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults" \

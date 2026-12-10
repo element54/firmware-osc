@@ -28,7 +28,8 @@ void edge_isr(void* arg) {
 }
 
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
-// Waveshare ESP32-S3-ETH-8DI-8RO. Its digital inputs DI1–DI8 are GPIO 4–11
+// Waveshare ESP32-S3-ETH-8DI-8RO, and its PoE version
+// ESP32-S3-POE-ETH-8DI-8RO with the same pins. Its digital inputs DI1–DI8 are GPIO 4–11
 // (with pull-up; an energised input reads low). Its relays are on a
 // TCA9554 expander (I2C on GPIO 42 and 41, address 0x20), relay n on port
 // n − 1, high = on; OSRP numbers them 49–56, past the chip's own GPIOs.

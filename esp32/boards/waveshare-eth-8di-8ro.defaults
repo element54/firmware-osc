@@ -1,4 +1,5 @@
-# Waveshare ESP32-S3-ETH-8DI-8RO: build with
+# Waveshare ESP32-S3-ETH-8DI-8RO and its PoE version ESP32-S3-POE-ETH-8DI-8RO
+# (the same pins): build with
 #   idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults" \
 #     set-target esp32s3 build
 CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO=y
