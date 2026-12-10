@@ -17,10 +17,15 @@ endif()
 add_subdirectory(../components/osrp osrp)
 
 enable_testing()
-add_executable(osrp_tests tests/main.cpp tests/line_test.cpp tests/device_test.cpp)
+# The specification's test vectors; another folder may be given, e.g. a
+# checkout of the specification with changes not yet in the submodule.
+set(OSRP_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../osrp/test-vectors"
+    CACHE PATH "The OSRP test vectors")
+
+add_executable(osrp_tests tests/main.cpp tests/line_test.cpp tests/device_test.cpp
+                          tests/session_test.cpp)
 target_link_libraries(osrp_tests PRIVATE osrp)
-target_compile_definitions(osrp_tests PRIVATE
-  OSRP_VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/../../osrp/test-vectors")
+target_compile_definitions(osrp_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}")
 add_test(NAME osrp_tests COMMAND osrp_tests)
 
 if(UNIX)

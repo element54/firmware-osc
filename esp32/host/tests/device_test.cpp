@@ -202,6 +202,10 @@ TEST(a_configuration_that_does_not_fit_leaves_the_old_one) {
   CHECK_EQ(bench.ask("CFG IN 9"), std::string("ERR no_such_pin"));
   CHECK_EQ(bench.ask("CFG OUT 46"), std::string("ERR pin_cannot"));
   bench.ask("CFG IN 4");
+  // A refused line spoils the collection: the first refusal is the answer.
+  CHECK_EQ(bench.ask("CFG END"), std::string("ERR bad_args"));
+  bench.ask("CFG BEGIN");
+  bench.ask("CFG IN 4");
   bench.ask("CFG OUT 4");
   CHECK_EQ(bench.ask("CFG END"), std::string("ERR pin_in_use"));
   bench.ask("CFG BEGIN");

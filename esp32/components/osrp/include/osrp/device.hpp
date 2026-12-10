@@ -202,6 +202,9 @@ class Device {
 
   Config config_;
   std::optional<Config> collecting_;
+  /// The error of the first configuration line refused while collecting,
+  /// which spoils the collection.
+  const char* spoiled_ = nullptr;
   bool safe_ = false;
 
   bool open_ = false;
@@ -221,6 +224,8 @@ class Device {
   std::vector<std::string> last_answer_;
 
   std::string output_;
+  /// While a command is carried out: events wait until its response is out.
+  bool answering_ = false;
 };
 
 /// The checksum of a configuration as the specification defines it.

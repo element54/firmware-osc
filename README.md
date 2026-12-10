@@ -31,7 +31,8 @@ ESP32 chips (and other microcontrollers) only need the glue.
   `osrp::Hardware` and `osrp::Storage`.
 - `esp32/host/`: the tests of the core, against the language-neutral
   [test vectors](https://github.com/element54/osrp/tree/main/test-vectors) of the
-  OSRP specification (the `osrp/` submodule), and the simulator.
+  OSRP specification (the `osrp/` submodule): the lines, and whole
+  conversations with a host played line by line. Also the simulator.
 
 ## Tests and simulator on the host
 

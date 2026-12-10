@@ -166,7 +166,9 @@ void Device::receive(std::string_view text, Micros now) {
     for (const std::string& answer : last_answer_) output_ += answer + "\n";
     return;
   }
+  answering_ = true;
   Answer answer = command(line.fields, now);
+  answering_ = false;
   last_command_ = line.number;
   last_answer_.clear();
   for (auto& data : answer.data) {
@@ -176,7 +178,8 @@ void Device::receive(std::string_view text, Micros now) {
   Line final{Kind::Response, line.number, std::move(answer.final)};
   last_answer_.push_back(final.encode());
   for (const std::string& reply : last_answer_) output_ += reply + "\n";
-  // Events after the answer, e.g. those a START asked for.
+  // Events after the answer, e.g. those a START asked for or a RELEASE
+  // caused.
   send_events(now);
 }
 
@@ -287,6 +290,7 @@ Device::Answer Device::configure(const std::vector<std::string>& words, Micros n
   const std::string& what = words[1];
   if (what == "BEGIN") {
     collecting_ = Config{};
+    spoiled_ = nullptr;
     return Answer{{}, {"OK"}};
   }
   if (what == "CLEAR") {
@@ -302,9 +306,12 @@ Device::Answer Device::configure(const std::vector<std::string>& words, Micros n
       std::string_view key, value;
       if (key_value(words[i], key, value) && key == "save") save = value == "1";
     }
-    if (save && storage_ == nullptr) return err("unsupported");
     Config config = std::move(*collecting_);
     collecting_.reset();
+    const char* spoiled = spoiled_;
+    spoiled_ = nullptr;
+    if (spoiled != nullptr) return err(spoiled);
+    if (save && storage_ == nullptr) return err("unsupported");
     if (const char* problem = check(config)) return err(problem);
     config.checksum = osrp::config_checksum(config.text);
     if (save && !storage_->save("cfg", config.text)) return err("storage");
@@ -313,7 +320,10 @@ Device::Answer Device::configure(const std::vector<std::string>& words, Micros n
   }
   if (!collecting_) return err("not_configured");
   const std::vector<std::string> line(words.begin() + 1, words.end());
-  if (const char* problem = add_line(*collecting_, line)) return err(problem);
+  if (const char* problem = add_line(*collecting_, line)) {
+    if (spoiled_ == nullptr) spoiled_ = problem;
+    return err(problem);
+  }
   return Answer{{}, {"OK"}};
 }
 
@@ -477,8 +487,11 @@ Device::Answer Device::start(const std::vector<std::string>& words, Micros now) 
   session_ = true;
   ack_wait_since_ = now;
   Answer answer;
-  for (const Input& input : config_.inputs) {
-    answer.data.push_back({"LEVEL", std::to_string(input.pin), level_text(input.reported)});
+  std::vector<std::pair<uint8_t, Level>> levels;
+  for (const Input& input : config_.inputs) levels.emplace_back(input.pin, input.reported);
+  std::sort(levels.begin(), levels.end());
+  for (const auto& [pin, level] : levels) {
+    answer.data.push_back({"LEVEL", std::to_string(pin), level_text(level)});
   }
   answer.final = {"OK"};
   if (lost > 0) answer.final.push_back("lost=" + std::to_string(lost));
@@ -665,7 +678,7 @@ void Device::push_event(std::string text, Micros now) {
 }
 
 void Device::send_events(Micros now) {
-  if (!session_ || !open_) return;
+  if (!session_ || !open_ || answering_) return;
   if (acked_ == sent_upto_) ack_wait_since_ = now;
   for (const Event& event : buffer_) {
     if (event.seq <= sent_upto_) continue;
