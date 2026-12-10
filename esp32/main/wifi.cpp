@@ -8,6 +8,7 @@
 #include <cstring>
 #include <mutex>
 
+#include "board.hpp"
 #include "driver/gpio.h"
 #include "esp_event.h"
 #include "esp_http_server.h"
@@ -27,7 +28,6 @@ namespace {
 
 constexpr const char* kTag = "osc-wifi";
 constexpr int64_t kJoinTimeout = 20'000'000;
-constexpr gpio_num_t kBootButton = GPIO_NUM_9;
 constexpr uint16_t kOsrpPort = 7350;
 
 NvsStorage settings("wifi");
@@ -253,14 +253,14 @@ void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
 
 void button_task(void*) {
   gpio_config_t config = {};
-  config.pin_bit_mask = 1ULL << kBootButton;
+  config.pin_bit_mask = 1ULL << boot_button();
   config.mode = GPIO_MODE_INPUT;
   config.pull_up_en = GPIO_PULLUP_ENABLE;
   gpio_config(&config);
   int held = 0;
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(100));
-    held = gpio_get_level(kBootButton) == 0 ? held + 1 : 0;
+    held = gpio_get_level(boot_button()) == 0 ? held + 1 : 0;
     if (held == 50) {
       ESP_LOGW(kTag, "BOOT held: Wi-Fi settings forgotten");
       settings.erase("ssid");

@@ -42,3 +42,26 @@ jobs:
             esp32/build/bootloader/bootloader.bin
             esp32/build/partition_table/partition-table.bin
             esp32/build/flash_args
+
+  firmware-esp32s3:
+    name: Firmware (ESP32-S3)
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Build the firmware
+        working-directory: esp32
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32s3 build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-esp32s3
+          path: |
+            esp32/build/osc.bin
+            esp32/build/bootloader/bootloader.bin
+            esp32/build/partition_table/partition-table.bin
+            esp32/build/flash_args

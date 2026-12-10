@@ -28,12 +28,34 @@ void edge_isr(void* arg) {
 
 }  // namespace
 
+#if CONFIG_IDF_TARGET_ESP32C3
+// Left out: GPIO 0 (OSRP has no pin 0), 2 and 8 (strapping pins, often an
+// LED on 8), 9 (the BOOT button), 11 (flash supply), 12–17 (flash), 18 and
+// 19 (USB). 20 and 21 are the UART pins, free since there is no console.
+constexpr uint8_t kTrackPins[] = {1, 3, 4, 5, 6, 7, 10, 20, 21};
+constexpr gpio_num_t kBootButton = GPIO_NUM_9;
+#elif CONFIG_IDF_TARGET_ESP32S3
+// Left out: GPIO 0 (OSRP has no pin 0; also the BOOT button), 3, 45 and 46
+// (strapping pins), 19 and 20 (USB), 26–32 (flash), 33–37 (octal flash or
+// PSRAM on many modules), 38 and 48 (the RGB LED of DevKitC-1 boards). 43
+// and 44 are the UART pins, free since there is no console.
+constexpr uint8_t kTrackPins[] = {1,  2,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14,
+                                  15, 16, 17, 18, 21, 39, 40, 41, 42, 43, 44, 47};
+constexpr gpio_num_t kBootButton = GPIO_NUM_0;
+#else
+#error "OSC supports the ESP32-C3 and the ESP32-S3"
+#endif
+
 std::vector<osrp::PinInfo> track_pins() {
   std::vector<osrp::PinInfo> pins;
-  for (uint8_t id : {1, 3, 4, 5, 6, 7, 10, 20, 21}) {
+  for (uint8_t id : kTrackPins) {
     pins.push_back({id, "GPIO" + std::to_string(id), true, true, true, true});
   }
   return pins;
+}
+
+gpio_num_t boot_button() {
+  return kBootButton;
 }
 
 osrp::Identity identity() {

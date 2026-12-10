@@ -4,12 +4,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-OSC (Open Slot Central) is open firmware for a slot-car track controller that speaks OSRP, the Open Slot Racing Protocol. It is C++17 with ESP-IDF; the first board is an ESP32-C3. Race management software such as SlotPilot (https://github.com/element54/slotpilot) talks to it over USB or TCP. `README.md` describes it for users.
+OSC (Open Slot Central) is open firmware for a slot-car track controller that speaks OSRP, the Open Slot Racing Protocol. It is C++17 with ESP-IDF and runs on the ESP32-C3 (the first board) and the ESP32-S3. Race management software such as SlotPilot (https://github.com/element54/slotpilot) talks to it over USB or TCP. `README.md` describes it for users.
 
 - `osrp/` is a Git submodule: the OSRP specification (`README.md`, CC-BY-4.0) with language-neutral test vectors (`test-vectors/`, CC0: CRCs and parsed lines), from https://github.com/element54/osrp. The specification is the only source of truth: this firmware and every host are tested against it, not against each other. Clone with `--recurse-submodules` or run `git submodule update --init`. A protocol change is made in the specification first (commit and push in its repository), then the submodule commit is committed here with the firmware change.
 - `esp32/components/osrp/` is the OSRP core without hardware (`osrp::Device`, reaching the pins and the flash through `osrp::Hardware` and `osrp::Storage`): an ESP-IDF component on the device, a plain library on the host.
 - `esp32/host/` builds the core on the host with CMake: its tests against the test vectors (no test framework but its own `check.hpp`) and `osc_sim`, the core on TCP with simulated pins (Unix only).
-- `esp32/main/` is the ESP-IDF firmware: one task owns the `osrp::Device` and is fed through queues by the GPIO interrupt (edges stamped there), USB Serial/JTAG (no console; ESP-IDF logs become OSRP log lines) and TCP (`messages.hpp`); Wi-Fi joins the network stored in NVS or opens a setup access point with a page, and announces the device by mDNS (the `espressif/mdns` component, pinned in `dependencies.lock`). The pins a track may use are in `board.cpp`.
+- `esp32/main/` is the ESP-IDF firmware: one task owns the `osrp::Device` and is fed through queues by the GPIO interrupt (edges stamped there), USB Serial/JTAG (no console; ESP-IDF logs become OSRP log lines) and TCP (`messages.hpp`); Wi-Fi joins the network stored in NVS or opens a setup access point with a page, and announces the device by mDNS (the `espressif/mdns` component, pinned in `dependencies.lock`). The pins a track may use and the BOOT button are chosen per chip in `board.cpp` (`CONFIG_IDF_TARGET_*`); any other chip fails to build.
 - Firmware update over OSRP needs authentication (HMAC challenge with a key per device, first set over a cable only).
 
 ## Commands
@@ -28,10 +28,10 @@ Firmware: ESP-IDF 6.1, installed under `/opt/esp-idf` on the development machine
 ```sh
 . /opt/esp-idf/export.sh
 cd esp32
-idf.py set-target esp32c3 build
+idf.py set-target esp32c3 build     # or esp32s3; a new target starts the build afresh
 ```
 
-`.github/workflows/ci.yml` runs on every push and pull request: the host tests (job `host`) and the firmware built in the `espressif/idf` image (job `firmware-esp32c3`, binaries kept as an artifact).
+`.github/workflows/ci.yml` runs on every push and pull request: the host tests (job `host`) and the firmware built in the `espressif/idf` image (jobs `firmware-esp32c3` and `firmware-esp32s3`, binaries kept as artifacts).
 
 ## Conventions
 

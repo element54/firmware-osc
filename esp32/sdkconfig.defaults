@@ -1,5 +1,5 @@
-# The first board is an ESP32-C3 with 4 MB flash.
-CONFIG_IDF_TARGET="esp32c3"
+# The chip comes from `idf.py set-target` (esp32c3 or esp32s3). 4 MB of
+# flash is the least either board has; larger flash works as well.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
 

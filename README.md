@@ -15,10 +15,11 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | --- | --- |
 | OSRP core (`esp32/components/osrp`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
 | Simulator on the host (`osc_sim`, OSRP over TCP) | done |
-| ESP-IDF firmware for the ESP32-C3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
+| ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Firmware update, Bluetooth LE | later |
 
-The first board is an ESP32-C3. The core has no hardware code, so other
+It runs on the ESP32-C3 and the ESP32-S3; the first board is an ESP32-C3.
+The core has no hardware code, so other
 ESP32 chips (and other microcontrollers) only need the glue.
 
 ## Layout
@@ -61,7 +62,7 @@ against it, run by hand in a SlotPilot checkout:
 with the simulator running and cars passing pin 4. The specification and its
 test vectors are what both sides must meet; this test is only a check.
 
-## Building and flashing (ESP32-C3)
+## Building and flashing
 
 Needs [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 6.1 or
 newer. The mDNS component is fetched from the ESP Component Registry on the
@@ -70,12 +71,13 @@ first build (`dependencies.lock` pins its version).
 ```sh
 . $IDF_PATH/export.sh
 cd esp32
-idf.py set-target esp32c3     # once
+idf.py set-target esp32c3     # once; esp32s3 for an ESP32-S3
 idf.py build
-idf.py -p /dev/ttyACM0 flash  # the C3's own USB port
+idf.py -p /dev/ttyACM0 flash  # the chip's own USB port
 ```
 
-CI builds it in Espressif's `espressif/idf` image and keeps the binaries as
+Changing the chip means a new `set-target` (it starts the build afresh).
+CI builds both in Espressif's `espressif/idf` image and keeps the binaries as
 an artifact.
 
 USB Serial/JTAG speaks only OSRP: the firmware has no console. Its log
@@ -88,18 +90,28 @@ Without a network stored, or when it cannot join for 20 s, the controller
 opens an open access point of its own, `OSC-<last four digits of the uid>`.
 Join it and open http://192.168.4.1/ to enter the network's name and
 password; the controller restarts and joins it, and the access point is
-gone. Holding the BOOT button for 5 seconds forgets the network.
+gone. Holding the BOOT button (GPIO 9 on the C3, GPIO 0 on the S3) for 5 seconds
+forgets the network.
 
 Once joined, it is `osrp-<uid>.local`, listens on TCP port 7350 and
 announces itself by mDNS (`_osrp._tcp`), so SlotPilot finds it by its uid.
 A host on USB and one on TCP do not share the device: a new TCP connection
 takes over, and so does a host on USB that says `HELLO`.
 
-## ESP32-C3 pins
+## Pins
 
-OSRP numbers pins by their GPIO number. Offered to a track: GPIO 1, 3, 4, 5,
-6, 7, 10, 20 and 21, each as input (with pull-up or pull-down) or output.
-Not offered: GPIO 0 (OSRP has no pin 0), 2 and 8 (strapping pins; many
-boards have an LED on 8), 9 (the BOOT button, see above), 11 (flash supply),
-12–17 (flash), 18 and 19 (USB). GPIO 20 and 21 are the UART pins, free
-because the firmware has no console.
+OSRP numbers pins by their GPIO number. Each is offered as input (with
+pull-up or pull-down) or output.
+
+**ESP32-C3:** GPIO 1, 3, 4, 5, 6, 7, 10, 20 and 21. Not offered: GPIO 0
+(OSRP has no pin 0), 2 and 8 (strapping pins; many boards have an LED on 8),
+9 (the BOOT button, see above), 11 (flash supply), 12–17 (flash), 18 and 19
+(USB). GPIO 20 and 21 are the UART pins, free because the firmware has no
+console.
+
+**ESP32-S3:** GPIO 1, 2, 4–18, 21, 39–44 and 47. Not offered: GPIO 0 (OSRP
+has no pin 0; also the BOOT button, see above), 3, 45 and 46 (strapping
+pins), 19 and 20 (USB), 26–32 (flash), 33–37 (octal flash or PSRAM on many
+modules), 38 and 48 (the RGB LED of DevKitC-1 boards). GPIO 43 and 44 are
+the UART pins, free because the firmware has no console; the ROM still
+prints its boot messages on 43 while the chip starts.

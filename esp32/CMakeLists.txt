@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# OSC firmware for the ESP32-C3: `idf.py set-target esp32c3 build`.
+# OSC firmware for the ESP32-C3 and ESP32-S3:
+# `idf.py set-target esp32c3 build` or `idf.py set-target esp32s3 build`.
 # The OSRP core is in components/osrp; its host tests are in host/.
 cmake_minimum_required(VERSION 3.22)
 

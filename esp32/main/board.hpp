@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The ESP32-C3's pins for OSRP and what the device says about itself.
+// The pins each supported chip offers OSRP (ESP32-C3, ESP32-S3) and what
+// the device says about itself.
 
 #pragma once
 
 #include <vector>
 
+#include "driver/gpio.h"
 #include "osrp/device.hpp"
 
 namespace osc {
 
-/// The pins a track may use, numbered by GPIO. Left out: GPIO 0 (OSRP has
-/// no pin 0), 2 and 8 (strapping pins, often an LED on 8), 9 (the BOOT
-/// button, which resets the Wi-Fi settings), 11 (flash supply), 12–17
-/// (flash), 18 and 19 (USB).
+/// The pins a track may use, numbered by GPIO; `board.cpp` says per chip
+/// which and why the others are left out.
 std::vector<osrp::PinInfo> track_pins();
+
+/// The BOOT button, which held for 5 s forgets the Wi-Fi settings.
+gpio_num_t boot_button();
 
 /// Firmware version, board, uid (the factory MAC address in hex) and a
 /// random boot number.
