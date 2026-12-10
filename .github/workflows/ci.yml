@@ -1,0 +1,44 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  host:
+    name: OSRP core (host)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Build the OSRP core, its tests and the simulator
+        run: |
+          cmake -S esp32/host -B build/osc-host
+          cmake --build build/osc-host
+      - name: Test the OSRP core against the test vectors
+        run: ctest --test-dir build/osc-host --output-on-failure
+
+  firmware-esp32c3:
+    name: Firmware (ESP32-C3)
+    runs-on: ubuntu-24.04
+    # Espressif's own image: ESP-IDF and its tools, nothing to install.
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Build the firmware
+        working-directory: esp32
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py set-target esp32c3 build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-esp32c3
+          path: |
+            esp32/build/osc.bin
+            esp32/build/bootloader/bootloader.bin
+            esp32/build/partition_table/partition-table.bin
+            esp32/build/flash_args
