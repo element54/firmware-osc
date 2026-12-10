@@ -1,0 +1,12 @@
+{
+  "name": "osrp",
+  "version": "0.1.0",
+  "description": "The OSRP core of the OSC firmware, without hardware: lines and the device's side of a session.",
+  "license": "GPL-3.0-or-later",
+  "frameworks": "*",
+  "platforms": "*",
+  "build": {
+    "srcDir": "src",
+    "includeDir": "include"
+  }
+}

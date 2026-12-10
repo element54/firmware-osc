@@ -16,15 +16,17 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | OSRP core (`core/osrp`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
 | Simulator on the host (`osc_sim`, OSRP over TCP) | done |
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
+| Arduino Due firmware (`arduino-due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
 | Firmware update, Bluetooth LE | later |
 
-It runs on the ESP32-C3 and the ESP32-S3; the first board is an ESP32-C3.
+It runs on the ESP32-C3, the ESP32-S3 and the Arduino Due; the first board
+is an ESP32-C3.
 Boards with inputs and relays of their own are chosen when building
 (`menuconfig`, "OSC board"): so far the Waveshare ESP32-S3-ETH-8DI-8RO and
 its PoE version ESP32-S3-POE-ETH-8DI-8RO.
-The core has no hardware code and lives outside `esp32/`, so other
-ESP32 chips and other microcontrollers (a port sits beside `esp32/`)
-only need the glue.
+The core has no hardware code and lives outside the ports, so other
+ESP32 chips and other microcontrollers (a port sits beside `esp32/` and
+`arduino-due/`) only need the glue.
 
 ## Layout
 
@@ -38,6 +40,9 @@ only need the glue.
   OSRP specification (the `osrp/` submodule): the lines, and whole
   conversations with a host played line by line. Also the simulator.
 - `esp32/`: the ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`main/`).
+- `arduino-due/`: the firmware for the Arduino Due, built with PlatformIO
+  on the Arduino core; the OSRP core is a library to it
+  (`core/osrp/library.json`).
 
 ## Tests and simulator on the host
 
@@ -139,3 +144,40 @@ switches within a fraction of a millisecond rather than microseconds.
 Every other GPIO belongs to the board (Ethernet, RS485, LED, clock,
 buzzer, SD card). Ethernet is not used yet: the board joins Wi-Fi like any
 other.
+
+## Arduino Due
+
+Needs [PlatformIO](https://platformio.org/) (it fetches the toolchain and
+the Arduino core on the first build):
+
+```sh
+cd arduino-due
+pio run                                       # build
+pio run -t upload --upload-port /dev/ttyACM0  # flash
+```
+
+The Due has two USB ports, and each has a job:
+
+- **Programming port** (next to the power jack): only for flashing, with
+  `bossac` through `pio run -t upload`. Opening it resets the Due, so it
+  carries no OSRP.
+- **Native USB port**: OSRP. Opening it does not reset the board, so a host
+  that lost the connection for a moment carries on where it was. The
+  firmware itself provides the port, so it is gone while the Due
+  restarts. Point SlotPilot's `osrp_serial` at this port.
+
+Flashing erases the whole flash, and with it the configuration and name
+stored there; the host sends the configuration again when it next
+connects.
+
+**Pins:** OSRP numbers them as the Arduino does and names them so: D2–D53,
+and A0–A11 as 54–65. Each is offered as input (with pull-up; the chip has
+no pull-downs) or output. Not offered: D0 and D1 (the programming port's
+serial line), DAC0 and DAC1, CANRX and CANTX.
+
+- The Due runs at **3.3 V and its pins are not 5 V tolerant**: a sensor or
+  button must not put more than 3.3 V on a pin.
+- A pin drives only a few milliamps: switch relays through a driver or a
+  relay module made for 3.3 V logic.
+- D13 carries the on-board LED; D20 and D21 (SDA, SCL) have 1.5 kΩ
+  pull-ups to 3.3 V on the board.

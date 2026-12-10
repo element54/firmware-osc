@@ -89,3 +89,23 @@ jobs:
             esp32/build/bootloader/bootloader.bin
             esp32/build/partition_table/partition-table.bin
             esp32/build/flash_args
+
+  firmware-arduino-due:
+    name: Firmware (Arduino Due)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install PlatformIO
+        run: pip install "platformio>=6.1,<7"
+      - name: Build the firmware
+        working-directory: arduino-due
+        run: pio run
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-arduino-due
+          path: arduino-due/.pio/build/due/firmware.bin
