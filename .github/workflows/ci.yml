@@ -65,3 +65,27 @@ jobs:
             esp32/build/bootloader/bootloader.bin
             esp32/build/partition_table/partition-table.bin
             esp32/build/flash_args
+
+  firmware-waveshare-eth-8di-8ro:
+    name: Firmware (Waveshare ESP32-S3-ETH-8DI-8RO)
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v6.1.1
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - name: Build the firmware
+        working-directory: esp32
+        shell: bash
+        run: |
+          . "$IDF_PATH/export.sh"
+          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults" \
+            set-target esp32s3 build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-waveshare-eth-8di-8ro
+          path: |
+            esp32/build/osc.bin
+            esp32/build/bootloader/bootloader.bin
+            esp32/build/partition_table/partition-table.bin
+            esp32/build/flash_args

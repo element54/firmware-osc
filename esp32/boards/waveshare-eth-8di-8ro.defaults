@@ -1,0 +1,4 @@
+# Waveshare ESP32-S3-ETH-8DI-8RO: build with
+#   idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults" \
+#     set-target esp32s3 build
+CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO=y

@@ -19,6 +19,8 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | Firmware update, Bluetooth LE | later |
 
 It runs on the ESP32-C3 and the ESP32-S3; the first board is an ESP32-C3.
+Boards with inputs and relays of their own are chosen when building
+(`menuconfig`, "OSC board"): so far the Waveshare ESP32-S3-ETH-8DI-8RO.
 The core has no hardware code, so other
 ESP32 chips (and other microcontrollers) only need the glue.
 
@@ -117,3 +119,19 @@ modules), 38 and 48 (the RGB LED of DevKitC-1 boards), 43 and 44 (UART0:
 the DevKitC-1's USB-UART bridge is wired to them, and the ROM prints its
 boot messages on 43 while the chip starts). Modules with 1.8 V flash (e.g.
 N16R16VA) run GPIO 47 at 1.8 V.
+
+**Waveshare ESP32-S3-ETH-8DI-8RO:** built with
+
+```sh
+idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults" \
+  set-target esp32s3 build
+```
+
+it offers its digital inputs DI1–DI8 as pins 4–11 (inputs only, with
+pull-up; an energised input reads `L`, so wire them active low) and its
+relays 1–8 as pins 49–56 (outputs only, `H` = relay on), which sit on a
+TCA9554 I/O expander on I2C. A link from an input to a relay therefore
+switches within a fraction of a millisecond rather than microseconds.
+Every other GPIO belongs to the board (Ethernet, RS485, LED, clock,
+buzzer, SD card). Ethernet is not used yet: the board joins Wi-Fi like any
+other.
