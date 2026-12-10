@@ -37,10 +37,11 @@ constexpr gpio_num_t kBootButton = GPIO_NUM_9;
 #elif CONFIG_IDF_TARGET_ESP32S3
 // Left out: GPIO 0 (OSRP has no pin 0; also the BOOT button), 3, 45 and 46
 // (strapping pins), 19 and 20 (USB), 26–32 (flash), 33–37 (octal flash or
-// PSRAM on many modules), 38 and 48 (the RGB LED of DevKitC-1 boards). 43
-// and 44 are the UART pins, free since there is no console.
-constexpr uint8_t kTrackPins[] = {1,  2,  4,  5,  6,  7,  8,  9,  10, 11, 12, 13, 14,
-                                  15, 16, 17, 18, 21, 39, 40, 41, 42, 43, 44, 47};
+// PSRAM on many modules), 38 and 48 (the RGB LED of DevKitC-1 boards), 43
+// and 44 (UART0: the DevKitC-1's USB-UART bridge is wired to them, and the
+// ROM prints on 43 while the chip starts).
+constexpr uint8_t kTrackPins[] = {1,  2,  4,  5,  6,  7,  8,  9,  10, 11, 12,
+                                  13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47};
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 #else
 #error "OSC supports the ESP32-C3 and the ESP32-S3"
