@@ -198,7 +198,7 @@ TEST(a_configuration_that_does_not_fit_leaves_the_old_one) {
   bench.configure_example();
   bench.ask("CFG END");
   bench.ask("CFG BEGIN");
-  CHECK_EQ(bench.ask("CFG IN 70"), std::string("ERR bad_args"));
+  CHECK_EQ(bench.ask("CFG IN 129"), std::string("ERR bad_args"));
   CHECK_EQ(bench.ask("CFG IN 9"), std::string("ERR no_such_pin"));
   CHECK_EQ(bench.ask("CFG OUT 46"), std::string("ERR pin_cannot"));
   bench.ask("CFG IN 4");

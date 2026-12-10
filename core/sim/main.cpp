@@ -164,7 +164,7 @@ int main(int argc, char** argv) {
       std::string what;
       int pin = 0;
       words >> what >> pin;
-      if (pin < 1 || pin > 64) {
+      if (pin < 1 || pin > 128) {
         std::cout << "p|l|h <pin>, or q" << std::endl;
       } else {
         const uint8_t id = static_cast<uint8_t>(pin);

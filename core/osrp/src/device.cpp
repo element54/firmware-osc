@@ -44,7 +44,7 @@ bool parse_number(std::string_view text, uint64_t max, uint64_t& value) {
 
 bool parse_pin(std::string_view text, uint8_t& pin) {
   uint64_t value = 0;
-  if (!parse_number(text, 64, value) || value < 1) return false;
+  if (!parse_number(text, 128, value) || value < 1) return false;
   pin = static_cast<uint8_t>(value);
   return true;
 }

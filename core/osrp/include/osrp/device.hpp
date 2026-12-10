@@ -22,7 +22,7 @@ namespace osrp {
 enum class Level : uint8_t { Low, High };
 enum class Pull : uint8_t { None, Up, Down };
 
-/// A pin the device offers; `id` is 1 to 64 (on an ESP32 the GPIO number).
+/// A pin the device offers; `id` is 1 to 128 (on an ESP32 the GPIO number).
 struct PinInfo {
   uint8_t id;
   std::string label;
