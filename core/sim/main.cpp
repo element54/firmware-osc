@@ -24,12 +24,12 @@
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
-#include <map>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "osrp/device.hpp"
+#include "osrp/fakes.hpp"
 
 using osrp::Level;
 using osrp::Micros;
@@ -47,47 +47,25 @@ const char* text(Level level) {
   return level == Level::High ? "H" : "L";
 }
 
-/// Pins as wired on the bench: inputs idle high (pull-ups), outputs printed.
-class SimHardware : public osrp::Hardware {
+/// Pins as wired on the bench: inputs idle high (pull-ups), outputs printed
+/// when they change.
+class SimHardware : public osrp::fakes::FakeHardware {
  public:
-  void make_input(uint8_t pin, osrp::Pull) override {
-    outputs_.erase(pin);
-    if (!levels_.count(pin)) levels_[pin] = Level::High;
-  }
   void make_output(uint8_t pin, Level level) override {
-    outputs_[pin] = true;
-    write(pin, level);
+    show(pin, level);
+    FakeHardware::make_output(pin, level);
   }
-  void release(uint8_t pin) override { outputs_.erase(pin); }
   void write(uint8_t pin, Level level) override {
-    if (levels_.count(pin) && levels_[pin] == level) return;
-    levels_[pin] = level;
+    show(pin, level);
+    FakeHardware::write(pin, level);
+  }
+
+ private:
+  void show(uint8_t pin, Level level) {
+    auto found = outputs.find(pin);
+    if (found != outputs.end() && found->second == level) return;
     std::cout << "  output " << int(pin) << " = " << text(level) << std::endl;
   }
-  Level read(uint8_t pin) override { return levels_.count(pin) ? levels_[pin] : Level::High; }
-  void set(uint8_t pin, Level level) { levels_[pin] = level; }
-
- private:
-  std::map<uint8_t, Level> levels_;
-  std::map<uint8_t, bool> outputs_;
-};
-
-class MemoryStorage : public osrp::Storage {
- public:
-  bool save(std::string_view key, std::string_view value) override {
-    values_[std::string(key)] = std::string(value);
-    return true;
-  }
-  bool load(std::string_view key, std::string& value) override {
-    auto found = values_.find(std::string(key));
-    if (found == values_.end()) return false;
-    value = found->second;
-    return true;
-  }
-  bool erase(std::string_view key) override { return values_.erase(std::string(key)) > 0; }
-
- private:
-  std::map<std::string, std::string> values_;
 };
 
 /// The pins of an ESP32-C3 that a track can use.
@@ -127,7 +105,7 @@ int main(int argc, char** argv) {
   }
 
   SimHardware hardware;
-  MemoryStorage storage;
+  osrp::fakes::MemoryStorage storage;
   osrp::Device device({"0.1.0-sim", "host-sim", "05C0510A70", static_cast<uint32_t>(now_us() ^ 0x5EED)},
                       pins(), hardware, &storage);
   device.begin(now_us());
@@ -169,7 +147,7 @@ int main(int argc, char** argv) {
       } else {
         const uint8_t id = static_cast<uint8_t>(pin);
         const Level level = what == "h" ? Level::High : Level::Low;
-        hardware.set(id, level);
+        hardware.levels[id] = level;
         device.edge(id, level, now);
         if (what == "p") releases.emplace_back(now + 3000, id);
       }
@@ -193,7 +171,7 @@ int main(int argc, char** argv) {
     }
     for (auto it = releases.begin(); it != releases.end();) {
       if (now >= it->first) {
-        hardware.set(it->second, Level::High);
+        hardware.levels[it->second] = Level::High;
         device.edge(it->second, Level::High, it->first);
         it = releases.erase(it);
       } else {

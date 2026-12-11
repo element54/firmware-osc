@@ -1,0 +1,66 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Pins and storage without hardware, for the core's tests and the
+// simulator on the host: what the core asked for is kept to be looked at,
+// and the levels the pins read are set from outside.
+
+#pragma once
+
+#include <map>
+#include <string>
+#include <string_view>
+
+#include "osrp/device.hpp"
+
+namespace osrp::fakes {
+
+class FakeHardware : public Hardware {
+ public:
+  void make_input(uint8_t pin, Pull pull) override {
+    mode[pin] = pull == Pull::Up ? "in:up" : pull == Pull::Down ? "in:down" : "in";
+    outputs.erase(pin);
+  }
+  void make_output(uint8_t pin, Level level) override {
+    mode[pin] = "out";
+    outputs[pin] = level;
+  }
+  void release(uint8_t pin) override {
+    mode.erase(pin);
+    outputs.erase(pin);
+  }
+  void write(uint8_t pin, Level level) override { outputs[pin] = level; }
+  /// An output reads its level, any other pin what `levels` says, high if
+  /// nothing.
+  Level read(uint8_t pin) override {
+    auto driven = outputs.find(pin);
+    if (driven != outputs.end()) return driven->second;
+    auto found = levels.find(pin);
+    return found == levels.end() ? Level::High : found->second;
+  }
+
+  /// What each pin was made: "in", "in:up", "in:down" or "out".
+  std::map<uint8_t, std::string> mode;
+  /// What the pins that are not outputs read.
+  std::map<uint8_t, Level> levels;
+  /// The pins driven as outputs, at their level.
+  std::map<uint8_t, Level> outputs;
+};
+
+class MemoryStorage : public Storage {
+ public:
+  bool save(std::string_view key, std::string_view value) override {
+    values[std::string(key)] = std::string(value);
+    return true;
+  }
+  bool load(std::string_view key, std::string& value) override {
+    auto found = values.find(std::string(key));
+    if (found == values.end()) return false;
+    value = found->second;
+    return true;
+  }
+  bool erase(std::string_view key) override { return values.erase(std::string(key)) > 0; }
+
+  std::map<std::string, std::string> values;
+};
+
+}  // namespace osrp::fakes

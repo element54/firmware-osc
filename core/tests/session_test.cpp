@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
-#include <map>
 #include <memory>
 #include <sstream>
 #include <string>
@@ -15,44 +14,13 @@
 
 #include "check.hpp"
 #include "osrp/device.hpp"
+#include "osrp/fakes.hpp"
 
 using osrp::Level;
 using osrp::Micros;
 using osrp::Pull;
 
 namespace {
-
-class VectorHardware : public osrp::Hardware {
- public:
-  void make_input(uint8_t pin, Pull) override { outputs.erase(pin); }
-  void make_output(uint8_t pin, Level level) override { outputs[pin] = level; }
-  void release(uint8_t pin) override { outputs.erase(pin); }
-  void write(uint8_t pin, Level level) override { outputs[pin] = level; }
-  Level read(uint8_t pin) override {
-    auto found = levels.find(pin);
-    return found == levels.end() ? Level::High : found->second;
-  }
-  /// What the pins read; every pin reads high unless set.
-  std::map<uint8_t, Level> levels;
-  /// The pins driven as outputs, at their level.
-  std::map<uint8_t, Level> outputs;
-};
-
-class VectorStorage : public osrp::Storage {
- public:
-  bool save(std::string_view key, std::string_view value) override {
-    values[std::string(key)] = std::string(value);
-    return true;
-  }
-  bool load(std::string_view key, std::string& value) override {
-    auto found = values.find(std::string(key));
-    if (found == values.end()) return false;
-    value = found->second;
-    return true;
-  }
-  bool erase(std::string_view key) override { return values.erase(std::string(key)) > 0; }
-  std::map<std::string, std::string> values;
-};
 
 std::vector<std::string> words(const std::string& text) {
   std::vector<std::string> result;
@@ -257,8 +225,8 @@ class Player {
   osrp::Identity identity_;
   bool persist_ = false;
   std::vector<osrp::PinInfo> pins_;
-  VectorHardware hardware_;
-  VectorStorage storage_;
+  osrp::fakes::FakeHardware hardware_;
+  osrp::fakes::MemoryStorage storage_;
   std::unique_ptr<osrp::Device> device_;
   Micros now_ = 0;
   std::vector<osrp::Line> sent_;

@@ -17,6 +17,11 @@ endif()
 
 add_subdirectory(osrp)
 
+# Pins and storage without hardware, for the tests and the simulator.
+add_library(osrp_fakes INTERFACE)
+target_include_directories(osrp_fakes INTERFACE fakes)
+target_link_libraries(osrp_fakes INTERFACE osrp)
+
 enable_testing()
 # The specification's test vectors; another folder may be given, e.g. a
 # checkout of the specification with changes not yet in the submodule.
@@ -25,11 +30,11 @@ set(OSRP_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../osrp/test-vectors"
 
 add_executable(osrp_tests tests/main.cpp tests/line_test.cpp tests/device_test.cpp
                           tests/session_test.cpp)
-target_link_libraries(osrp_tests PRIVATE osrp)
+target_link_libraries(osrp_tests PRIVATE osrp osrp_fakes)
 target_compile_definitions(osrp_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}")
 add_test(NAME osrp_tests COMMAND osrp_tests)
 
 if(UNIX)
   add_executable(osc_sim sim/main.cpp)
-  target_link_libraries(osc_sim PRIVATE osrp)
+  target_link_libraries(osc_sim PRIVATE osrp osrp_fakes)
 endif()

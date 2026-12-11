@@ -2,12 +2,12 @@
 //
 // The device's side of a session, driven as a host would drive it.
 
-#include <map>
 #include <string>
 #include <vector>
 
 #include "check.hpp"
 #include "osrp/device.hpp"
+#include "osrp/fakes.hpp"
 
 using osrp::Level;
 using osrp::Micros;
@@ -15,40 +15,8 @@ using osrp::Pull;
 
 namespace {
 
-class FakeHardware : public osrp::Hardware {
- public:
-  void make_input(uint8_t pin, Pull pull) override {
-    mode[pin] = pull == Pull::Up ? "in:up" : pull == Pull::Down ? "in:down" : "in";
-  }
-  void make_output(uint8_t pin, Level level) override {
-    mode[pin] = "out";
-    levels[pin] = level;
-  }
-  void release(uint8_t pin) override { mode.erase(pin); }
-  void write(uint8_t pin, Level level) override { levels[pin] = level; }
-  Level read(uint8_t pin) override {
-    auto found = levels.find(pin);
-    return found == levels.end() ? Level::High : found->second;
-  }
-  std::map<uint8_t, std::string> mode;
-  std::map<uint8_t, Level> levels;
-};
-
-class FakeStorage : public osrp::Storage {
- public:
-  bool save(std::string_view key, std::string_view value) override {
-    values[std::string(key)] = std::string(value);
-    return true;
-  }
-  bool load(std::string_view key, std::string& value) override {
-    auto found = values.find(std::string(key));
-    if (found == values.end()) return false;
-    value = found->second;
-    return true;
-  }
-  bool erase(std::string_view key) override { return values.erase(std::string(key)) > 0; }
-  std::map<std::string, std::string> values;
-};
+using osrp::fakes::FakeHardware;
+using osrp::fakes::MemoryStorage;
 
 std::vector<osrp::PinInfo> pins() {
   std::vector<osrp::PinInfo> all;
@@ -62,7 +30,7 @@ std::vector<osrp::PinInfo> pins() {
 /// A device on a fake board with a host talking to it.
 struct Bench {
   FakeHardware hardware;
-  FakeStorage storage;
+  MemoryStorage storage;
   osrp::Device device;
   Micros now = 1'000'000;
   uint32_t next = 1;
@@ -189,7 +157,7 @@ TEST(configuration_checksums_are_those_of_the_specification) {
   CHECK_EQ(example.device.config_checksum(), 0x7196);
   CHECK_EQ(example.hardware.mode[4], std::string("in:up"));
   CHECK_EQ(example.hardware.mode[6], std::string("out"));
-  CHECK(example.hardware.levels[6] == Level::High);
+  CHECK(example.hardware.outputs[6] == Level::High);
   CHECK(example.ask("HELLO 1").find("cfg=7196") != std::string::npos);
 }
 
@@ -320,7 +288,7 @@ TEST(outputs_go_safe_without_the_host_and_come_back_with_it) {
   bench.configure_example();
   bench.ask("CFG END");
   CHECK_EQ(bench.ask("OUT 6=L 7=H"), std::string("OK"));
-  CHECK(bench.hardware.levels[6] == Level::Low);
+  CHECK(bench.hardware.outputs[6] == Level::Low);
   CHECK_EQ(bench.ask("OUT 9=H"), std::string("ERR not_configured"));
   CHECK_EQ(joined(bench.command("IO")),
            std::string("LEVEL 4 H\nLEVEL 5 H\nLEVEL 6 L\nLEVEL 7 H\nOK\n"));
@@ -328,7 +296,7 @@ TEST(outputs_go_safe_without_the_host_and_come_back_with_it) {
   CHECK(!bench.device.in_safe_state());
   bench.advance(200'000);
   CHECK(bench.device.in_safe_state());
-  CHECK(bench.hardware.levels[7] == Level::Low);
+  CHECK(bench.hardware.outputs[7] == Level::Low);
   // Reported as an event with its time, kept for a host that goes on.
   const std::string safe_at = std::to_string(bench.now);
   const auto reported = Bench::events(bench.command("START from=1"));
@@ -336,7 +304,7 @@ TEST(outputs_go_safe_without_the_host_and_come_back_with_it) {
   CHECK_EQ(reported[0], "E1 SAFE " + safe_at);
   bench.ask("OUT 6=H 7=H");
   CHECK(!bench.device.in_safe_state());
-  CHECK(bench.hardware.levels[7] == Level::High);
+  CHECK(bench.hardware.outputs[7] == Level::High);
   bench.ask("BYE");
   CHECK(bench.device.in_safe_state());
 }
@@ -363,23 +331,23 @@ TEST(a_latched_link_holds_its_output_until_released) {
   bench.command("START from=1");
   bench.ask("OUT 6=H 7=H");
   bench.device.edge(46, Level::Low, bench.now);
-  CHECK(bench.hardware.levels[6] == Level::Low);
-  CHECK(bench.hardware.levels[7] == Level::Low);
+  CHECK(bench.hardware.outputs[6] == Level::Low);
+  CHECK(bench.hardware.outputs[7] == Level::Low);
   const auto events = Bench::events(bench.lines());
   CHECK_EQ(events.size(), std::size_t(3));
   CHECK_EQ(events[1], "E2 LINK 6 held " + std::to_string(bench.now));
   // Released by the button, the power stays off: it is a latch.
   bench.device.edge(46, Level::High, bench.now);
-  CHECK(bench.hardware.levels[6] == Level::Low);
+  CHECK(bench.hardware.outputs[6] == Level::Low);
   // The host, not yet aware, asks for power: only remembered.
   CHECK_EQ(bench.ask("OUT 6=H 7=H"), std::string("OK"));
-  CHECK(bench.hardware.levels[6] == Level::Low);
+  CHECK(bench.hardware.outputs[6] == Level::Low);
   CHECK(bench.ask("IO").size() > 0);
   bench.ask("OUT 6=L 7=L");
   bench.ask("RELEASE 6 7");
-  CHECK(bench.hardware.levels[6] == Level::Low);
+  CHECK(bench.hardware.outputs[6] == Level::Low);
   bench.ask("OUT 6=H");
-  CHECK(bench.hardware.levels[6] == Level::High);
+  CHECK(bench.hardware.outputs[6] == Level::High);
   const auto later = Bench::events(bench.lines());
   CHECK(joined(later).find("released") == std::string::npos);  // drained above
 }
@@ -394,9 +362,9 @@ TEST(a_following_link_lets_go_with_its_input) {
   bench.command("START from=1");
   bench.ask("OUT 6=H");
   bench.device.edge(46, Level::Low, bench.now);
-  CHECK(bench.hardware.levels[6] == Level::Low);
+  CHECK(bench.hardware.outputs[6] == Level::Low);
   bench.device.edge(46, Level::High, bench.now + 5);
-  CHECK(bench.hardware.levels[6] == Level::High);
+  CHECK(bench.hardware.outputs[6] == Level::High);
   const std::string sent = joined(Bench::events(bench.lines()));
   CHECK(sent.find("LINK 6 held") != std::string::npos);
   CHECK(sent.find("LINK 6 released") != std::string::npos);
@@ -428,7 +396,7 @@ TEST(the_configuration_and_name_survive_a_restart) {
   CHECK_EQ(restarted.name(), std::string("Basement"));
   // Outputs at their safe level until a host says otherwise.
   CHECK(restarted.in_safe_state());
-  CHECK(hardware.levels[6] == Level::Low);
+  CHECK(hardware.outputs[6] == Level::Low);
 
   Bench plain(false);
   plain.ask("CFG BEGIN");
