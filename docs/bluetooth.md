@@ -1,0 +1,52 @@
+# Bluetooth LE
+
+The ESP32-C3, the ESP32-S3 and the Raspberry Pi Pico 2 W speak OSRP over
+Bluetooth LE as well, with [Wi-Fi](wifi.md) on at the same time. The
+controller advertises the OSRP service
+(`e851b854-500b-458e-b8c2-f2f49bc8574d`) under the name `OSRP <name>`, or
+`OSRP <uid>` while it has no name; one host connects at a time.
+
+## Pairing
+
+The OSRP characteristics need an encrypted link, so a host pairs with the
+controller once and is bonded (the controller keeps the keys: in NVS on
+the ESP32, in the reserved flash area on the Pico 2 W, where flashing new
+firmware leaves them). The controller has no display or keys, so pairing
+is "Just Works" and cannot tell its owner from a stranger; it therefore
+lets a host pair only
+
+- while no host is bonded yet: the first host pairs without more ado;
+- for **two minutes after a short press** of the board's button (BOOT on
+  the ESP32, BOOTSEL on the Pico 2 W): for a second host, or one that lost
+  its bond.
+
+Otherwise a pairing request is refused. Most systems ask to pair when the
+host first subscribes to the controller's characteristic.
+
+On the Pico 2 W pairing is LE legacy pairing (the Bluetooth stack of the
+Arduino-Pico core is built without LE Secure Connections): whoever records
+the pairing can derive its keys. Pair where nobody listens; the pairing
+window keeps that to the moments you choose.
+
+## Forgetting the bonds
+
+Holding the button for 5 seconds forgets every bonded host together with
+the Wi-Fi network, and restarts; the next host then pairs freely. Remove
+the controller from the host's Bluetooth devices too, or it keeps trying
+its old keys.
+
+## The host's side
+
+The host subscribes to the characteristic from the device
+(`c8fb700f-9b9b-4979-a065-a26059653a9d`, notify) and writes lines to the one
+to the device (`9c590e76-ae06-46bb-93cc-816239508219`, write without
+response); both are byte streams, lines split into pieces of the negotiated
+MTU less 3 bytes (the controller asks for an MTU of 247) and joined at the
+line end. Subscribing counts as a new connection: like a new TCP
+connection, it takes the device from a host on USB or TCP. What a host
+writes before it subscribed is dropped, and a connection that has not
+subscribed within 30 seconds is ended.
+
+On the Pico 2 W, Bluetooth shares core 0 with Wi-Fi, and trying to join the
+stored network blocks that core for up to 20 seconds; so while a Bluetooth
+host is connected, the controller does not try the network again.
