@@ -25,6 +25,8 @@
 
 #include <string>
 
+#include "osc/device.hpp"
+
 namespace osc {
 
 /// Sets up the GATT server and advertising; call on core 0 once, if the
@@ -35,6 +37,10 @@ void start_ble();
 /// Hands the host's lines to core 1 and sends the device's output in
 /// notifications; call often on core 0.
 void ble_step();
+
+/// Disconnects the link `conn`, if it is still there (the device ended
+/// it).
+void ble_close(osc::ConnId conn);
 
 /// Whether a host is connected and subscribed.
 bool ble_connected();

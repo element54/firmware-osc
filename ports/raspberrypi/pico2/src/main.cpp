@@ -7,7 +7,9 @@
 // which the Arduino-Pico core allows only there and which blocks for
 // seconds while joining a network.
 
+#include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -40,13 +42,12 @@ constexpr uint32_t kWatchdogMs = 1000;
 /// link (TCP and Bluetooth LE send it from core 0).
 constexpr osc::Micros kRestartAfter = 500'000;
 
-/// The device's connections.
+/// The USB link; core 0 numbers the TCP connections and Bluetooth LE
+/// links from 2 (wifi/channels.hpp).
 constexpr osc::ConnId kUsb = 1;
 #if OSC_WIFI
-constexpr osc::ConnId kTcp = 2;
-#endif
-#if OSC_BLE
-constexpr osc::ConnId kBle = 3;
+/// TCP connections the device keeps (section 3: at least two).
+constexpr std::size_t kTcpKept = 2;
 #endif
 
 osc::Micros now() {
@@ -87,6 +88,8 @@ struct Core {
   /// When to restart after `RESTART`; 0 for not.
   osc::Micros restart_at = 0;
 #if OSC_WIFI
+  /// The connections open on core 0, and what they run over.
+  std::map<osc::ConnId, Source> links;
   /// The name core 0 announces by mDNS.
   std::string announced_name;
   bool name_posted = false;
@@ -108,21 +111,19 @@ struct Core {
 #if OSC_WIFI
     // Connections the device ended: another host took over.
     for (osc::ConnId ended : device.take_ended()) {
-      if (ended == kTcp) close_tcp();
-#if OSC_BLE
-      if (ended == kBle) close_ble();
-#endif
+      const auto link = links.find(ended);
+      if (link == links.end()) continue;
+      close_link(link->second, ended);
+      links.erase(link);
     }
 #endif
     std::string output = device.take_output(kUsb);
     if (!output.empty()) usb_send(output);
 #if OSC_WIFI
-    output = device.take_output(kTcp);
-    if (!output.empty()) tcp_send(output);
-#endif
-#if OSC_BLE
-    output = device.take_output(kBle);
-    if (!output.empty()) ble_send(output);
+    for (const auto& [id, source] : links) {
+      output = device.take_output(id);
+      if (!output.empty()) send(source, id, output);
+    }
 #endif
   }
 
@@ -182,26 +183,34 @@ struct Core {
 #endif
 
 #if OSC_WIFI
-  static osc::ConnId id_of(Source source) {
-#if OSC_BLE
-    if (source == Source::Ble) return kBle;
-#endif
-    (void)source;
-    return kTcp;
+  /// One TCP connection more than the device keeps: the oldest that is
+  /// not active goes.
+  void make_room() {
+    std::size_t tcp = 0;
+    for (const auto& link : links) tcp += link.second == Source::Tcp ? 1 : 0;
+    if (tcp <= kTcpKept) return;
+    const std::optional<osc::ConnId> oldest = device.oldest_inactive(osc::Transport::Tcp);
+    if (!oldest) return;
+    device.closed(*oldest, now());
+    links.erase(*oldest);
+    close_link(Source::Tcp, *oldest);
   }
 
   void handle(const HostMessage& message) {
     const std::string_view text(message.text, message.length);
-    const osc::ConnId id = id_of(message.source);
+    const osc::ConnId id = message.conn;
     switch (message.kind) {
       case HostMessage::Kind::Opened:
         // A new TCP connection, or a Bluetooth LE host that subscribed:
         // it takes over only with HELLO.
         device.opened(id, message.source == Source::Tcp ? osc::Transport::Tcp : osc::Transport::Ble,
                       now());
+        links[id] = message.source;
+        if (message.source == Source::Tcp) make_room();
         break;
       case HostMessage::Kind::Closed:
         device.closed(id, now());
+        links.erase(id);
         break;
       case HostMessage::Kind::Line:
         device.receive(id, text, now());

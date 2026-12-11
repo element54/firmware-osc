@@ -15,8 +15,14 @@ namespace osc {
 namespace {
 
 struct Chunk {
+  osc::ConnId conn;
   uint16_t length;
   char data[256];
+};
+
+struct Close {
+  Source source;
+  osc::ConnId conn;
 };
 
 struct Name {
@@ -27,10 +33,11 @@ struct Name {
 osc::Ring<HostMessage, 16> to_device;
 /// 8 KB, as much as the ESP32 port keeps for a TCP host.
 osc::Ring<Chunk, 32> to_tcp;
-/// 4 KB, as much as core 0 keeps for a Bluetooth LE host besides.
+/// 4 KB, as much as core 0 keeps for a Bluetooth LE link besides.
 osc::Ring<Chunk, 16> to_ble;
+osc::Ring<Close, 16> closes;
 osc::Ring<Name, 4> names;
-std::atomic<bool> tcp_close_asked{false};
+std::atomic<uint32_t> next_conn{0};
 
 RadioStart radio_start;
 std::atomic<bool> started{false};
@@ -43,14 +50,21 @@ Action asked_action = Action::SetNetwork;
 std::string asked_ssid;
 std::string asked_password;
 constexpr uint32_t kAskFor = 5000;
-std::atomic<bool> ble_close_asked{false};
 
 }  // namespace
 
-void post(HostMessage::Kind kind, Source source, std::string_view text, const char* level) {
+osc::ConnId new_conn_id() {
+  constexpr uint32_t kFirst = 2;
+  constexpr uint32_t kCount = 0x10000 - kFirst;
+  return static_cast<osc::ConnId>(kFirst + next_conn.fetch_add(1) % kCount);
+}
+
+void post(HostMessage::Kind kind, Source source, osc::ConnId conn, std::string_view text,
+          const char* level) {
   HostMessage message;
   message.kind = kind;
   message.source = source;
+  message.conn = conn;
   message.level = level;
   message.length = static_cast<uint16_t>(std::min(text.size(), osc::kMaxLine));
   std::memcpy(message.text, text.data(), message.length);
@@ -60,17 +74,19 @@ void post(HostMessage::Kind kind, Source source, std::string_view text, const ch
 namespace {
 
 template <uint32_t N>
-bool take_from(osc::Ring<Chunk, N>& ring, std::string& text) {
+bool take_from(osc::Ring<Chunk, N>& ring, osc::ConnId& conn, std::string& text) {
   Chunk chunk;
   if (!ring.pop(chunk)) return false;
+  conn = chunk.conn;
   text.assign(chunk.data, chunk.length);
   return true;
 }
 
 template <uint32_t N>
-void send_to(osc::Ring<Chunk, N>& ring, std::string_view text) {
+void send_to(osc::Ring<Chunk, N>& ring, osc::ConnId conn, std::string_view text) {
   while (!text.empty()) {
     Chunk chunk;
+    chunk.conn = conn;
     chunk.length = static_cast<uint16_t>(std::min(text.size(), sizeof chunk.data));
     std::memcpy(chunk.data, text.data(), chunk.length);
     if (!ring.push(chunk)) return;
@@ -80,12 +96,24 @@ void send_to(osc::Ring<Chunk, N>& ring, std::string_view text) {
 
 }  // namespace
 
-bool take_tcp_output(std::string& text) {
-  return take_from(to_tcp, text);
+void post_log(const char* level, std::string_view text) {
+  post(HostMessage::Kind::Log, Source::Tcp, 0, text, level);
 }
 
-bool take_ble_output(std::string& text) {
-  return take_from(to_ble, text);
+bool take_tcp_output(osc::ConnId& conn, std::string& text) {
+  return take_from(to_tcp, conn, text);
+}
+
+bool take_ble_output(osc::ConnId& conn, std::string& text) {
+  return take_from(to_ble, conn, text);
+}
+
+bool take_close(Source& source, osc::ConnId& conn) {
+  Close close;
+  if (!closes.pop(close)) return false;
+  source = close.source;
+  conn = close.conn;
+  return true;
 }
 
 bool take_name(std::string& name) {
@@ -100,28 +128,17 @@ bool take_host_message(HostMessage& message) {
   return to_device.pop(message);
 }
 
-void tcp_send(std::string_view text) {
-  send_to(to_tcp, text);
+void send(Source source, osc::ConnId conn, std::string_view text) {
+  if (source == Source::Tcp) {
+    send_to(to_tcp, conn, text);
+  } else {
+    send_to(to_ble, conn, text);
+  }
 }
 
-void ble_send(std::string_view text) {
-  send_to(to_ble, text);
-}
-
-void close_tcp() {
-  tcp_close_asked = true;
-}
-
-void close_ble() {
-  ble_close_asked = true;
-}
-
-bool take_tcp_close() {
-  return tcp_close_asked.exchange(false);
-}
-
-bool take_ble_close() {
-  return ble_close_asked.exchange(false);
+void close_link(Source source, osc::ConnId conn) {
+  // The ring has room for more than core 0 keeps connections.
+  closes.push(Close{source, conn});
 }
 
 const RadioStart& wait_for_start() {

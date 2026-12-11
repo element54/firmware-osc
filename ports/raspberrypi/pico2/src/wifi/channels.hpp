@@ -9,11 +9,13 @@
 //
 // - to core 1: lines and connection changes from TCP and Bluetooth LE, and
 //   log messages;
-// - to core 0: what the device sends to its TCP or Bluetooth LE host, and
-//   its name.
+// - to core 0: what the device sends on each TCP connection and Bluetooth
+//   LE link, the connections to close, its name and the radios to keep on.
 //
-// What does not fit is dropped: a host asks for events again, a torn line
-// fails its checksum.
+// Core 0 numbers its connections (`new_conn_id`, never the same twice in a
+// row), so a request to close one never hits a newer connection in its
+// place. What does not fit is dropped: a host asks for events again, a
+// torn line fails its checksum.
 //
 // Besides, the radio settings live in the device (osc::radio_settings,
 // stored by the core on core 1): core 1 hands core 0 those in force at
@@ -39,6 +41,8 @@ struct HostMessage {
   enum class Kind : uint8_t { Line, Opened, Closed, Log };
   Kind kind;
   Source source;
+  /// The connection; none for `Log`.
+  osc::ConnId conn;
   /// For `Log`: "error", "warn", "info" or "debug".
   const char* level;
   uint16_t length;
@@ -71,26 +75,30 @@ const RadioStart& wait_for_start();
 /// it was done. One at a time.
 bool ask_device(Action action, std::string_view ssid = {}, std::string_view password = {});
 
+/// A number for a new connection: 2 and up (1 is USB), wrapping. Safe from
+/// the loop and the BTstack callbacks alike.
+osc::ConnId new_conn_id();
+
 /// Hands the device a line, a connection change or a log message.
-void post(HostMessage::Kind kind, Source source, std::string_view text = {},
+void post(HostMessage::Kind kind, Source source, osc::ConnId conn, std::string_view text = {},
           const char* level = "info");
 
-/// The next piece of the device's output for the TCP host; `false` if
-/// there is none.
-bool take_tcp_output(std::string& text);
+/// Hands the device a log message.
+void post_log(const char* level, std::string_view text);
 
-/// The same for the Bluetooth LE host.
-bool take_ble_output(std::string& text);
+/// The next piece of the device's output for a TCP connection; `false` if
+/// there is none.
+bool take_tcp_output(osc::ConnId& conn, std::string& text);
+
+/// The same for a Bluetooth LE link.
+bool take_ble_output(osc::ConnId& conn, std::string& text);
+
+/// A connection the device ended (another host took over, or one more TCP
+/// connection found no room); `false` if there is none.
+bool take_close(Source& source, osc::ConnId& conn);
 
 /// The device's name, if it changed since the last call.
 bool take_name(std::string& name);
-
-/// Whether core 1 asked to end the TCP connection (another host took
-/// over); asks once.
-bool take_tcp_close();
-
-/// The same for the Bluetooth LE link.
-bool take_ble_close();
 
 // --- From core 1 -----------------------------------------------------------
 
@@ -104,17 +112,13 @@ void action_done(bool done);
 /// The oldest message from core 0; `false` if there is none.
 bool take_host_message(HostMessage& message);
 
-/// Sends `text` to the TCP host, if one is connected.
-void tcp_send(std::string_view text);
+/// Sends `text` on the TCP connection or Bluetooth LE link `conn`, if it
+/// is still there.
+void send(Source source, osc::ConnId conn, std::string_view text);
 
-/// Sends `text` to the Bluetooth LE host, if one is connected.
-void ble_send(std::string_view text);
-
-/// Asks core 0 to close the TCP connection (the device ended it).
-void close_tcp();
-
-/// Asks core 0 to disconnect the Bluetooth LE link.
-void close_ble();
+/// Asks core 0 to close the TCP connection or disconnect the Bluetooth LE
+/// link `conn` (the device ended it).
+void close_link(Source source, osc::ConnId conn);
 
 /// Tells core 0 the device's name, to announce it by mDNS; `false` if
 /// core 0 has not taken the earlier ones yet (try again later).

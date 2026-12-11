@@ -41,6 +41,7 @@ class StackLock {
 struct FromHost {
   enum class Kind : uint8_t { Data, Opened, Closed };
   Kind kind;
+  osc::ConnId conn;
   uint16_t length;
   char data[kMaxPiece];
 };
@@ -55,6 +56,8 @@ std::string name;
 osc::ble::Pairing pairing;
 hci_con_handle_t connection = HCI_CON_HANDLE_INVALID;
 bool subscribed = false;
+/// The link's number for the device, while subscribed.
+osc::ConnId link_id = 0;
 uint16_t mtu = osc::ble::kMinMtu;
 uint32_t connected_at = 0;
 bool paired = false;
@@ -73,6 +76,7 @@ void push(FromHost::Kind kind, const uint8_t* data = nullptr, uint16_t length = 
   do {
     FromHost item;
     item.kind = kind;
+    item.conn = link_id;
     item.length = std::min<uint16_t>(length, kMaxPiece);
     if (item.length > 0) std::memcpy(item.data, data, item.length);
     from_host.push(item);
@@ -82,7 +86,7 @@ void push(FromHost::Kind kind, const uint8_t* data = nullptr, uint16_t length = 
 }
 
 void log(const char* level, const std::string& text) {
-  post(HostMessage::Kind::Log, Source::Ble, text, level);
+  post_log(level, text);
 }
 
 void set_scan_response() {
@@ -118,7 +122,8 @@ int on_write(hci_con_handle_t handle, uint16_t attribute, uint16_t mode, uint16_
                                       GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION) != 0;
     if (notify && !subscribed && gap_encryption_key_size(handle) > 0) {
       subscribed = true;
-      // A new host: it takes over, as a new TCP connection does.
+      link_id = new_conn_id();
+      // A new connection: it takes over only with HELLO.
       push(FromHost::Kind::Opened);
     } else if (!notify && subscribed) {
       subscribed = false;
@@ -184,16 +189,18 @@ void take_from_host() {
     switch (item.kind) {
       case FromHost::Kind::Opened:
         lines.clear();
-        post(HostMessage::Kind::Opened, Source::Ble);
+        post(HostMessage::Kind::Opened, Source::Ble, item.conn);
         break;
       case FromHost::Kind::Closed:
-        post(HostMessage::Kind::Closed, Source::Ble);
+        post(HostMessage::Kind::Closed, Source::Ble, item.conn);
         break;
-      case FromHost::Kind::Data:
-        lines.feed(item.data, item.length, [](std::string_view line) {
-          post(HostMessage::Kind::Line, Source::Ble, line);
+      case FromHost::Kind::Data: {
+        const osc::ConnId conn = item.conn;
+        lines.feed(item.data, item.length, [conn](std::string_view line) {
+          post(HostMessage::Kind::Line, Source::Ble, conn, line);
         });
         break;
+      }
     }
   }
 }
@@ -265,11 +272,10 @@ void ble_step() {
   {
     StackLock lock;
     std::string chunk;
-    while (take_ble_output(chunk)) {
-      if (subscribed) outbox.add(chunk);
+    osc::ConnId conn = 0;
+    while (take_ble_output(conn, chunk)) {
+      if (subscribed && conn == link_id) outbox.add(chunk);
     }
-    // The device ended the connection: another host took over.
-    if (take_ble_close() && connection != HCI_CON_HANDLE_INVALID) gap_disconnect(connection);
     if (!subscribed) {
       outbox.clear();
       if (connection != HCI_CON_HANDLE_INVALID && millis() - connected_at > kSubscribeTimeoutMs) {
@@ -294,6 +300,14 @@ void ble_step() {
     paired = false;
   }
   if (newly_paired) log("warn", "a host paired over Bluetooth");
+}
+
+void ble_close(osc::ConnId conn) {
+  if (!started) return;
+  StackLock lock;
+  if (subscribed && link_id == conn && connection != HCI_CON_HANDLE_INVALID) {
+    gap_disconnect(connection);
+  }
 }
 
 bool ble_connected() {

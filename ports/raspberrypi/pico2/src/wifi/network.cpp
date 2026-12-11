@@ -58,7 +58,7 @@ uint32_t last_button = 0;
 uint32_t restart_at = 0;
 
 void log(const char* level, const std::string& text) {
-  post(HostMessage::Kind::Log, Source::Tcp, text, level);
+  post_log(level, text);
 }
 
 std::string lower(std::string text) {
@@ -273,6 +273,15 @@ void network_step() {
     announce_name();
 #if OSC_BLE
     ble_set_name(device_name);
+#endif
+  }
+  // Connections the device ended.
+  Source source = Source::Tcp;
+  osc::ConnId conn = 0;
+  while (take_close(source, conn)) {
+    if (source == Source::Tcp) tcp_close(conn);
+#if OSC_BLE
+    if (source == Source::Ble) ble_close(conn);
 #endif
   }
   if (wifi_enabled) {
