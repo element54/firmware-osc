@@ -46,19 +46,9 @@ bool UsbLines::next(std::string& line) {
   while (SerialUSB.available() > 0) {
     const int c = SerialUSB.read();
     if (c < 0) break;
-    if (c == '\n') {
-      const bool whole = !overlong_;
-      const std::size_t length = length_;
-      length_ = 0;
-      overlong_ = false;
-      if (whole) {
-        line.assign(line_, length);
-        return true;
-      }
-    } else if (length_ < sizeof line_) {
-      line_[length_++] = static_cast<char>(c);
-    } else {
-      overlong_ = true;
+    if (reader_.push(static_cast<char>(c))) {
+      line.assign(reader_.line());
+      return true;
     }
   }
   return false;

@@ -17,6 +17,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "osrp/line.hpp"
+#include "osrp/line_reader.hpp"
 
 namespace osc {
 
@@ -57,16 +58,11 @@ class LineSplitter {
  public:
   explicit LineSplitter(Source source) : source_(source) {}
   void feed(const char* data, std::size_t size);
-  void clear() {
-    length_ = 0;
-    overlong_ = false;
-  }
+  void clear() { reader_.clear(); }
 
  private:
   Source source_;
-  char line_[osrp::kMaxLine + 2];
-  std::size_t length_ = 0;
-  bool overlong_ = false;
+  osrp::LineReader reader_;
 };
 
 }  // namespace osc

@@ -30,6 +30,7 @@
 
 #include "osrp/device.hpp"
 #include "osrp/fakes.hpp"
+#include "osrp/line_reader.hpp"
 
 using osrp::Level;
 using osrp::Micros;
@@ -112,7 +113,7 @@ int main(int argc, char** argv) {
   std::cout << "osc_sim: OSRP on TCP port " << port << "; p/l/h <pin>, q to quit" << std::endl;
 
   int client = -1;
-  std::string received;
+  osrp::LineReader reader;
   std::vector<std::pair<Micros, uint8_t>> releases;  // pins going high again
   for (;;) {
     std::vector<pollfd> watched = {{server, POLLIN, 0}, {STDIN_FILENO, POLLIN, 0}};
@@ -130,7 +131,7 @@ int main(int argc, char** argv) {
         }
         client = accepted;
         ::setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
-        received.clear();
+        reader.clear();
         device.opened(now);
         std::cout << "osc_sim: host connected" << std::endl;
       }
@@ -161,12 +162,8 @@ int main(int argc, char** argv) {
         device.closed(now);
         std::cout << "osc_sim: host gone" << std::endl;
       } else {
-        received.append(buffer, static_cast<std::size_t>(n));
-        std::size_t end;
-        while ((end = received.find('\n')) != std::string::npos) {
-          device.receive(std::string_view(received).substr(0, end), now);
-          received.erase(0, end + 1);
-        }
+        reader.feed(buffer, static_cast<std::size_t>(n),
+                    [&](std::string_view line) { device.receive(line, now); });
       }
     }
     for (auto it = releases.begin(); it != releases.end();) {

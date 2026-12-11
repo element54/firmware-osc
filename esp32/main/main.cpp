@@ -33,19 +33,8 @@ void post(HostMessage::Kind kind, Source source, std::string_view text, char lev
 }
 
 void LineSplitter::feed(const char* data, std::size_t size) {
-  for (std::size_t i = 0; i < size; ++i) {
-    const char c = data[i];
-    if (c == '\n') {
-      if (!overlong_) post(HostMessage::Kind::Line, source_, std::string_view(line_, length_));
-      length_ = 0;
-      overlong_ = false;
-    } else if (length_ < sizeof line_) {
-      line_[length_++] = c;
-    } else {
-      // Longer than any line may be: dropped whole.
-      overlong_ = true;
-    }
-  }
+  reader_.feed(data, size,
+               [this](std::string_view line) { post(HostMessage::Kind::Line, source_, line); });
 }
 
 namespace {

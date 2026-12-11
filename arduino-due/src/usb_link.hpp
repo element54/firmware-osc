@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-#include "osrp/line.hpp"
+#include "osrp/line_reader.hpp"
 
 namespace osc {
 
@@ -26,13 +26,11 @@ void usb_send(std::string_view text);
 class UsbLines {
  public:
   /// The next complete line, without its line end; `false` if there is
-  /// none yet. Longer lines than OSRP allows are dropped whole.
+  /// none yet.
   bool next(std::string& line);
 
  private:
-  char line_[osrp::kMaxLine + 2];
-  std::size_t length_ = 0;
-  bool overlong_ = false;
+  osrp::LineReader reader_;
 };
 
 }  // namespace osc
