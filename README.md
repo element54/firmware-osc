@@ -17,16 +17,17 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | Simulator on the host (`osc_sim`, OSRP over TCP) | done |
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Arduino Due firmware (`arduino-due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
+| Raspberry Pi Pico 2 and Pico 2 W firmware (`pico2/`, PlatformIO with the Arduino-Pico core): pin edges stamped in the interrupt, USB, storage in flash; on the Pico 2 W also Wi-Fi with a setup access point, TCP on port 7350, mDNS | builds; not yet tried on a board |
 | Firmware update, Bluetooth LE | later |
 
-It runs on the ESP32-C3, the ESP32-S3 and the Arduino Due; the first board
-is an ESP32-C3.
+It runs on the ESP32-C3, the ESP32-S3, the Arduino Due and the Raspberry
+Pi Pico 2 and Pico 2 W; the first board is an ESP32-C3.
 Boards with inputs and relays of their own are chosen when building
 (`menuconfig`, "OSC board"): so far the Waveshare ESP32-S3-ETH-8DI-8RO and
 its PoE version ESP32-S3-POE-ETH-8DI-8RO.
 The core has no hardware code and lives outside the ports, so other
-ESP32 chips and other microcontrollers (a port sits beside `esp32/` and
-`arduino-due/`) only need the glue.
+ESP32 chips and other microcontrollers (a port sits beside `esp32/`,
+`arduino-due/` and `pico2/`) only need the glue.
 
 ## Layout
 
@@ -47,6 +48,9 @@ ESP32 chips and other microcontrollers (a port sits beside `esp32/` and
 - `arduino-due/`: the firmware for the Arduino Due, built with PlatformIO
   on the Arduino core; the OSRP core is a library to it
   (`core/osrp/library.json`).
+- `pico2/`: the firmware for the Raspberry Pi Pico 2 and Pico 2 W, built
+  with PlatformIO on the Arduino-Pico core, the OSRP core again a library;
+  the Wi-Fi parts (`src/wifi/`) only in the Pico 2 W's build.
 
 ## Tests and simulator on the host
 
@@ -186,3 +190,57 @@ serial line), DAC0 and DAC1, CANRX and CANTX.
   relay module made for 3.3 V logic.
 - D13 carries the on-board LED; D20 and D21 (SDA, SCL) have 1.5 kΩ
   pull-ups to 3.3 V on the board.
+
+## Raspberry Pi Pico 2 and Pico 2 W
+
+Needs [PlatformIO](https://platformio.org/). `platformio.ini` pins Max
+Gerhardt's `raspberrypi` platform, which carries the
+[Arduino-Pico](https://github.com/earlephilhower/arduino-pico) core, and
+the core's release 6.0.0; PlatformIO fetches both, and the toolchain, on the
+first build. Two environments: `pico2` (USB only) and `pico2w` (USB and
+Wi-Fi).
+
+```sh
+cd pico2
+pio run                    # build both
+pio run -e pico2w -t upload  # flash a Pico 2 W over USB (pico2 for a Pico 2)
+```
+
+Uploading over USB works while OSC runs (PlatformIO restarts the board
+into its boot loader through the USB port). Or flash by hand: hold the BOOTSEL button while plugging
+the board in, and copy `.pio/build/pico2w/firmware.uf2` (or `pico2/…`) to
+the drive that appears; CI keeps both UF2 files as artifacts. The Pico 2
+firmware also runs on a Pico 2 W, without Wi-Fi.
+
+OSRP runs on the USB port (a CDC serial port; the baud rate is ignored).
+Do not open it at 1200 baud: that is the signal to restart into the boot
+loader for an upload.
+
+The configuration and name live in a 32 KB area of flash that the firmware
+never reaches; flashing new firmware, by upload or UF2 file, leaves them
+(and the Wi-Fi settings) alone.
+
+**Wi-Fi (Pico 2 W):** the same as on the ESP32 (see Wi-Fi setup above):
+without a network stored, or when it cannot join for 20 s, it opens the
+open access point `OSC-<last four digits of the uid>` with the page at
+http://192.168.4.1/; it tries the stored network again every 30 s while
+nobody is on that page. Holding the **BOOTSEL** button for 5 seconds
+forgets the network. Once joined it is `osrp-<uid>.local`, listens on TCP
+port 7350 and announces itself by mDNS (`_osrp._tcp`). A host on USB and
+one on TCP do not share the device, as on the ESP32.
+
+**Pins:** OSRP numbers them by GPIO and names them as printed on the
+board: GP1–GP22 and GP26–GP28. Each is offered as input (with pull-up) or
+output. Not offered: GP0 (OSRP has no pin 0), and GP23–GP25 and GP29,
+which are not on the board's pins (on the Pico 2 the power supply's mode,
+VBUS sense, the LED and VSYS sense; on the Pico 2 W the Wi-Fi chip, which
+also drives the LED).
+
+- No pull-downs: on the RP2350 an input with its internal pull-down on can
+  stay high once driven high (erratum RP2350-E9). An input that needs one
+  gets a resistor of 8.2 kΩ or less to ground.
+- The Pico runs at **3.3 V**: its pins stand 5 V only while the board has
+  power, so a sensor or button should not put more than 3.3 V on a pin.
+- A pin drives a few milliamps: switch relays through a driver or a relay
+  module made for 3.3 V logic.
+- GP26–GP28 are the analog inputs; OSRP uses them as digital pins.
