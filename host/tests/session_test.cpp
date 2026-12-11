@@ -13,12 +13,12 @@
 #include <vector>
 
 #include "check.hpp"
-#include "osrp/device.hpp"
-#include "osrp/fakes.hpp"
+#include "osc/device.hpp"
+#include "osc/fakes.hpp"
 
-using osrp::Level;
-using osrp::Micros;
-using osrp::Pull;
+using osc::Level;
+using osc::Micros;
+using osc::Pull;
 
 namespace {
 
@@ -42,22 +42,22 @@ Level level_of(const std::string& text) {
   return text == "L" ? Level::Low : Level::High;
 }
 
-std::string show(const osrp::Line& line) {
+std::string show(const osc::Line& line) {
   std::string text;
   switch (line.kind) {
-    case osrp::Kind::Command: text = "C" + std::to_string(line.number); break;
-    case osrp::Kind::Response: text = "R" + std::to_string(line.number); break;
-    case osrp::Kind::Event: text = "E" + std::to_string(line.number); break;
-    case osrp::Kind::Ack: text = "A" + std::to_string(line.number); break;
-    case osrp::Kind::Nack: text = "N" + std::to_string(line.number); break;
-    case osrp::Kind::Tick: text = "T"; break;
-    case osrp::Kind::Log: text = "L"; break;
+    case osc::Kind::Command: text = "C" + std::to_string(line.number); break;
+    case osc::Kind::Response: text = "R" + std::to_string(line.number); break;
+    case osc::Kind::Event: text = "E" + std::to_string(line.number); break;
+    case osc::Kind::Ack: text = "A" + std::to_string(line.number); break;
+    case osc::Kind::Nack: text = "N" + std::to_string(line.number); break;
+    case osc::Kind::Tick: text = "T"; break;
+    case osc::Kind::Log: text = "L"; break;
   }
   for (const std::string& field : line.fields) text += " " + field;
   return text;
 }
 
-bool same(const osrp::Line& a, const osrp::Line& b) {
+bool same(const osc::Line& a, const osc::Line& b) {
   return a.kind == b.kind && a.number == b.number && a.fields == b.fields;
 }
 
@@ -89,8 +89,8 @@ class Player {
       if (text.rfind(">! ", 0) == 0) {
         feed(text.substr(3));
       } else if (text.rfind("> ", 0) == 0) {
-        osrp::Line line;
-        if (osrp::Line::parse(text.substr(2), line) != osrp::LineError::None) {
+        osc::Line line;
+        if (osc::Line::parse(text.substr(2), line) != osc::LineError::None) {
           fail("cannot read the host's line");
           return;
         }
@@ -176,7 +176,7 @@ class Player {
   }
 
   void power_on() {
-    device_ = std::make_unique<osrp::Device>(identity_, pins_, hardware_,
+    device_ = std::make_unique<osc::Device>(identity_, pins_, hardware_,
                                              persist_ ? &storage_ : nullptr);
     device_->begin(now_);
   }
@@ -190,24 +190,24 @@ class Player {
       const std::size_t end = text.find('\n', start);
       const std::string one = text.substr(start, end - start);
       start = end + 1;
-      osrp::Line line;
-      if (osrp::Line::parse(one, line) != osrp::LineError::None) {
+      osc::Line line;
+      if (osc::Line::parse(one, line) != osc::LineError::None) {
         return fail("the device sent a line that cannot be read: " + one);
       }
-      if (line.kind == osrp::Kind::Tick || line.kind == osrp::Kind::Log) continue;
+      if (line.kind == osc::Kind::Tick || line.kind == osc::Kind::Log) continue;
       if (!signed_line(one)) return fail("the device sent a line without checksum: " + one);
       sent_.push_back(line);
     }
   }
 
   void expect(const std::string& text) {
-    osrp::Line wanted;
-    if (osrp::Line::parse(text, wanted) != osrp::LineError::None) {
+    osc::Line wanted;
+    if (osc::Line::parse(text, wanted) != osc::LineError::None) {
       return fail("cannot read the device's line");
     }
-    if (wanted.kind == osrp::Kind::Tick || wanted.kind == osrp::Kind::Log) return;
+    if (wanted.kind == osc::Kind::Tick || wanted.kind == osc::Kind::Log) return;
     if (sent_.empty()) return fail("expected [" + show(wanted) + "], the device sent nothing");
-    const osrp::Line got = sent_.front();
+    const osc::Line got = sent_.front();
     sent_.erase(sent_.begin());
     if (!same(got, wanted)) {
       fail("expected [" + show(wanted) + "], the device sent [" + show(got) + "]");
@@ -222,14 +222,14 @@ class Player {
   std::string name_;
   std::size_t line_ = 0;
   bool failed_ = false;
-  osrp::Identity identity_;
+  osc::Identity identity_;
   bool persist_ = false;
-  std::vector<osrp::PinInfo> pins_;
-  osrp::fakes::FakeHardware hardware_;
-  osrp::fakes::MemoryStorage storage_;
-  std::unique_ptr<osrp::Device> device_;
+  std::vector<osc::PinInfo> pins_;
+  osc::fakes::FakeHardware hardware_;
+  osc::fakes::MemoryStorage storage_;
+  std::unique_ptr<osc::Device> device_;
   Micros now_ = 0;
-  std::vector<osrp::Line> sent_;
+  std::vector<osc::Line> sent_;
 };
 
 }  // namespace

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "osrp/links.hpp"
+#include "osc/links.hpp"
 
-#include "osrp/line.hpp"
+#include "osc/line.hpp"
 
-namespace osrp {
+namespace osc {
 
 namespace {
 
@@ -42,4 +42,4 @@ void Links::receive(Link link, std::string_view text, Micros now) {
   device_.receive(text, now);
 }
 
-}  // namespace osrp
+}  // namespace osc

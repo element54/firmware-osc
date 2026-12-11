@@ -7,7 +7,7 @@
 // - The characteristics require an encrypted link. A host pairs with Just
 //   Works and is bonded (keys in NVS). Pairing is allowed only while no host
 //   is bonded, or for two minutes after a short press of the BOOT button
-//   (osrp::ble::Pairing); otherwise a pairing request is refused. Holding
+//   (osc::ble::Pairing); otherwise a pairing request is refused. Holding
 //   BOOT for 5 s forgets every bond, with the Wi-Fi settings.
 // - The host's connection begins when it subscribes to the characteristic
 //   from the device (which needs the encrypted link); then it takes over as
@@ -15,7 +15,7 @@
 //   connection that has not subscribed within 30 s is ended, so a stranger
 //   cannot keep the one connection.
 // - Bytes from the host go through a LineSplitter to the core task;
-//   what the core sends waits in an osrp::Outbox and goes out in
+//   what the core sends waits in an osc::Outbox and goes out in
 //   notifications of the negotiated MTU (`ble_pump`).
 
 #pragma once
@@ -23,11 +23,11 @@
 #include <string>
 #include <string_view>
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
 namespace osc {
 
-void start_ble(const osrp::Identity& identity, const std::string& name);
+void start_ble(const osc::Identity& identity, const std::string& name);
 
 /// The device's name changed: advertise the new one.
 void ble_set_name(const std::string& name);

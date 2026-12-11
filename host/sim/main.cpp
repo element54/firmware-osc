@@ -28,13 +28,13 @@
 #include <string>
 #include <vector>
 
-#include "osrp/device.hpp"
-#include "osrp/fakes.hpp"
-#include "osrp/line_reader.hpp"
-#include "osrp/links.hpp"
+#include "osc/device.hpp"
+#include "osc/fakes.hpp"
+#include "osc/line_reader.hpp"
+#include "osc/links.hpp"
 
-using osrp::Level;
-using osrp::Micros;
+using osc::Level;
+using osc::Micros;
 
 namespace {
 
@@ -51,7 +51,7 @@ const char* text(Level level) {
 
 /// Pins as wired on the bench: inputs idle high (pull-ups), outputs printed
 /// when they change.
-class SimHardware : public osrp::fakes::FakeHardware {
+class SimHardware : public osc::fakes::FakeHardware {
  public:
   void make_output(uint8_t pin, Level level) override {
     show(pin, level);
@@ -71,8 +71,8 @@ class SimHardware : public osrp::fakes::FakeHardware {
 };
 
 /// The pins of an ESP32-C3 that a track can use.
-std::vector<osrp::PinInfo> pins() {
-  std::vector<osrp::PinInfo> all;
+std::vector<osc::PinInfo> pins() {
+  std::vector<osc::PinInfo> all;
   for (uint8_t id : {1, 3, 4, 5, 6, 7, 10, 20, 21}) {
     all.push_back({id, "GPIO" + std::to_string(id), true, true, true, true});
   }
@@ -107,17 +107,17 @@ int main(int argc, char** argv) {
   }
 
   SimHardware hardware;
-  osrp::fakes::MemoryStorage storage;
-  osrp::Device device({"0.1.0-sim", "host-sim", "05C0510A70", static_cast<uint32_t>(now_us() ^ 0x5EED)},
+  osc::fakes::MemoryStorage storage;
+  osc::Device device({"0.1.0-sim", "host-sim", "05C0510A70", static_cast<uint32_t>(now_us() ^ 0x5EED)},
                       pins(), hardware, &storage);
   device.begin(now_us());
   // One link, TCP, with the boards' rules.
-  constexpr osrp::Links::Link kTcp = 1;
-  osrp::Links links(device);
+  constexpr osc::Links::Link kTcp = 1;
+  osc::Links links(device);
   std::cout << "osc_sim: OSRP on TCP port " << port << "; p/l/h <pin>, q to quit" << std::endl;
 
   int client = -1;
-  osrp::LineReader reader;
+  osc::LineReader reader;
   std::vector<std::pair<Micros, uint8_t>> releases;  // pins going high again
   for (;;) {
     std::vector<pollfd> watched = {{server, POLLIN, 0}, {STDIN_FILENO, POLLIN, 0}};

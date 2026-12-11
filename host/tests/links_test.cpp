@@ -5,29 +5,29 @@
 #include <string>
 
 #include "check.hpp"
-#include "osrp/device.hpp"
-#include "osrp/fakes.hpp"
-#include "osrp/links.hpp"
+#include "osc/device.hpp"
+#include "osc/fakes.hpp"
+#include "osc/links.hpp"
 
 namespace {
 
-constexpr osrp::Links::Link kUsb = 1;
-constexpr osrp::Links::Link kTcp = 2;
+constexpr osc::Links::Link kUsb = 1;
+constexpr osc::Links::Link kTcp = 2;
 
 std::string command(uint32_t number, std::vector<std::string> fields) {
-  return osrp::Line{osrp::Kind::Command, number, std::move(fields)}.encode();
+  return osc::Line{osc::Kind::Command, number, std::move(fields)}.encode();
 }
 
 struct Board {
-  osrp::fakes::FakeHardware hardware;
-  osrp::Device device{{"0.1.0", "test", "7C1F0A93D2E4", 1}, {}, hardware, nullptr};
-  osrp::Links links{device};
-  osrp::Micros now = 1'000'000;
+  osc::fakes::FakeHardware hardware;
+  osc::Device device{{"0.1.0", "test", "7C1F0A93D2E4", 1}, {}, hardware, nullptr};
+  osc::Links links{device};
+  osc::Micros now = 1'000'000;
 
   Board() { device.begin(now); }
 
   /// Whether `line` from `link` was answered.
-  bool answered(osrp::Links::Link link, const std::string& line) {
+  bool answered(osc::Links::Link link, const std::string& line) {
     links.receive(link, line, now);
     return !device.take_output().empty();
   }
@@ -37,7 +37,7 @@ struct Board {
 
 TEST(links_a_line_on_an_idle_link_takes_it) {
   Board board;
-  CHECK_EQ(int(board.links.active()), int(osrp::Links::kNone));
+  CHECK_EQ(int(board.links.active()), int(osc::Links::kNone));
   CHECK(board.answered(kUsb, command(1, {"CAPS"})));
   CHECK_EQ(int(board.links.active()), int(kUsb));
 }
@@ -66,7 +66,7 @@ TEST(links_a_new_connection_takes_over_and_its_end_frees_the_device) {
   board.links.closed(kUsb, board.now);
   CHECK_EQ(int(board.links.active()), int(kTcp));
   board.links.closed(kTcp, board.now);
-  CHECK_EQ(int(board.links.active()), int(osrp::Links::kNone));
+  CHECK_EQ(int(board.links.active()), int(osc::Links::kNone));
   CHECK(board.answered(kUsb, command(1, {"HELLO", "1"})));
   CHECK_EQ(int(board.links.active()), int(kUsb));
 }

@@ -8,20 +8,20 @@
 #include <vector>
 
 #include "driver/gpio.h"
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
 namespace osc {
 
 /// The pins a track may use, numbered by GPIO; `board.cpp` says per chip
 /// which and why the others are left out.
-std::vector<osrp::PinInfo> track_pins();
+std::vector<osc::PinInfo> track_pins();
 
 /// The BOOT button (button.hpp).
 gpio_num_t boot_button();
 
 /// Firmware version, board, uid (the factory MAC address in hex) and a
 /// random boot number.
-osrp::Identity identity();
+osc::Identity identity();
 
 /// Input edges dropped since the last call, because `channels.edges` was
 /// full; only from the core task.
@@ -29,14 +29,14 @@ uint32_t take_dropped_edges();
 
 /// Pins through the GPIO driver; input edges go to `channels.edges` with
 /// their time, taken in the interrupt.
-class GpioHardware : public osrp::Hardware {
+class GpioHardware : public osc::Hardware {
  public:
   GpioHardware();
-  void make_input(uint8_t pin, osrp::Pull pull) override;
-  void make_output(uint8_t pin, osrp::Level level) override;
+  void make_input(uint8_t pin, osc::Pull pull) override;
+  void make_output(uint8_t pin, osc::Level level) override;
   void release(uint8_t pin) override;
-  void write(uint8_t pin, osrp::Level level) override;
-  osrp::Level read(uint8_t pin) override;
+  void write(uint8_t pin, osc::Level level) override;
+  osc::Level read(uint8_t pin) override;
 };
 
 }  // namespace osc

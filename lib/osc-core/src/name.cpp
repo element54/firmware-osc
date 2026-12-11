@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "osrp/name.hpp"
+#include "osc/name.hpp"
 
-namespace osrp {
+namespace osc {
 
 std::string advertised_name(const std::string& uid, const std::string& name) {
   return "OSRP " + (name.empty() ? uid : name);
@@ -20,4 +20,4 @@ std::string instance_name(const std::string& uid, const std::string& name) {
   return std::string(cut_utf8(advertised_name(uid, name), kMaxInstanceName));
 }
 
-}  // namespace osrp
+}  // namespace osc

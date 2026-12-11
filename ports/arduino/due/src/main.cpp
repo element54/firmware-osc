@@ -7,8 +7,8 @@
 
 #include "board.hpp"
 #include "flash_storage.hpp"
-#include "osrp/device.hpp"
-#include "osrp/links.hpp"
+#include "osc/device.hpp"
+#include "osc/links.hpp"
 #include "usb_link.hpp"
 
 // Last: it defines min and max as macros, which the standard headers trip
@@ -25,13 +25,13 @@ namespace {
 /// milliseconds.
 constexpr uint32_t kWatchdogMs = 1000;
 
-constexpr osrp::Links::Link kUsb = 1;
+constexpr osc::Links::Link kUsb = 1;
 
 /// micros() as 64 bits: it wraps after about 71 minutes, and the loop
 /// looks far more often.
 class Clock {
  public:
-  osrp::Micros now() {
+  osc::Micros now() {
     const uint32_t low = micros();
     if (low < last_) high_ += uint64_t{1} << 32;
     last_ = low;
@@ -39,8 +39,8 @@ class Clock {
   }
 
   /// The 64-bit time of `stamp`, a micros() value taken shortly before.
-  osrp::Micros of(uint32_t stamp) {
-    const osrp::Micros current = now();
+  osc::Micros of(uint32_t stamp) {
+    const osc::Micros current = now();
     return current - static_cast<uint32_t>(last_ - stamp);
   }
 
@@ -52,10 +52,10 @@ class Clock {
 struct Core {
   PinHardware hardware;
   DueFlash flash;
-  osrp::PagedStorage storage{flash, {{"name", 1}, {"cfg", DueFlash::kPages - 1}}};
-  osrp::Device device;
+  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", DueFlash::kPages - 1}}};
+  osc::Device device;
   /// One link only, but the same rules as boards with more.
-  osrp::Links links{device};
+  osc::Links links{device};
   UsbLines lines;
   Clock clock;
   std::string line;
@@ -74,7 +74,7 @@ struct Core {
   void step() {
     Edge edge;
     while (take_edge(edge)) {
-      device.edge(edge.pin, edge.level != 0 ? osrp::Level::High : osrp::Level::Low,
+      device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low,
                   clock.of(edge.at));
     }
     while (lines.next(line)) {

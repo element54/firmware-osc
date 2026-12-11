@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // What the tasks around the OSC core hand it. One task, the core task in
-// main.cpp, owns the osrp::Device; everything else reaches it through two
+// main.cpp, owns the osc::Device; everything else reaches it through two
 // queues and wakes it with a task notification:
 //
 // - input edges, from the GPIO interrupt (small items, many of them);
@@ -17,12 +17,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
-#include "osrp/line.hpp"
-#include "osrp/line_reader.hpp"
+#include "osc/line.hpp"
+#include "osc/line_reader.hpp"
 
 namespace osc {
 
-/// Where a host talks to the device; also its number in osrp::Links.
+/// Where a host talks to the device; also its number in osc::Links.
 enum class Source : uint8_t { None, Usb, Tcp, Ble };
 
 struct EdgeMessage {
@@ -38,7 +38,7 @@ struct HostMessage {
   /// For `Log`: 'E', 'W', 'I' or 'D'.
   char level;
   uint16_t length;
-  char text[osrp::kMaxLine + 1];
+  char text[osc::kMaxLine + 1];
 };
 
 /// The queues and the task they wake; set up by main.cpp before any task
@@ -63,7 +63,7 @@ class LineSplitter {
 
  private:
   Source source_;
-  osrp::LineReader reader_;
+  osc::LineReader reader_;
 };
 
 }  // namespace osc

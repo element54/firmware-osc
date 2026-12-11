@@ -5,10 +5,10 @@
 #include <cstdint>
 
 #include "check.hpp"
-#include "osrp/drop_counter.hpp"
+#include "osc/drop_counter.hpp"
 
 TEST(drop_counter_tells_each_drop_once) {
-  osrp::DropCounter dropped;
+  osc::DropCounter dropped;
   CHECK_EQ(dropped.take(), 0u);
   dropped.add();
   dropped.add();
@@ -19,7 +19,7 @@ TEST(drop_counter_tells_each_drop_once) {
 }
 
 TEST(drop_counter_counts_across_the_wrap) {
-  osrp::DropCounter dropped(UINT32_MAX - 1);
+  osc::DropCounter dropped(UINT32_MAX - 1);
   dropped.add();
   dropped.add();
   dropped.add();

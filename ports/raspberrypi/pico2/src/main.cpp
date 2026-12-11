@@ -11,9 +11,9 @@
 
 #include "board.hpp"
 #include "flash_storage.hpp"
-#include "osrp/device.hpp"
-#include "osrp/links.hpp"
-#include "osrp/paged_storage.hpp"
+#include "osc/device.hpp"
+#include "osc/links.hpp"
+#include "osc/paged_storage.hpp"
 #include "usb_link.hpp"
 #if OSC_WIFI
 #include "wifi/channels.hpp"
@@ -33,15 +33,15 @@ namespace {
 /// the loop otherwise comes round within milliseconds.
 constexpr uint32_t kWatchdogMs = 1000;
 
-constexpr osrp::Links::Link kUsb = 1;
+constexpr osc::Links::Link kUsb = 1;
 #if OSC_WIFI
-constexpr osrp::Links::Link kTcp = 2;
+constexpr osc::Links::Link kTcp = 2;
 #endif
 #if OSC_BLE
-constexpr osrp::Links::Link kBle = 3;
+constexpr osc::Links::Link kBle = 3;
 #endif
 
-osrp::Micros now() {
+osc::Micros now() {
   return time_us_64();
 }
 
@@ -49,10 +49,10 @@ struct Core {
   PinHardware hardware;
   /// The first three sectors of the reserved area.
   PicoFlash flash{0, 3};
-  osrp::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}}};
-  osrp::Device device;
+  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}}};
+  osc::Device device;
   /// Without Wi-Fi one link only, but the same rules as with more.
-  osrp::Links links{device};
+  osc::Links links{device};
   UsbLines lines;
   std::string line;
 #if OSC_WIFI
@@ -80,7 +80,7 @@ struct Core {
   }
 
 #if OSC_WIFI
-  static osrp::Links::Link link_of(Source source) {
+  static osc::Links::Link link_of(Source source) {
 #if OSC_BLE
     if (source == Source::Ble) return kBle;
 #endif
@@ -90,7 +90,7 @@ struct Core {
 
   void handle(const HostMessage& message) {
     const std::string_view text(message.text, message.length);
-    const osrp::Links::Link link = link_of(message.source);
+    const osc::Links::Link link = link_of(message.source);
     switch (message.kind) {
       case HostMessage::Kind::Opened:
         // A new TCP connection, or a Bluetooth LE host that subscribed,
@@ -113,7 +113,7 @@ struct Core {
   void step() {
     Edge edge;
     while (take_edge(edge)) {
-      device.edge(edge.pin, edge.level != 0 ? osrp::Level::High : osrp::Level::Low, edge.at);
+      device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low, edge.at);
     }
     while (lines.next(line)) {
       links.receive(kUsb, line, now());

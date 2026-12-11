@@ -6,9 +6,9 @@
 
 #pragma once
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
-namespace osrp {
+namespace osc {
 
 class Button {
  public:
@@ -54,4 +54,4 @@ class Button {
   Micros since_ = 0;
 };
 
-}  // namespace osrp
+}  // namespace osc

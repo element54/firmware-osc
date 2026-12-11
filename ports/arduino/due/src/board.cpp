@@ -7,7 +7,7 @@
 #include <string>
 #include <utility>
 
-#include "osrp/ring.hpp"
+#include "osc/ring.hpp"
 
 // Last: it defines min and max as macros, which the standard headers trip
 // over.
@@ -28,7 +28,7 @@ constexpr uint8_t kAnalogs = 12;      // A0–A11
 constexpr uint8_t kLastPin = kFirstAnalog + kAnalogs - 1;
 
 // Edges from the interrupt to the loop.
-osrp::Ring<Edge, 256> edges;
+osc::Ring<Edge, 256> edges;
 
 void push_edge(uint8_t pin) {
   const PinDescription& description = g_APinDescription[pin];
@@ -79,8 +79,8 @@ uint32_t random_number() {
 
 }  // namespace
 
-std::vector<osrp::PinInfo> track_pins() {
-  std::vector<osrp::PinInfo> pins;
+std::vector<osc::PinInfo> track_pins() {
+  std::vector<osc::PinInfo> pins;
   for (uint8_t id = kFirstDigital; id <= kLastDigital; ++id) {
     pins.push_back({id, "D" + std::to_string(id), true, true, true, false});
   }
@@ -92,7 +92,7 @@ std::vector<osrp::PinInfo> track_pins() {
   return pins;
 }
 
-osrp::Identity identity() {
+osc::Identity identity() {
   return {OSC_VERSION, "arduino-due", unique_id(), random_number()};
 }
 
@@ -104,18 +104,18 @@ uint32_t take_dropped_edges() {
   return edges.take_dropped();
 }
 
-void PinHardware::make_input(uint8_t pin, osrp::Pull pull) {
+void PinHardware::make_input(uint8_t pin, osc::Pull pull) {
   // Through INPUT_PULLUP, since pinMode skips a pin that is an input
   // already, even when digitalWrite left its pull-up on.
   pinMode(pin, INPUT_PULLUP);
-  if (pull != osrp::Pull::Up) pinMode(pin, INPUT);
+  if (pull != osc::Pull::Up) pinMode(pin, INPUT);
   attachInterrupt(digitalPinToInterrupt(pin), kHandlers[pin], CHANGE);
 }
 
-void PinHardware::make_output(uint8_t pin, osrp::Level level) {
+void PinHardware::make_output(uint8_t pin, osc::Level level) {
   detachInterrupt(digitalPinToInterrupt(pin));
   // The level first: pinMode takes it, so the pin never shows the other.
-  digitalWrite(pin, level == osrp::Level::High ? HIGH : LOW);
+  digitalWrite(pin, level == osc::Level::High ? HIGH : LOW);
   pinMode(pin, OUTPUT);
 }
 
@@ -126,14 +126,14 @@ void PinHardware::release(uint8_t pin) {
   pinMode(pin, INPUT);
 }
 
-void PinHardware::write(uint8_t pin, osrp::Level level) {
-  digitalWrite(pin, level == osrp::Level::High ? HIGH : LOW);
+void PinHardware::write(uint8_t pin, osc::Level level) {
+  digitalWrite(pin, level == osc::Level::High ? HIGH : LOW);
 }
 
-osrp::Level PinHardware::read(uint8_t pin) {
+osc::Level PinHardware::read(uint8_t pin) {
   const PinDescription& description = g_APinDescription[pin];
-  return (description.pPort->PIO_PDSR & description.ulPin) != 0 ? osrp::Level::High
-                                                                 : osrp::Level::Low;
+  return (description.pPort->PIO_PDSR & description.ulPin) != 0 ? osc::Level::High
+                                                                 : osc::Level::Low;
 }
 
 }  // namespace osc

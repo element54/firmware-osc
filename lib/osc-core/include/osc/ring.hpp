@@ -11,9 +11,9 @@
 #include <atomic>
 #include <cstdint>
 
-#include "osrp/drop_counter.hpp"
+#include "osc/drop_counter.hpp"
 
-namespace osrp {
+namespace osc {
 
 template <typename T, uint32_t N>
 class Ring {
@@ -54,4 +54,4 @@ class Ring {
   DropCounter dropped_;
 };
 
-}  // namespace osrp
+}  // namespace osc

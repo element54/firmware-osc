@@ -9,9 +9,9 @@
 #include <cstddef>
 #include <string_view>
 
-#include "osrp/line.hpp"
+#include "osc/line.hpp"
 
-namespace osrp {
+namespace osc {
 
 class LineReader {
  public:
@@ -47,4 +47,4 @@ class LineReader {
   bool overlong_ = false;
 };
 
-}  // namespace osrp
+}  // namespace osc

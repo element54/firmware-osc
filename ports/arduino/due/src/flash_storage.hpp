@@ -4,19 +4,19 @@
 // Due's second flash bank, which the firmware never reaches. Uploading new
 // firmware erases the whole flash, and with it what was stored: the host
 // sends the configuration again when it next connects. The format is the
-// core's osrp::PagedStorage; this is only the flash under it.
+// core's osc::PagedStorage; this is only the flash under it.
 
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 
-#include "osrp/paged_storage.hpp"
+#include "osc/paged_storage.hpp"
 
 namespace osc {
 
 /// The last 32 of the second bank's 1024 pages, numbered from 0.
-class DueFlash : public osrp::Flash {
+class DueFlash : public osc::Flash {
  public:
   static constexpr uint32_t kPages = 32;
 

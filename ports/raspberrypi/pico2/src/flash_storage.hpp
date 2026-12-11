@@ -5,20 +5,20 @@
 // (`board_build.filesystem_size` in platformio.ini; no filesystem uses it).
 // The firmware cannot grow into it, and flashing new firmware (picotool or
 // a UF2 file) leaves it alone. The format is the core's
-// osrp::PagedStorage; this is only the flash under it.
+// osc::PagedStorage; this is only the flash under it.
 
 #pragma once
 
 #include <cstddef>
 #include <cstdint>
 
-#include "osrp/paged_storage.hpp"
+#include "osc/paged_storage.hpp"
 
 namespace osc {
 
 /// `count` sectors of the reserved area from sector `first`, numbered
 /// from 0; fewer if the area ends before.
-class PicoFlash : public osrp::Flash {
+class PicoFlash : public osc::Flash {
  public:
   PicoFlash(uint32_t first, uint32_t count);
 

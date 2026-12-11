@@ -10,10 +10,10 @@
 #include "board.hpp"
 #include "channels.hpp"
 #include "flash_storage.hpp"
-#include "osrp/button.hpp"
-#include "osrp/device.hpp"
-#include "osrp/name.hpp"
-#include "osrp/paged_storage.hpp"
+#include "osc/button.hpp"
+#include "osc/device.hpp"
+#include "osc/name.hpp"
+#include "osc/paged_storage.hpp"
 #include "tcp_link.hpp"
 #if OSC_BLE
 #include "../ble/ble.hpp"
@@ -38,9 +38,9 @@ constexpr uint32_t kRestartAfterMs = 1500;
 
 /// The two sectors after the device's in the reserved area.
 PicoFlash flash{3, 2};
-osrp::PagedStorage settings{flash, {{"ssid", 1}, {"password", 1}}};
+osc::PagedStorage settings{flash, {{"ssid", 1}, {"password", 1}}};
 
-osrp::Identity me;
+osc::Identity me;
 std::string host_name;
 std::string ssid;
 std::string password;
@@ -55,7 +55,7 @@ uint32_t last_attempt = 0;
 
 MDNSResponder::hMDNSService service = nullptr;
 
-osrp::Button button;
+osc::Button button;
 uint32_t last_button = 0;
 uint32_t restart_at = 0;
 
@@ -74,9 +74,9 @@ std::string lower(std::string text) {
 void announce() {
   if (service != nullptr || !name_known) return;
   MDNS.begin(host_name.c_str());
-  service = MDNS.addService(osrp::instance_name(me.uid, device_name).c_str(), "osrp", "tcp",
+  service = MDNS.addService(osc::instance_name(me.uid, device_name).c_str(), "osrp", "tcp",
                             kOsrpPort);
-  MDNS.addServiceTxt(service, "proto", osrp::Device::kProto);
+  MDNS.addServiceTxt(service, "proto", osc::Device::kProto);
   MDNS.addServiceTxt(service, "uid", me.uid.c_str());
   MDNS.addServiceTxt(service, "board", me.board.c_str());
   MDNS.addServiceTxt(service, "fw", me.firmware.c_str());
@@ -85,7 +85,7 @@ void announce() {
 
 void announce_name() {
   if (service == nullptr) return;
-  MDNS.setServiceName(service, osrp::instance_name(me.uid, device_name).c_str());
+  MDNS.setServiceName(service, osc::instance_name(me.uid, device_name).c_str());
   MDNS.removeServiceTxt(service, "name");
   if (!device_name.empty()) MDNS.addServiceTxt(service, "name", device_name.c_str());
   MDNS.announce();
@@ -216,13 +216,13 @@ void button_step(uint32_t now) {
   if (now - last_button < kButtonEveryMs) return;
   last_button = now;
   switch (button.update(bootsel_pressed(), time_us_64())) {
-    case osrp::Button::Gesture::Short:
+    case osc::Button::Gesture::Short:
 #if OSC_BLE
       ble_open_pairing();
       log("warn", "BOOTSEL pressed: Bluetooth pairing open for 2 minutes");
 #endif
       break;
-    case osrp::Button::Gesture::Long:
+    case osc::Button::Gesture::Long:
 #if OSC_BLE
       log("warn", "BOOTSEL held: Wi-Fi settings and Bluetooth bonds forgotten");
       ble_forget_bonds();
@@ -233,7 +233,7 @@ void button_step(uint32_t now) {
       settings.erase("password");
       restart_at = now + 200;
       break;
-    case osrp::Button::Gesture::None:
+    case osc::Button::Gesture::None:
       break;
   }
 }
@@ -242,7 +242,7 @@ void button_step(uint32_t now) {
 
 void start_network() {
   me = identity();
-  button = osrp::Button(bootsel_pressed());
+  button = osc::Button(bootsel_pressed());
   host_name = "osrp-" + lower(me.uid);
   settings.load("ssid", ssid);
   settings.load("password", password);

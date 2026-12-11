@@ -15,9 +15,9 @@
 #include <cstdint>
 #include <string_view>
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
-namespace osrp {
+namespace osc {
 
 class Links {
  public:
@@ -44,4 +44,4 @@ class Links {
   Link active_ = kNone;
 };
 
-}  // namespace osrp
+}  // namespace osc

@@ -4,7 +4,7 @@
 
 #include <cstdio>
 
-#include "osrp/ring.hpp"
+#include "osc/ring.hpp"
 
 #include <Arduino.h>
 #include <hardware/gpio.h>
@@ -30,7 +30,7 @@ constexpr uint8_t kTrackPins[] = {1,  2,  3,  4,  5,  6,  7,  8,  9,  10, 11, 12
                                   14, 15, 16, 17, 18, 19, 20, 21, 22, 26, 27, 28};
 
 // Edges from the interrupt to the loop.
-osrp::Ring<Edge, 256> edges;
+osc::Ring<Edge, 256> edges;
 
 void edge_isr(void* arg) {
   const auto pin = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(arg));
@@ -39,8 +39,8 @@ void edge_isr(void* arg) {
 
 }  // namespace
 
-std::vector<osrp::PinInfo> track_pins() {
-  std::vector<osrp::PinInfo> pins;
+std::vector<osc::PinInfo> track_pins() {
+  std::vector<osc::PinInfo> pins;
   for (uint8_t id : kTrackPins) {
     // No pull-downs: on the RP2350 (erratum E9) an input with its pull-down
     // on can stay high once driven high; use a resistor of 8.2 kΩ or less.
@@ -61,7 +61,7 @@ std::string uid() {
   return text;
 }
 
-osrp::Identity identity() {
+osc::Identity identity() {
   return {OSC_VERSION, kBoard, uid(), get_rand_32()};
 }
 
@@ -73,20 +73,20 @@ uint32_t take_dropped_edges() {
   return edges.take_dropped();
 }
 
-void PinHardware::make_input(uint8_t pin, osrp::Pull pull) {
+void PinHardware::make_input(uint8_t pin, osc::Pull pull) {
   gpio_set_dir(pin, GPIO_IN);
-  gpio_set_pulls(pin, pull == osrp::Pull::Up, pull == osrp::Pull::Down);
+  gpio_set_pulls(pin, pull == osc::Pull::Up, pull == osc::Pull::Down);
   gpio_set_function(pin, GPIO_FUNC_SIO);
   // Through the Arduino core, which owns the GPIO interrupt and hands each
   // pin's events to its own handler.
   attachInterruptParam(pin, edge_isr, CHANGE, reinterpret_cast<void*>(static_cast<uintptr_t>(pin)));
 }
 
-void PinHardware::make_output(uint8_t pin, osrp::Level level) {
+void PinHardware::make_output(uint8_t pin, osc::Level level) {
   detachInterrupt(pin);
   // The level first, so the pin never shows the other one (pinMode would
   // drive it low first).
-  gpio_put(pin, level == osrp::Level::High);
+  gpio_put(pin, level == osc::Level::High);
   gpio_disable_pulls(pin);
   gpio_set_function(pin, GPIO_FUNC_SIO);
   gpio_set_dir(pin, GPIO_OUT);
@@ -99,12 +99,12 @@ void PinHardware::release(uint8_t pin) {
   gpio_set_function(pin, GPIO_FUNC_SIO);
 }
 
-void PinHardware::write(uint8_t pin, osrp::Level level) {
-  gpio_put(pin, level == osrp::Level::High);
+void PinHardware::write(uint8_t pin, osc::Level level) {
+  gpio_put(pin, level == osc::Level::High);
 }
 
-osrp::Level PinHardware::read(uint8_t pin) {
-  return gpio_get(pin) ? osrp::Level::High : osrp::Level::Low;
+osc::Level PinHardware::read(uint8_t pin) {
+  return gpio_get(pin) ? osc::Level::High : osc::Level::Low;
 }
 
 }  // namespace osc

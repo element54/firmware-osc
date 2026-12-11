@@ -15,9 +15,9 @@
 #include <string_view>
 #include <vector>
 
-#include "osrp/line.hpp"
+#include "osc/line.hpp"
 
-namespace osrp {
+namespace osc {
 
 enum class Level : uint8_t { Low, High };
 enum class Pull : uint8_t { None, Up, Down };
@@ -235,4 +235,4 @@ class Device {
 /// The checksum of a configuration as the specification defines it.
 uint16_t config_checksum(std::string_view text);
 
-}  // namespace osrp
+}  // namespace osc

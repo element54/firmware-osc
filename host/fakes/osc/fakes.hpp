@@ -10,9 +10,9 @@
 #include <string>
 #include <string_view>
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
-namespace osrp::fakes {
+namespace osc::fakes {
 
 class FakeHardware : public Hardware {
  public:
@@ -63,4 +63,4 @@ class MemoryStorage : public Storage {
   std::map<std::string, std::string> values;
 };
 
-}  // namespace osrp::fakes
+}  // namespace osc::fakes

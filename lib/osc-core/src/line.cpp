@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "osrp/line.hpp"
+#include "osc/line.hpp"
 
-namespace osrp {
+namespace osc {
 
 const char* error_code(LineError error) {
   switch (error) {
@@ -205,4 +205,4 @@ std::string Line::encode() const {
   return text;
 }
 
-}  // namespace osrp
+}  // namespace osc

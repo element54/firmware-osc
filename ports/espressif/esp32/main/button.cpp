@@ -10,7 +10,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "osrp/button.hpp"
+#include "osc/button.hpp"
 #include "wifi.hpp"
 
 namespace osc {
@@ -23,8 +23,8 @@ bool pressed() {
   return gpio_get_level(boot_button()) == 0;
 }
 
-osrp::Micros now() {
-  return static_cast<osrp::Micros>(esp_timer_get_time());
+osc::Micros now() {
+  return static_cast<osc::Micros>(esp_timer_get_time());
 }
 
 void button_task(void*) {
@@ -34,22 +34,22 @@ void button_task(void*) {
   config.pull_up_en = GPIO_PULLUP_ENABLE;
   gpio_config(&config);
   vTaskDelay(pdMS_TO_TICKS(10));
-  osrp::Button button(pressed());
+  osc::Button button(pressed());
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
     switch (button.update(pressed(), now())) {
-      case osrp::Button::Gesture::Short:
+      case osc::Button::Gesture::Short:
         ble_open_pairing();
         ESP_LOGW(kTag, "BOOT pressed: Bluetooth pairing open for 2 minutes");
         break;
-      case osrp::Button::Gesture::Long:
+      case osc::Button::Gesture::Long:
         ESP_LOGW(kTag, "BOOT held: Wi-Fi settings and Bluetooth bonds forgotten");
         forget_wifi();
         ble_forget_bonds();
         vTaskDelay(pdMS_TO_TICKS(200));
         esp_restart();
         break;
-      case osrp::Button::Gesture::None:
+      case osc::Button::Gesture::None:
         break;
     }
   }

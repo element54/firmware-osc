@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "osrp/line_reader.hpp"
+#include "osc/line_reader.hpp"
 
-namespace osrp {
+namespace osc {
 
 bool LineReader::push(char c) {
   if (ended_) clear();
@@ -23,4 +23,4 @@ bool LineReader::push(char c) {
   return true;
 }
 
-}  // namespace osrp
+}  // namespace osc

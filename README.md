@@ -35,12 +35,12 @@ folder of its maker) only need the glue.
 - `lib/osc-core/`: the OSC core in C++17 without hardware, shared by every
   port; an ESP-IDF component in `ports/espressif/esp32/`, a plain library elsewhere. The
   firmware hands it the host's lines, the input edges and the time
-  (`osrp::Device`) and reaches the pins and the flash through
-  `osrp::Hardware` and `osrp::Storage`. What every port needs around it
-  is there as well: bytes into lines (`osrp::LineReader`), which of
-  several links a host talks over (`osrp::Links`), storage in pages of raw
-  flash (`osrp::PagedStorage`) and a lock-free ring for input edges from
-  an interrupt (`osrp::Ring`), lost edges told to the host.
+  (`osc::Device`) and reaches the pins and the flash through
+  `osc::Hardware` and `osc::Storage`. What every port needs around it
+  is there as well: bytes into lines (`osc::LineReader`), which of
+  several links a host talks over (`osc::Links`), storage in pages of raw
+  flash (`osc::PagedStorage`) and a lock-free ring for input edges from
+  an interrupt (`osc::Ring`), lost edges told to the host.
   What every Bluetooth LE link shares is in the core too: the service,
   pieces of the MTU, the advertised name and when a host may pair.
 - `host/`: the tests of the core on the host, against the language-neutral

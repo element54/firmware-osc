@@ -16,9 +16,9 @@
 #include <string_view>
 #include <vector>
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
-namespace osrp {
+namespace osc {
 
 /// The pages a board gives `PagedStorage`, numbered from 0.
 class Flash {
@@ -63,4 +63,4 @@ class PagedStorage : public Storage {
 /// CRC-32 (IEEE 802.3) over `size` bytes.
 uint32_t crc32(const void* data, std::size_t size, uint32_t crc = 0);
 
-}  // namespace osrp
+}  // namespace osc

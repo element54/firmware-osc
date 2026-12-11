@@ -3,7 +3,7 @@
 // The name a device advertises on every transport that has one, section 3
 // of the OSRP specification: `OSRP <name>` with the name people gave it, or
 // `OSRP <uid>` while it has none. It is the Bluetooth LE device name (cut
-// to fit the scan response, osrp/ble.hpp) and the mDNS instance name (cut
+// to fit the scan response, osc/ble.hpp) and the mDNS instance name (cut
 // to a DNS label, section 3.1). Hosts identify a device by its uid, never
 // by this name.
 
@@ -13,7 +13,7 @@
 #include <string>
 #include <string_view>
 
-namespace osrp {
+namespace osc {
 
 /// "OSRP " and the name people gave the device, else "OSRP " and its uid.
 std::string advertised_name(const std::string& uid, const std::string& name);
@@ -27,4 +27,4 @@ constexpr std::size_t kMaxInstanceName = 63;
 /// The mDNS instance name: the advertised name cut to `kMaxInstanceName`.
 std::string instance_name(const std::string& uid, const std::string& name);
 
-}  // namespace osrp
+}  // namespace osc

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "osrp/paged_storage.hpp"
+#include "osc/paged_storage.hpp"
 
 #include <algorithm>
 #include <cstring>
 
-namespace osrp {
+namespace osc {
 
 namespace {
 
@@ -103,4 +103,4 @@ bool PagedStorage::erase(std::string_view key) {
   return flash_.write(place->first_page, erased.data());
 }
 
-}  // namespace osrp
+}  // namespace osc

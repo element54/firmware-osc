@@ -11,7 +11,7 @@
 #include <string>
 #include <string_view>
 
-#include "osrp/line_reader.hpp"
+#include "osc/line_reader.hpp"
 
 namespace osc {
 
@@ -30,7 +30,7 @@ class UsbLines {
   bool next(std::string& line);
 
  private:
-  osrp::LineReader reader_;
+  osc::LineReader reader_;
 };
 
 }  // namespace osc

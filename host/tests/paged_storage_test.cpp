@@ -7,14 +7,14 @@
 #include <vector>
 
 #include "check.hpp"
-#include "osrp/paged_storage.hpp"
+#include "osc/paged_storage.hpp"
 
 namespace {
 
 /// Flash in memory that can lose its power: after `writes_left` pages
 /// more, nothing is written any more; the page being written when the
 /// power goes is torn, its first half new, the rest erased.
-class RamFlash : public osrp::Flash {
+class RamFlash : public osc::Flash {
  public:
   static constexpr std::size_t kPageSize = 64;
 
@@ -52,7 +52,7 @@ class RamFlash : public osrp::Flash {
 /// "name" in page 0, "cfg" in pages 1 to 4.
 struct Bench {
   RamFlash flash{5};
-  osrp::PagedStorage storage{flash, {{"name", 1}, {"cfg", 4}}};
+  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 4}}};
 
   std::string loaded(const char* key) {
     std::string value;
@@ -148,7 +148,7 @@ TEST(paged_storage_refuses_a_spoilt_value) {
 
 TEST(paged_storage_ignores_regions_past_the_flash) {
   RamFlash flash(2);
-  osrp::PagedStorage storage(flash, {{"name", 1}, {"cfg", 4}});
+  osc::PagedStorage storage(flash, {{"name", 1}, {"cfg", 4}});
   CHECK(storage.save("name", "Lane 1"));
   CHECK(!storage.save("cfg", "IN 4"));
   std::string value;
@@ -156,5 +156,5 @@ TEST(paged_storage_ignores_regions_past_the_flash) {
 }
 
 TEST(paged_storage_checks_with_the_usual_crc32) {
-  CHECK_EQ(osrp::crc32("123456789", 9), 0xCBF43926u);
+  CHECK_EQ(osc::crc32("123456789", 9), 0xCBF43926u);
 }

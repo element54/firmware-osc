@@ -10,7 +10,7 @@
 //   Works and is bonded; BTstack keeps the bonds in two sectors of the
 //   reserved flash area (bond_flash.cpp). Pairing is allowed only while no
 //   host is bonded, or for two minutes after a short press of BOOTSEL
-//   (osrp::ble::Pairing); otherwise a pairing request is declined.
+//   (osc::ble::Pairing); otherwise a pairing request is declined.
 //   Holding BOOTSEL for 5 s forgets every bond, with the Wi-Fi settings.
 // - The host's connection begins when it subscribes to the characteristic
 //   from the device (which needs the encrypted link); then it takes over as
@@ -18,7 +18,7 @@
 //   connection that has not subscribed within 30 s is ended.
 //
 // BTstack runs in the CYW43's low-priority interrupt on core 0; its
-// callbacks hand what the host writes to the loop through an osrp::Ring,
+// callbacks hand what the host writes to the loop through an osc::Ring,
 // and the loop calls BTstack only under the CYW43 lock.
 
 #pragma once

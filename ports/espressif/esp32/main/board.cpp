@@ -11,14 +11,14 @@
 #include "esp_timer.h"
 #include "expander.hpp"
 #include "messages.hpp"
-#include "osrp/drop_counter.hpp"
+#include "osc/drop_counter.hpp"
 #include "sdkconfig.h"
 
 namespace osc {
 
 namespace {
 
-osrp::DropCounter dropped_edges;
+osc::DropCounter dropped_edges;
 
 void edge_isr(void* arg) {
   const auto pin = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(arg));
@@ -82,8 +82,8 @@ uint8_t port_of(uint8_t pin) {
 
 }  // namespace
 
-std::vector<osrp::PinInfo> track_pins() {
-  std::vector<osrp::PinInfo> pins;
+std::vector<osc::PinInfo> track_pins() {
+  std::vector<osc::PinInfo> pins;
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
   for (uint8_t i = 0; i < kInputs; ++i) {
     pins.push_back({static_cast<uint8_t>(kFirstInput + i), "DI" + std::to_string(i + 1), true,
@@ -105,7 +105,7 @@ gpio_num_t boot_button() {
   return kBootButton;
 }
 
-osrp::Identity identity() {
+osc::Identity identity() {
   uint8_t mac[6] = {};
   esp_efuse_mac_get_default(mac);
   char uid[13];
@@ -125,20 +125,20 @@ GpioHardware::GpioHardware() {
 #endif
 }
 
-void GpioHardware::make_input(uint8_t pin, osrp::Pull pull) {
+void GpioHardware::make_input(uint8_t pin, osc::Pull pull) {
   const auto gpio = static_cast<gpio_num_t>(pin);
   gpio_config_t config = {};
   config.pin_bit_mask = 1ULL << pin;
   config.mode = GPIO_MODE_INPUT;
-  config.pull_up_en = pull == osrp::Pull::Up ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
-  config.pull_down_en = pull == osrp::Pull::Down ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
+  config.pull_up_en = pull == osc::Pull::Up ? GPIO_PULLUP_ENABLE : GPIO_PULLUP_DISABLE;
+  config.pull_down_en = pull == osc::Pull::Down ? GPIO_PULLDOWN_ENABLE : GPIO_PULLDOWN_DISABLE;
   config.intr_type = GPIO_INTR_ANYEDGE;
   gpio_config(&config);
   gpio_isr_handler_add(gpio, edge_isr, reinterpret_cast<void*>(static_cast<uintptr_t>(pin)));
 }
 
-void GpioHardware::make_output(uint8_t pin, osrp::Level level) {
-  const bool high = level == osrp::Level::High;
+void GpioHardware::make_output(uint8_t pin, osc::Level level) {
+  const bool high = level == osc::Level::High;
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
   if (on_expander(pin)) return expander.make_output(port_of(pin), high);
 #endif
@@ -161,20 +161,20 @@ void GpioHardware::release(uint8_t pin) {
   gpio_reset_pin(gpio);
 }
 
-void GpioHardware::write(uint8_t pin, osrp::Level level) {
+void GpioHardware::write(uint8_t pin, osc::Level level) {
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
-  if (on_expander(pin)) return expander.write(port_of(pin), level == osrp::Level::High);
+  if (on_expander(pin)) return expander.write(port_of(pin), level == osc::Level::High);
 #endif
-  gpio_set_level(static_cast<gpio_num_t>(pin), level == osrp::Level::High ? 1 : 0);
+  gpio_set_level(static_cast<gpio_num_t>(pin), level == osc::Level::High ? 1 : 0);
 }
 
-osrp::Level GpioHardware::read(uint8_t pin) {
+osc::Level GpioHardware::read(uint8_t pin) {
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
   if (on_expander(pin)) {
-    return expander.level(port_of(pin)) ? osrp::Level::High : osrp::Level::Low;
+    return expander.level(port_of(pin)) ? osc::Level::High : osc::Level::Low;
   }
 #endif
-  return gpio_get_level(static_cast<gpio_num_t>(pin)) != 0 ? osrp::Level::High : osrp::Level::Low;
+  return gpio_get_level(static_cast<gpio_num_t>(pin)) != 0 ? osc::Level::High : osc::Level::Low;
 }
 
 }  // namespace osc

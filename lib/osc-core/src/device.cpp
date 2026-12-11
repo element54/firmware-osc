@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
 #include <algorithm>
 #include <cstdio>
 #include <utility>
 
-namespace osrp {
+namespace osc {
 
 namespace {
 
@@ -313,7 +313,7 @@ Device::Answer Device::configure(const std::vector<std::string>& words, Micros n
     if (spoiled != nullptr) return err(spoiled);
     if (save && storage_ == nullptr) return err("unsupported");
     if (const char* problem = check(config)) return err(problem);
-    config.checksum = osrp::config_checksum(config.text);
+    config.checksum = osc::config_checksum(config.text);
     if (save && !storage_->save("cfg", config.text)) return err("storage");
     apply(std::move(config), false, now);
     return Answer{{}, {"OK", "cfg=" + checksum_text(config_.checksum)}};
@@ -451,7 +451,7 @@ void Device::apply(Config config, bool safe, Micros now) {
   // Pins no longer used float again.
   for (const Input& old : config_.inputs) hardware_.release(old.pin);
   for (const Output& old : config_.outputs) hardware_.release(old.pin);
-  config.checksum = osrp::config_checksum(config.text);
+  config.checksum = osc::config_checksum(config.text);
   config_ = std::move(config);
   safe_ = safe;
   for (Output& output : config_.outputs) hardware_.make_output(output.pin, level_of(output));
@@ -715,4 +715,4 @@ void Device::edges_lost(uint32_t count) {
   if (count > 0) log("warn", std::to_string(count) + " input edges lost");
 }
 
-}  // namespace osrp
+}  // namespace osc

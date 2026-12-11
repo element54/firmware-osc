@@ -11,7 +11,7 @@
 #include <atomic>
 #include <cstdint>
 
-namespace osrp {
+namespace osc {
 
 class DropCounter {
  public:
@@ -36,4 +36,4 @@ class DropCounter {
   uint32_t taken_;
 };
 
-}  // namespace osrp
+}  // namespace osc

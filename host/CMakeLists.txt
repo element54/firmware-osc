@@ -18,9 +18,9 @@ endif()
 add_subdirectory(../lib/osc-core osc-core)
 
 # Pins and storage without hardware, for the tests and the simulator.
-add_library(osrp_fakes INTERFACE)
-target_include_directories(osrp_fakes INTERFACE fakes)
-target_link_libraries(osrp_fakes INTERFACE osc_core)
+add_library(osc_fakes INTERFACE)
+target_include_directories(osc_fakes INTERFACE fakes)
+target_link_libraries(osc_fakes INTERFACE osc_core)
 
 enable_testing()
 # The specification's test vectors; another folder may be given, e.g. a
@@ -28,16 +28,16 @@ enable_testing()
 set(OSRP_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../osrp/test-vectors"
     CACHE PATH "The OSRP test vectors")
 
-add_executable(osrp_tests tests/main.cpp tests/line_test.cpp tests/line_reader_test.cpp tests/drop_counter_test.cpp
+add_executable(osc_tests tests/main.cpp tests/line_test.cpp tests/line_reader_test.cpp tests/drop_counter_test.cpp
                           tests/device_test.cpp tests/links_test.cpp
                           tests/paged_storage_test.cpp tests/ring_test.cpp
                           tests/outbox_test.cpp tests/button_test.cpp tests/ble_test.cpp tests/name_test.cpp
                           tests/session_test.cpp)
-target_link_libraries(osrp_tests PRIVATE osc_core osrp_fakes)
-target_compile_definitions(osrp_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}")
-add_test(NAME osrp_tests COMMAND osrp_tests)
+target_link_libraries(osc_tests PRIVATE osc_core osc_fakes)
+target_compile_definitions(osc_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}")
+add_test(NAME osc_tests COMMAND osc_tests)
 
 if(UNIX)
   add_executable(osc_sim sim/main.cpp)
-  target_link_libraries(osc_sim PRIVATE osc_core osrp_fakes)
+  target_link_libraries(osc_sim PRIVATE osc_core osc_fakes)
 endif()

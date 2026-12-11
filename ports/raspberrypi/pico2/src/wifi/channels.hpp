@@ -3,8 +3,8 @@
 // Between the two cores of the Pico 2 W. Wi-Fi and Bluetooth in the
 // Arduino-Pico core may only run on core 0 (where the CYW43 driver runs),
 // and joining a network blocks it for seconds, so core 1 owns the
-// osrp::Device (with the pins and USB) and core 0 runs Wi-Fi, TCP, mDNS,
-// the setup page and Bluetooth LE. Each direction is an osrp::Ring with one
+// osc::Device (with the pins and USB) and core 0 runs Wi-Fi, TCP, mDNS,
+// the setup page and Bluetooth LE. Each direction is an osc::Ring with one
 // writer and one reader, so neither core ever waits for the other:
 //
 // - to core 1: lines and connection changes from TCP and Bluetooth LE, and
@@ -22,8 +22,8 @@
 #include <string>
 #include <string_view>
 
-#include "osrp/device.hpp"
-#include "osrp/line.hpp"
+#include "osc/device.hpp"
+#include "osc/line.hpp"
 
 namespace osc {
 
@@ -37,7 +37,7 @@ struct HostMessage {
   /// For `Log`: "error", "warn", "info" or "debug".
   const char* level;
   uint16_t length;
-  char text[osrp::kMaxLine + 1];
+  char text[osc::kMaxLine + 1];
 };
 
 // --- From core 0 -----------------------------------------------------------

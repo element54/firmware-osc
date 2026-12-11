@@ -18,8 +18,8 @@
 #include "messages.hpp"
 #include "nimble/nimble_port.h"
 #include "nimble/nimble_port_freertos.h"
-#include "osrp/ble.hpp"
-#include "osrp/outbox.hpp"
+#include "osc/ble.hpp"
+#include "osc/outbox.hpp"
 #include "services/gap/ble_svc_gap.h"
 #include "services/gatt/ble_svc_gatt.h"
 
@@ -34,7 +34,7 @@ constexpr const char* kTag = "osc-ble";
 constexpr uint64_t kSubscribeTimeoutUs = 30'000'000;
 constexpr uint16_t kNoConnection = BLE_HS_CONN_HANDLE_NONE;
 
-osrp::Identity me;
+osc::Identity me;
 std::mutex name_lock;
 std::string device_name;
 
@@ -50,21 +50,21 @@ uint8_t own_address_type;
 std::atomic<bool> synced{false};
 std::atomic<uint16_t> connection{kNoConnection};
 std::atomic<bool> subscribed{false};
-std::atomic<uint16_t> mtu{osrp::ble::kMinMtu};
+std::atomic<uint16_t> mtu{osc::ble::kMinMtu};
 std::atomic<int> bonds{0};
 esp_timer_handle_t subscribe_timer;
 
 std::mutex pairing_lock;
-osrp::ble::Pairing pairing;
+osc::ble::Pairing pairing;
 
 // Only in the NimBLE host task.
 LineSplitter lines(Source::Ble);
 
 // Only in the core task.
-osrp::Outbox<4096> outbox;
+osc::Outbox<4096> outbox;
 
-osrp::Micros now() {
-  return static_cast<osrp::Micros>(esp_timer_get_time());
+osc::Micros now() {
+  return static_cast<osc::Micros>(esp_timer_get_time());
 }
 
 bool pairing_allowed() {
@@ -85,8 +85,8 @@ void count_bonds() {
 }
 
 void to_nimble(const char* text, ble_uuid128_t& uuid) {
-  osrp::ble::Uuid bytes{};
-  osrp::ble::parse_uuid(text, bytes);
+  osc::ble::Uuid bytes{};
+  osc::ble::parse_uuid(text, bytes);
   uuid.u.type = BLE_UUID_TYPE_128;
   // NimBLE keeps UUIDs little-endian.
   std::reverse_copy(bytes.begin(), bytes.end(), uuid.value);
@@ -125,7 +125,7 @@ void advertise() {
   fields.uuids128_is_complete = 1;
   int rc = ble_gap_adv_set_fields(&fields);
   ble_hs_adv_fields response = {};
-  const std::string_view shown = osrp::cut_utf8(name, osrp::ble::kMaxAdvertisedName);
+  const std::string_view shown = osc::cut_utf8(name, osc::ble::kMaxAdvertisedName);
   response.name = reinterpret_cast<const uint8_t*>(shown.data());
   response.name_len = static_cast<uint8_t>(shown.size());
   response.name_is_complete = shown.size() == name.size() ? 1 : 0;
@@ -153,7 +153,7 @@ int on_gap_event(ble_gap_event* event, void*) {
         return 0;
       }
       connection = event->connect.conn_handle;
-      mtu = osrp::ble::kMinMtu;
+      mtu = osc::ble::kMinMtu;
       gate_pairing();
       esp_timer_stop(subscribe_timer);
       esp_timer_start_once(subscribe_timer, kSubscribeTimeoutUs);
@@ -246,15 +246,15 @@ void host_task(void*) {
 }
 
 void set_gap_name(const std::string& name) {
-  const std::string_view gap_name = osrp::cut_utf8(name, CONFIG_BT_NIMBLE_GAP_DEVICE_NAME_MAX_LEN);
+  const std::string_view gap_name = osc::cut_utf8(name, CONFIG_BT_NIMBLE_GAP_DEVICE_NAME_MAX_LEN);
   ble_svc_gap_device_name_set(std::string(gap_name).c_str());
 }
 
 }  // namespace
 
-void start_ble(const osrp::Identity& identity, const std::string& name) {
+void start_ble(const osc::Identity& identity, const std::string& name) {
   me = identity;
-  device_name = osrp::advertised_name(me.uid, name);
+  device_name = osc::advertised_name(me.uid, name);
   if (nimble_port_init() != ESP_OK) {
     ESP_LOGE(kTag, "cannot start Bluetooth");
     return;
@@ -273,9 +273,9 @@ void start_ble(const osrp::Identity& identity, const std::string& name) {
   ble_hs_cfg.sm_their_key_dist = BLE_SM_PAIR_KEY_DIST_ENC | BLE_SM_PAIR_KEY_DIST_ID;
   ble_hs_cfg.sm_sec_lvl = 1;
 
-  to_nimble(osrp::ble::kService, service_uuid);
-  to_nimble(osrp::ble::kToDevice, to_device_uuid);
-  to_nimble(osrp::ble::kFromDevice, from_device_uuid);
+  to_nimble(osc::ble::kService, service_uuid);
+  to_nimble(osc::ble::kToDevice, to_device_uuid);
+  to_nimble(osc::ble::kFromDevice, from_device_uuid);
   std::memset(characteristics, 0, sizeof characteristics);
   characteristics[0].uuid = &to_device_uuid.u;
   characteristics[0].access_cb = access;
@@ -309,7 +309,7 @@ void start_ble(const osrp::Identity& identity, const std::string& name) {
 }
 
 void ble_set_name(const std::string& name) {
-  const std::string full = osrp::advertised_name(me.uid, name);
+  const std::string full = osc::advertised_name(me.uid, name);
   {
     std::lock_guard<std::mutex> guard(name_lock);
     if (full == device_name) return;
@@ -330,8 +330,8 @@ void ble_pump() {
     return;
   }
   const uint16_t handle = connection.load();
-  char piece[osrp::ble::piece_size(osrp::ble::kPreferredMtu)];
-  const std::size_t size = std::min(sizeof piece, osrp::ble::piece_size(mtu.load()));
+  char piece[osc::ble::piece_size(osc::ble::kPreferredMtu)];
+  const std::size_t size = std::min(sizeof piece, osc::ble::piece_size(mtu.load()));
   for (;;) {
     const std::size_t n = outbox.peek(piece, size);
     if (n == 0) return;

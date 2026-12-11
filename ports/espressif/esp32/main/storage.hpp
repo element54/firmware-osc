@@ -5,7 +5,7 @@
 #include <string>
 #include <string_view>
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
 namespace osc {
 
@@ -14,7 +14,7 @@ namespace osc {
 void init_nvs();
 
 /// Values in one NVS namespace, as blobs.
-class NvsStorage : public osrp::Storage {
+class NvsStorage : public osc::Storage {
  public:
   explicit NvsStorage(const char* space) : space_(space) {}
   bool save(std::string_view key, std::string_view value) override;

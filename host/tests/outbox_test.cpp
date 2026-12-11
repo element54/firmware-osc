@@ -6,14 +6,14 @@
 #include <string>
 
 #include "check.hpp"
-#include "osrp/outbox.hpp"
+#include "osc/outbox.hpp"
 
 namespace {
 
 /// Takes everything out of `box` in pieces of at most `size` bytes, each
 /// in brackets.
 template <std::size_t N>
-std::string drain(osrp::Outbox<N>& box, std::size_t size) {
+std::string drain(osc::Outbox<N>& box, std::size_t size) {
   std::string pieces;
   char piece[64];
   for (;;) {
@@ -27,7 +27,7 @@ std::string drain(osrp::Outbox<N>& box, std::size_t size) {
 }  // namespace
 
 TEST(outbox_gives_pieces_of_at_most_the_size_asked) {
-  osrp::Outbox<64> box;
+  osc::Outbox<64> box;
   CHECK(box.empty());
   CHECK(box.add("C1 HELLO 1\nT 5\n"));
   CHECK_EQ(box.size(), 15u);
@@ -37,7 +37,7 @@ TEST(outbox_gives_pieces_of_at_most_the_size_asked) {
 }
 
 TEST(outbox_keeps_a_piece_until_it_is_dropped) {
-  osrp::Outbox<64> box;
+  osc::Outbox<64> box;
   box.add("R1 OK\n");
   char piece[8];
   CHECK_EQ(box.peek(piece, 4), 4u);
@@ -50,7 +50,7 @@ TEST(outbox_keeps_a_piece_until_it_is_dropped) {
 }
 
 TEST(outbox_drops_text_that_does_not_fit_whole) {
-  osrp::Outbox<16> box;
+  osc::Outbox<16> box;
   CHECK(box.add("0123456789\n"));
   // A torn line would reach the host; the whole text is dropped instead,
   // and the host asks for the events again.
@@ -61,7 +61,7 @@ TEST(outbox_drops_text_that_does_not_fit_whole) {
 }
 
 TEST(outbox_wraps_around_its_end) {
-  osrp::Outbox<8> box;
+  osc::Outbox<8> box;
   for (int round = 0; round < 10; ++round) {
     CHECK(box.add("abcde"));
     CHECK_EQ(drain(box, 3), std::string("[abc][de]"));
@@ -72,7 +72,7 @@ TEST(outbox_wraps_around_its_end) {
 }
 
 TEST(outbox_forgets_everything_when_cleared) {
-  osrp::Outbox<16> box;
+  osc::Outbox<16> box;
   box.add("E1 IN 4 L 5\n");
   box.clear();
   CHECK(box.empty());
@@ -83,7 +83,7 @@ TEST(outbox_forgets_everything_when_cleared) {
 }
 
 TEST(outbox_takes_nothing_empty) {
-  osrp::Outbox<4> box;
+  osc::Outbox<4> box;
   CHECK(box.add(""));
   CHECK(box.empty());
   char piece[4];

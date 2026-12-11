@@ -10,7 +10,7 @@
 #include <string_view>
 #include <vector>
 
-namespace osrp {
+namespace osc {
 
 /// The longest line, without its line end.
 constexpr std::size_t kMaxLine = 255;
@@ -56,4 +56,4 @@ bool is_token(std::string_view text);
 /// has one.
 std::string quote(std::string_view field);
 
-}  // namespace osrp
+}  // namespace osc

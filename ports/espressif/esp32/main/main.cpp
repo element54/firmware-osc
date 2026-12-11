@@ -17,8 +17,8 @@
 #include "esp_timer.h"
 #include "links.hpp"
 #include "messages.hpp"
-#include "osrp/device.hpp"
-#include "osrp/links.hpp"
+#include "osc/device.hpp"
+#include "osc/links.hpp"
 #include "storage.hpp"
 #include "wifi.hpp"
 
@@ -31,7 +31,7 @@ void post(HostMessage::Kind kind, Source source, std::string_view text, char lev
   message.kind = kind;
   message.source = source;
   message.level = level;
-  message.length = static_cast<uint16_t>(std::min(text.size(), osrp::kMaxLine));
+  message.length = static_cast<uint16_t>(std::min(text.size(), osc::kMaxLine));
   std::memcpy(message.text, text.data(), message.length);
   if (xQueueSend(channels.hosts, &message, 0) == pdTRUE) xTaskNotifyGive(channels.core);
 }
@@ -56,7 +56,7 @@ const char* level_name(char level) {
 
 /// ESP-IDF's log messages ("W (1234) tag: text") become OSRP log lines.
 int forward_log(const char* format, va_list args) {
-  char text[osrp::kMaxLine];
+  char text[osc::kMaxLine];
   int n = std::vsnprintf(text, sizeof text, format, args);
   if (n <= 0) return n;
   std::string_view line(text, std::min<std::size_t>(static_cast<std::size_t>(n), sizeof text - 1));
@@ -75,17 +75,17 @@ int forward_log(const char* format, va_list args) {
 struct Core {
   GpioHardware hardware;
   NvsStorage storage{"osrp"};
-  osrp::Device device;
-  osrp::Links links{device};
+  osc::Device device;
+  osc::Links links{device};
   std::string announced_name;
 
-  explicit Core(const osrp::Identity& identity)
+  explicit Core(const osc::Identity& identity)
       : device(identity, track_pins(), hardware, &storage) {}
 
-  static osrp::Micros now() { return static_cast<osrp::Micros>(esp_timer_get_time()); }
+  static osc::Micros now() { return static_cast<osc::Micros>(esp_timer_get_time()); }
 
-  static osrp::Links::Link link_of(Source source) {
-    return static_cast<osrp::Links::Link>(source);
+  static osc::Links::Link link_of(Source source) {
+    return static_cast<osc::Links::Link>(source);
   }
 
   void handle(const HostMessage& message) {
@@ -130,8 +130,8 @@ struct Core {
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
       EdgeMessage edge;
       while (xQueueReceive(channels.edges, &edge, 0) == pdTRUE) {
-        device.edge(edge.pin, edge.level != 0 ? osrp::Level::High : osrp::Level::Low,
-                    static_cast<osrp::Micros>(edge.at));
+        device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low,
+                    static_cast<osc::Micros>(edge.at));
       }
       device.edges_lost(take_dropped_edges());
       HostMessage message;

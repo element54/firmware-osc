@@ -6,20 +6,20 @@
 #include <vector>
 
 #include "check.hpp"
-#include "osrp/device.hpp"
-#include "osrp/fakes.hpp"
+#include "osc/device.hpp"
+#include "osc/fakes.hpp"
 
-using osrp::Level;
-using osrp::Micros;
-using osrp::Pull;
+using osc::Level;
+using osc::Micros;
+using osc::Pull;
 
 namespace {
 
-using osrp::fakes::FakeHardware;
-using osrp::fakes::MemoryStorage;
+using osc::fakes::FakeHardware;
+using osc::fakes::MemoryStorage;
 
-std::vector<osrp::PinInfo> pins() {
-  std::vector<osrp::PinInfo> all;
+std::vector<osc::PinInfo> pins() {
+  std::vector<osc::PinInfo> all;
   for (uint8_t id : {4, 5, 6, 7}) {
     all.push_back({id, "GPIO" + std::to_string(id), true, true, true, true});
   }
@@ -31,7 +31,7 @@ std::vector<osrp::PinInfo> pins() {
 struct Bench {
   FakeHardware hardware;
   MemoryStorage storage;
-  osrp::Device device;
+  osc::Device device;
   Micros now = 1'000'000;
   uint32_t next = 1;
 
@@ -73,13 +73,13 @@ struct Bench {
     std::size_t start = 0;
     while (start < text.size()) {
       const std::size_t end = text.find('\n', start);
-      osrp::Line line;
-      CHECK(osrp::Line::parse(text.substr(start, end - start), line) == osrp::LineError::None);
+      osc::Line line;
+      CHECK(osc::Line::parse(text.substr(start, end - start), line) == osc::LineError::None);
       std::string joined;
-      const bool numbered = line.kind == osrp::Kind::Event;
+      const bool numbered = line.kind == osc::Kind::Event;
       if (numbered) joined = "E" + std::to_string(line.number) + " ";
-      if (line.kind == osrp::Kind::Tick) joined = "T ";
-      if (line.kind == osrp::Kind::Log) joined = "L ";
+      if (line.kind == osc::Kind::Tick) joined = "T ";
+      if (line.kind == osc::Kind::Log) joined = "L ";
       for (std::size_t i = 0; i < line.fields.size(); ++i) {
         if (i > 0) joined += " ";
         joined += line.fields[i];
@@ -272,10 +272,10 @@ TEST(a_full_buffer_counts_what_it_drops) {
   bench.ask("CFG BEGIN");
   bench.ask("CFG IN 4");
   bench.ask("CFG END");
-  for (std::size_t i = 0; i < osrp::Device::kBufferSize + 10; ++i) {
+  for (std::size_t i = 0; i < osc::Device::kBufferSize + 10; ++i) {
     bench.device.edge(4, i % 2 == 0 ? Level::Low : Level::High, bench.now + i);
   }
-  CHECK_EQ(bench.device.last_event(), uint32_t(osrp::Device::kBufferSize));
+  CHECK_EQ(bench.device.last_event(), uint32_t(osc::Device::kBufferSize));
   bench.ask("HELLO 1");
   bench.command("START from=1");
   const auto sent = Bench::events(bench.raw("A10"));
@@ -377,7 +377,7 @@ TEST(a_repeated_command_is_answered_again_not_done_twice) {
   const auto again = bench.raw("C2 CFG IN 4");
   CHECK_EQ(again.size(), std::size_t(1));
   bench.raw("C3 CFG END");
-  CHECK_EQ(bench.device.config_checksum(), osrp::crc16("IN 4\n"));
+  CHECK_EQ(bench.device.config_checksum(), osc::crc16("IN 4\n"));
   // A wrong checksum is dropped; a line without one is taken.
   CHECK(bench.raw("C4 PING *0000").empty() || bench.raw("C4 PING *0000")[0][0] == 'L');
 }
@@ -390,7 +390,7 @@ TEST(the_configuration_and_name_survive_a_restart) {
   CHECK_EQ(bench.ask("NAME \"a name that is far too long for it\""), std::string("ERR bad_args"));
 
   FakeHardware hardware;
-  osrp::Device restarted({"0.1.0", "test", "7C1F0A93D2E4", 1}, pins(), hardware, &bench.storage);
+  osc::Device restarted({"0.1.0", "test", "7C1F0A93D2E4", 1}, pins(), hardware, &bench.storage);
   restarted.begin(0);
   CHECK_EQ(restarted.config_checksum(), 0x7196);
   CHECK_EQ(restarted.name(), std::string("Basement"));

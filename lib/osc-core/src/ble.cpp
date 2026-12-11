@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#include "osrp/ble.hpp"
+#include "osc/ble.hpp"
 
-namespace osrp {
+namespace osc {
 namespace ble {
 
 namespace {
@@ -35,4 +35,4 @@ bool parse_uuid(std::string_view text, Uuid& out) {
 }
 
 }  // namespace ble
-}  // namespace osrp
+}  // namespace osc

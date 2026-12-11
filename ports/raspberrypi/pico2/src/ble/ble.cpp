@@ -9,10 +9,10 @@
 
 #include "../board.hpp"
 #include "../wifi/channels.hpp"
-#include "osrp/ble.hpp"
-#include "osrp/line_reader.hpp"
-#include "osrp/outbox.hpp"
-#include "osrp/ring.hpp"
+#include "osc/ble.hpp"
+#include "osc/line_reader.hpp"
+#include "osc/outbox.hpp"
+#include "osc/ring.hpp"
 
 #include <Arduino.h>
 #include <btstack.h>
@@ -23,7 +23,7 @@ namespace osc {
 namespace {
 
 constexpr uint32_t kSubscribeTimeoutMs = 30'000;
-constexpr std::size_t kMaxPiece = osrp::ble::piece_size(osrp::ble::kPreferredMtu);
+constexpr std::size_t kMaxPiece = osc::ble::piece_size(osc::ble::kPreferredMtu);
 /// Advertising every 100 to 150 ms (units of 0.625 ms).
 constexpr uint16_t kAdvertiseMin = 160;
 constexpr uint16_t kAdvertiseMax = 240;
@@ -44,27 +44,27 @@ struct FromHost {
   uint16_t length;
   char data[kMaxPiece];
 };
-osrp::Ring<FromHost, 8> from_host;
+osc::Ring<FromHost, 8> from_host;
 
 // Under the CYW43 lock (the BTstack callbacks hold it anyway).
 std::string device_uid;
 std::string name;
-osrp::ble::Pairing pairing;
+osc::ble::Pairing pairing;
 hci_con_handle_t connection = HCI_CON_HANDLE_INVALID;
 bool subscribed = false;
-uint16_t mtu = osrp::ble::kMinMtu;
+uint16_t mtu = osc::ble::kMinMtu;
 uint32_t connected_at = 0;
 bool paired = false;
 uint16_t name_handle = 0;
 uint16_t to_device_handle = 0;
 uint16_t from_device_handle = 0;
 uint8_t advertisement[3 + 18];
-uint8_t scan_response[2 + osrp::ble::kMaxAdvertisedName];
+uint8_t scan_response[2 + osc::ble::kMaxAdvertisedName];
 btstack_packet_callback_registration_t sm_events;
 
 // Only in the loop.
-osrp::LineReader lines;
-osrp::Outbox<4096> outbox;
+osc::LineReader lines;
+osc::Outbox<4096> outbox;
 
 void push(FromHost::Kind kind, const uint8_t* data = nullptr, uint16_t length = 0) {
   do {
@@ -83,7 +83,7 @@ void log(const char* level, const std::string& text) {
 }
 
 void set_scan_response() {
-  const std::string_view shown = osrp::cut_utf8(name, osrp::ble::kMaxAdvertisedName);
+  const std::string_view shown = osc::cut_utf8(name, osc::ble::kMaxAdvertisedName);
   scan_response[0] = static_cast<uint8_t>(shown.size() + 1);
   scan_response[1] = shown.size() == name.size() ? BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME
                                                  : BLUETOOTH_DATA_TYPE_SHORTENED_LOCAL_NAME;
@@ -134,7 +134,7 @@ void on_att_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
     case ATT_EVENT_CONNECTED:
       connection = att_event_connected_get_handle(packet);
       subscribed = false;
-      mtu = osrp::ble::kMinMtu;
+      mtu = osc::ble::kMinMtu;
       connected_at = millis();
       break;
     case ATT_EVENT_DISCONNECTED:
@@ -199,18 +199,18 @@ void take_from_host() {
 
 void start_ble() {
   device_uid = uid();
-  name = osrp::advertised_name(device_uid, "");
-  osrp::ble::Uuid service{};
-  osrp::ble::Uuid to_device{};
-  osrp::ble::Uuid from_device{};
-  osrp::ble::parse_uuid(osrp::ble::kService, service);
-  osrp::ble::parse_uuid(osrp::ble::kToDevice, to_device);
-  osrp::ble::parse_uuid(osrp::ble::kFromDevice, from_device);
+  name = osc::advertised_name(device_uid, "");
+  osc::ble::Uuid service{};
+  osc::ble::Uuid to_device{};
+  osc::ble::Uuid from_device{};
+  osc::ble::parse_uuid(osc::ble::kService, service);
+  osc::ble::parse_uuid(osc::ble::kToDevice, to_device);
+  osc::ble::parse_uuid(osc::ble::kFromDevice, from_device);
 
   StackLock lock;
   l2cap_init();
   // One piece then fills a link-layer packet, as on the ESP32.
-  l2cap_set_max_le_mtu(osrp::ble::kPreferredMtu);
+  l2cap_set_max_le_mtu(osc::ble::kPreferredMtu);
   sm_init();
   // Just Works: no display, no keys; bonded. (This BTstack build has no LE
   // Secure Connections, so it is legacy pairing.)
@@ -272,7 +272,7 @@ void ble_step() {
       }
     } else {
       char piece[kMaxPiece];
-      const std::size_t size = std::min(kMaxPiece, osrp::ble::piece_size(mtu));
+      const std::size_t size = std::min(kMaxPiece, osc::ble::piece_size(mtu));
       while (att_server_can_send_packet_now(connection)) {
         const std::size_t n = outbox.peek(piece, size);
         if (n == 0) break;
@@ -296,7 +296,7 @@ bool ble_connected() {
 
 void ble_set_name(const std::string& device_name) {
   StackLock lock;
-  const std::string full = osrp::advertised_name(device_uid, device_name);
+  const std::string full = osc::advertised_name(device_uid, device_name);
   if (full == name) return;
   name = full;
   set_scan_response();

@@ -4,9 +4,9 @@
 // Section 3 of the OSRP specification: a GATT service with a
 // characteristic to the device (write without response) and one from it
 // (notify), both carrying a byte stream; lines are split into pieces of the
-// negotiated MTU (osrp/outbox.hpp) and joined again at `\n`
-// (osrp/line_reader.hpp); the device name is the advertised name
-// (osrp/name.hpp); the characteristics require an encrypted link, the
+// negotiated MTU (osc/outbox.hpp) and joined again at `\n`
+// (osc/line_reader.hpp); the device name is the advertised name
+// (osc/name.hpp); the characteristics require an encrypted link, the
 // device paired (bonded) once.
 //
 // Which host may pair is left to the firmware: Just Works pairing (no
@@ -22,10 +22,10 @@
 #include <string>
 #include <string_view>
 
-#include "osrp/device.hpp"
-#include "osrp/name.hpp"
+#include "osc/device.hpp"
+#include "osc/name.hpp"
 
-namespace osrp {
+namespace osc {
 namespace ble {
 
 constexpr const char* kService = "e851b854-500b-458e-b8c2-f2f49bc8574d";
@@ -82,4 +82,4 @@ class Pairing {
 };
 
 }  // namespace ble
-}  // namespace osrp
+}  // namespace osc

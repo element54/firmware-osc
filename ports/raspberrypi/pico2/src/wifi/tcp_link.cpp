@@ -7,7 +7,7 @@
 #include <string>
 
 #include "channels.hpp"
-#include "osrp/line_reader.hpp"
+#include "osc/line_reader.hpp"
 
 #include <WiFi.h>
 
@@ -22,7 +22,7 @@ constexpr uint32_t kSendTimeoutMs = 1000;
 WiFiServer server(kPort);
 WiFiClient client;
 bool connected = false;
-osrp::LineReader lines;
+osc::LineReader lines;
 
 /// What the device sent, not yet taken by the host.
 std::string pending;

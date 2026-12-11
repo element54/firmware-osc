@@ -10,11 +10,11 @@
 
 #include <string>
 
-#include "osrp/device.hpp"
+#include "osc/device.hpp"
 
 namespace osc {
 
-void start_wifi(const osrp::Identity& identity, const std::string& name);
+void start_wifi(const osc::Identity& identity, const std::string& name);
 
 /// The device's name changed: announce the new one.
 void announce_name(const std::string& name);

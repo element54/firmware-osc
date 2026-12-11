@@ -18,7 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mdns.h"
-#include "osrp/name.hpp"
+#include "osc/name.hpp"
 #include "storage.hpp"
 
 namespace osc {
@@ -30,7 +30,7 @@ constexpr int64_t kJoinTimeout = 20'000'000;
 constexpr uint16_t kOsrpPort = 7350;
 
 NvsStorage settings("wifi");
-osrp::Identity me;
+osc::Identity me;
 std::string ssid;
 std::string password;
 std::string device_name;
@@ -58,10 +58,10 @@ void announce() {
   }
   mdns_init();
   mdns_hostname_set(("osrp-" + lower(me.uid)).c_str());
-  const std::string instance = osrp::instance_name(me.uid, name);
+  const std::string instance = osc::instance_name(me.uid, name);
   mdns_instance_name_set(instance.c_str());
   mdns_txt_item_t txt[] = {
-      {"proto", osrp::Device::kProto},
+      {"proto", osc::Device::kProto},
       {"uid", me.uid.c_str()},
       {"board", me.board.c_str()},
       {"fw", me.firmware.c_str()},
@@ -248,7 +248,7 @@ void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
 
 }  // namespace
 
-void start_wifi(const osrp::Identity& identity, const std::string& name) {
+void start_wifi(const osc::Identity& identity, const std::string& name) {
   me = identity;
   device_name = name;
   settings.load("ssid", ssid);
@@ -298,7 +298,7 @@ void announce_name(const std::string& name) {
     device_name = name;
   }
   if (!announced) return;
-  const std::string instance = osrp::instance_name(me.uid, name);
+  const std::string instance = osc::instance_name(me.uid, name);
   mdns_instance_name_set(instance.c_str());
   mdns_service_instance_name_set("_osrp", "_tcp", instance.c_str());
   if (name.empty()) {

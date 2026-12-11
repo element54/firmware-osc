@@ -2,7 +2,7 @@
 //
 // What the device still has to send over a link that sends in pieces, e.g.
 // Bluetooth LE, where each notification carries at most the negotiated MTU
-// (osrp/ble.hpp). The bytes are a stream: a piece may end inside a line and
+// (osc/ble.hpp). The bytes are a stream: a piece may end inside a line and
 // hold the start of the next, and the host joins them again at `\n`. A
 // piece stays until it is dropped, so one the stack had no room for is
 // offered again. No heap and no locks: one task or loop owns it.
@@ -12,7 +12,7 @@
 #include <cstddef>
 #include <string_view>
 
-namespace osrp {
+namespace osc {
 
 template <std::size_t N>
 class Outbox {
@@ -60,4 +60,4 @@ class Outbox {
   std::size_t size_ = 0;
 };
 
-}  // namespace osrp
+}  // namespace osc
