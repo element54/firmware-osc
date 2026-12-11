@@ -2,7 +2,9 @@
 
 ESP-IDF firmware: GPIO edges stamped in the interrupt, USB Serial/JTAG,
 [Wi-Fi](../../../docs/wifi.md) with a setup access point, TCP on port 7350,
-mDNS, [Bluetooth LE](../../../docs/bluetooth.md), storage in NVS.
+mDNS, [Bluetooth LE](../../../docs/bluetooth.md), storage in NVS, OSRP
+settings for the radios, which are switched off during a session over
+another transport.
 
 ## Building and flashing
 
@@ -26,9 +28,58 @@ USB Serial/JTAG speaks only OSRP: the firmware has no console. Its log
 messages (warnings and errors, and a few of its own) reach the host as OSRP
 log lines; the ROM's boot messages are not OSRP lines and hosts drop them.
 
-The BOOT button (GPIO 9 on the C3, GPIO 0 on the S3): a short press lets a
-Bluetooth host pair, holding it 5 seconds forgets the Wi-Fi network and the
-Bluetooth bonds.
+## Connections, settings and radios
+
+A host reaches the controller over USB, over TCP (up to three connections
+at once; a fourth closes the oldest one that is not active) and over
+Bluetooth LE (two links at once). Only a host's `HELLO` makes its
+connection the active one; every other connection is answered `INFO` and
+`HELLO` only.
+
+The controller has OSRP settings (`SETTINGS`, `SET`; capability
+`settings`), all in the group "Radio", all needing a key and a proof
+(`auth=1`) and taking effect after `RESTART` (`restart=1`):
+
+| Key | Type | What |
+| --- | --- | --- |
+| `radios` | set of `wifi`, `ble` | The radios that may run; both at first. USB always works. |
+| `wifi_ssid` | text, 32 bytes | The Wi-Fi network; empty opens the setup access point. |
+| `wifi_password` | secret, 63 bytes | Its password: empty for an open network, else 8 to 63 bytes. Never sent over TCP. |
+
+A host sets the key with `KEY set` over USB only; TCP and Bluetooth LE
+refuse it. Without a key, none of these settings can be changed over OSRP;
+the setup page and the BOOT button still work.
+
+They are kept in NVS (namespace `osc`, key `settings`) with the
+configuration, the name and the key (`cfg`, `name`, `key`). A network that
+earlier firmware stored (namespace `wifi`) moves into the settings at the
+first start and the controller restarts once.
+
+While a host holds a session, the controller switches off the radios that
+session does not use, so that nobody else stops a race: a session over USB
+switches Wi-Fi and Bluetooth LE off, one over TCP Bluetooth LE, one over
+Bluetooth LE Wi-Fi. They come back 30 seconds after the session ends.
+Wi-Fi is stopped (`esp_wifi_stop`, its TCP connections and the setup
+access point with it) and started again; Bluetooth LE stops advertising
+and disconnects its links, while the Bluetooth controller stays on. A
+radio that `radios` leaves out is never started.
+
+## The BOOT button
+
+GPIO 9 on the C3, GPIO 0 on the S3:
+
+- **A short press** lets a Bluetooth host pair for two minutes
+  ([Bluetooth LE](../../../docs/bluetooth.md)).
+- **Holding it 5 seconds** resets what could lock you out: the radio
+  settings go back to their defaults (both radios on, no Wi-Fi network, so
+  the setup access point opens), the key is cleared (OSRP section 7.2: a
+  forgotten key) and every Bluetooth bond is forgotten; then the
+  controller restarts. The configuration and the name stay.
+
+The [setup page](../../../docs/wifi.md) changes the Wi-Fi network as the
+button does, at the device itself and without a proof: whoever is in range
+of the setup access point can set it, as whoever can press the button can
+reset it.
 
 ## Pins
 

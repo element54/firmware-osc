@@ -9,8 +9,17 @@ password; the controller restarts and joins it, and the access point is
 gone. The Pico 2 W tries the stored network again every 30 s while nobody
 is on that page.
 
+On the ESP32 the network and its password are the OSRP settings
+`wifi_ssid` and `wifi_password` (with `radios`, which radios may run), so
+a host with the controller's key can change them too (`SET … proof=…`; the
+password never over TCP). The setup page changes them at the device
+itself, as a button would: it needs no key, since only who is in range of
+the setup access point reaches it. A password is empty (an open network)
+or 8 to 63 characters.
+
 Holding the board's button for 5 seconds forgets the network, and the
-[Bluetooth bonds](bluetooth.md) with it, and restarts:
+[Bluetooth bonds](bluetooth.md) with it, and restarts; on the ESP32 it also
+switches every radio back on (the setting `radios`) and clears the key:
 
 | Board | Button |
 | --- | --- |
@@ -24,8 +33,16 @@ while it has no name, so SlotPilot finds it by its uid.
 
 The controller serves one host at a time, whatever the link: the host
 whose `HELLO` came last, over USB, TCP or [Bluetooth LE](bluetooth.md).
-Every other connection is answered `INFO` only. A `HELLO` makes the
+Every other connection is answered `INFO` and `HELLO` only. The ESP32
+keeps up to three TCP connections; a fourth closes the oldest one that is
+not active. A `HELLO` makes the
 outputs safe (the track power off) until that host switches them on, and
 the controller closes the TCP connection or Bluetooth LE link of the host
 before; a host that resumes its own session (`HELLO 1 resume=…`, e.g.
 after its TCP connection broke) keeps the track powered.
+
+During a session the ESP32 switches off the radios the session does not
+use, so that nobody else can stop a race: over USB, Wi-Fi and Bluetooth LE;
+over TCP, Bluetooth LE; over Bluetooth LE, Wi-Fi (and the setup access
+point with it). They come back 30 seconds after the session ends, so the
+same host can come back first. USB is never off.
