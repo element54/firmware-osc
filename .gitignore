@@ -1,9 +1,9 @@
 # Host builds, ESP-IDF and PlatformIO builds
 /build/
-/esp32/build/
-/esp32/sdkconfig
-/esp32/sdkconfig.old
-/esp32/managed_components/
-/esp32/.cache/
-/arduino-due/.pio/
-/pico2/.pio/
+/ports/espressif/esp32/build/
+/ports/espressif/esp32/sdkconfig
+/ports/espressif/esp32/sdkconfig.old
+/ports/espressif/esp32/managed_components/
+/ports/espressif/esp32/.cache/
+/ports/arduino/due/.pio/
+/ports/raspberrypi/pico2/.pio/

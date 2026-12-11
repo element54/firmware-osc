@@ -15,9 +15,9 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | --- | --- |
 | OSRP core (`lib/osrp-core`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
 | Simulator on the host (`osc_sim`, OSRP over TCP) | done |
-| ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
-| Arduino Due firmware (`arduino-due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
-| Raspberry Pi Pico 2 and Pico 2 W firmware (`pico2/`, PlatformIO with the Arduino-Pico core): pin edges stamped in the interrupt, USB, storage in flash; on the Pico 2 W also Wi-Fi with a setup access point, TCP on port 7350, mDNS | builds; not yet tried on a board |
+| ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`ports/espressif/esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
+| Arduino Due firmware (`ports/arduino/due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
+| Raspberry Pi Pico 2 and Pico 2 W firmware (`ports/raspberrypi/pico2/`, PlatformIO with the Arduino-Pico core): pin edges stamped in the interrupt, USB, storage in flash; on the Pico 2 W also Wi-Fi with a setup access point, TCP on port 7350, mDNS | builds; not yet tried on a board |
 | Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W): the OSRP service, pairing with bonding, beside Wi-Fi | builds; not yet tried on a board |
 | Firmware update | later |
 
@@ -27,13 +27,13 @@ Boards with inputs and relays of their own are chosen when building
 (`menuconfig`, "OSC board"): so far the Waveshare ESP32-S3-ETH-8DI-8RO and
 its PoE version ESP32-S3-POE-ETH-8DI-8RO.
 The core has no hardware code and lives outside the ports, so other
-ESP32 chips and other microcontrollers (a port sits beside `esp32/`,
-`arduino-due/` and `pico2/`) only need the glue.
+ESP32 chips and other microcontrollers (a port sits in `ports/`, in a
+folder of its maker) only need the glue.
 
 ## Layout
 
 - `lib/osrp-core/`: the OSRP core in C++17 without hardware, shared by every
-  port; an ESP-IDF component in `esp32/`, a plain library elsewhere. The
+  port; an ESP-IDF component in `ports/espressif/esp32/`, a plain library elsewhere. The
   firmware hands it the host's lines, the input edges and the time
   (`osrp::Device`) and reaches the pins and the flash through
   `osrp::Hardware` and `osrp::Storage`. What every port needs around it
@@ -47,11 +47,11 @@ ESP32 chips and other microcontrollers (a port sits beside `esp32/`,
   [test vectors](https://github.com/element54/osrp/tree/main/test-vectors) of the
   OSRP specification (the `osrp/` submodule): the lines, and whole
   conversations with a host played line by line. Also the simulator.
-- `esp32/`: the ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`main/`).
-- `arduino-due/`: the firmware for the Arduino Due, built with PlatformIO
+- `ports/espressif/esp32/`: the ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`main/`).
+- `ports/arduino/due/`: the firmware for the Arduino Due, built with PlatformIO
   on the Arduino core; the OSRP core is a library to it
   (`lib/osrp-core/library.json`).
-- `pico2/`: the firmware for the Raspberry Pi Pico 2 and Pico 2 W, built
+- `ports/raspberrypi/pico2/`: the firmware for the Raspberry Pi Pico 2 and Pico 2 W, built
   with PlatformIO on the Arduino-Pico core, the OSRP core again a library;
   the Wi-Fi parts (`src/wifi/`) only in the Pico 2 W's build.
 
@@ -92,7 +92,7 @@ first build (`dependencies.lock` pins its version).
 
 ```sh
 . $IDF_PATH/export.sh
-cd esp32
+cd ports/espressif/esp32
 idf.py set-target esp32c3     # once; esp32s3 for an ESP32-S3
 idf.py build
 idf.py -p /dev/ttyACM0 flash  # the chip's own USB port
@@ -206,7 +206,7 @@ Needs [PlatformIO](https://platformio.org/) (it fetches the toolchain and
 the Arduino core on the first build):
 
 ```sh
-cd arduino-due
+cd ports/arduino/due
 pio run                                       # build
 pio run -t upload --upload-port /dev/ttyACM0  # flash
 ```
@@ -247,7 +247,7 @@ first build. Two environments: `pico2` (USB only) and `pico2w` (USB and
 Wi-Fi).
 
 ```sh
-cd pico2
+cd ports/raspberrypi/pico2
 pio run                    # build both
 pio run -e pico2w -t upload  # flash a Pico 2 W over USB (pico2 for a Pico 2)
 ```
