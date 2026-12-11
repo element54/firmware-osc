@@ -34,7 +34,11 @@ ESP32 chips and other microcontrollers (a port sits beside `esp32/` and
   port; an ESP-IDF component in `esp32/`, a plain library elsewhere. The
   firmware hands it the host's lines, the input edges and the time
   (`osrp::Device`) and reaches the pins and the flash through
-  `osrp::Hardware` and `osrp::Storage`.
+  `osrp::Hardware` and `osrp::Storage`. What every port needs around it
+  is there as well: bytes into lines (`osrp::LineReader`), which of
+  several links a host talks over (`osrp::Links`), storage in pages of raw
+  flash (`osrp::PagedStorage`) and a lock-free ring for input edges from
+  an interrupt (`osrp::Ring`), lost edges told to the host.
 - `core/`: the tests of the core on the host, against the language-neutral
   [test vectors](https://github.com/element54/osrp/tree/main/test-vectors) of the
   OSRP specification (the `osrp/` submodule): the lines, and whole
@@ -107,7 +111,8 @@ forgets the network.
 Once joined, it is `osrp-<uid>.local`, listens on TCP port 7350 and
 announces itself by mDNS (`_osrp._tcp`), so SlotPilot finds it by its uid.
 A host on USB and one on TCP do not share the device: a new TCP connection
-takes over, and so does a host on USB that says `HELLO`.
+takes over, and so does a host on USB that says `HELLO`; while no host is
+there, any line takes the device.
 
 ## Pins
 
