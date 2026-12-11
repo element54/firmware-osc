@@ -37,13 +37,19 @@ class PicoFlash : public osrp::Flash {
 
 /// Held while the flash is unreadable (a write, reading the BOOTSEL
 /// button), so the two cores never wait for each other with interrupts
-/// off. Take it with interrupts on.
+/// off. Take it with interrupts on. With Bluetooth (the Pico 2 W), BTstack
+/// writes its bonds under it from the CYW43 interrupt on core 0
+/// (ble/bond_flash.cpp), so on core 0 it holds the CYW43 lock first: that
+/// interrupt then cannot preempt the core while it holds this lock.
 class FlashLock {
  public:
   FlashLock();
   ~FlashLock();
   FlashLock(const FlashLock&) = delete;
   FlashLock& operator=(const FlashLock&) = delete;
+
+ private:
+  bool stack_locked_ = false;
 };
 
 }  // namespace osc

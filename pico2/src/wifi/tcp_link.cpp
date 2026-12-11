@@ -33,7 +33,7 @@ void drop() {
   if (!connected) return;
   client.stop();
   connected = false;
-  post(HostMessage::Kind::Closed);
+  post(HostMessage::Kind::Closed, Source::Tcp);
 }
 
 void receive() {
@@ -42,7 +42,7 @@ void receive() {
     const int n = client.read(buffer, sizeof buffer);
     if (n <= 0) break;
     lines.feed(reinterpret_cast<const char*>(buffer), static_cast<std::size_t>(n),
-               [](std::string_view line) { post(HostMessage::Kind::Line, line); });
+               [](std::string_view line) { post(HostMessage::Kind::Line, Source::Tcp, line); });
   }
 }
 
@@ -87,7 +87,7 @@ void tcp_step() {
     // Bytes the device still sends to the old host may reach the new one;
     // a torn line fails its checksum and is dropped there.
     lines.clear();
-    post(HostMessage::Kind::Opened);
+    post(HostMessage::Kind::Opened, Source::Tcp);
   }
   if (connected) {
     receive();

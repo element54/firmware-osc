@@ -8,6 +8,9 @@
 #include <hardware/flash.h>
 #include <hardware/watchdog.h>
 #include <pico/mutex.h>
+#if OSC_BLE
+#include <pico/cyw43_arch.h>
+#endif
 
 // The reserved area, from the Arduino-Pico linker script.
 extern "C" uint8_t _FS_start;
@@ -28,11 +31,21 @@ uint32_t reserved_sectors() {
 }  // namespace
 
 FlashLock::FlashLock() {
+#if OSC_BLE
+  async_context_t* stack = cyw43_arch_async_context();
+  if (get_core_num() == 0 && stack != nullptr) {
+    async_context_acquire_lock_blocking(stack);
+    stack_locked_ = true;
+  }
+#endif
   mutex_enter_blocking(&flash_mutex);
 }
 
 FlashLock::~FlashLock() {
   mutex_exit(&flash_mutex);
+#if OSC_BLE
+  if (stack_locked_) async_context_release_lock(cyw43_arch_async_context());
+#endif
 }
 
 PicoFlash::PicoFlash(uint32_t first, uint32_t count) : first_(first), count_(0) {

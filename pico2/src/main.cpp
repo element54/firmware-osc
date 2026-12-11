@@ -3,8 +3,9 @@
 // OSC on the Raspberry Pi Pico 2 and Pico 2 W: the OSRP core in an Arduino
 // loop, fed by the pin interrupts (edges stamped there) and the USB port.
 // On the Pico 2 it is the only loop. On the Pico 2 W it runs on core 1,
-// and core 0 runs Wi-Fi, TCP and mDNS (wifi/), which the Arduino-Pico core
-// allows only there and which blocks for seconds while joining a network.
+// and core 0 runs Wi-Fi, TCP and mDNS (wifi/) and Bluetooth LE (ble/),
+// which the Arduino-Pico core allows only there and which blocks for
+// seconds while joining a network.
 
 #include <string>
 
@@ -17,6 +18,9 @@
 #if OSC_WIFI
 #include "wifi/channels.hpp"
 #include "wifi/network.hpp"
+#endif
+#if OSC_BLE
+#include "ble/ble.hpp"
 #endif
 
 #include <Arduino.h>
@@ -32,6 +36,9 @@ constexpr uint32_t kWatchdogMs = 1000;
 constexpr osrp::Links::Link kUsb = 1;
 #if OSC_WIFI
 constexpr osrp::Links::Link kTcp = 2;
+#endif
+#if OSC_BLE
+constexpr osrp::Links::Link kBle = 3;
 #endif
 
 osrp::Micros now() {
@@ -63,6 +70,9 @@ struct Core {
 #if OSC_WIFI
     if (links.active() == kTcp) tcp_send(output);
 #endif
+#if OSC_BLE
+    if (links.active() == kBle) ble_send(output);
+#endif
   }
 
   void begin() {
@@ -70,18 +80,28 @@ struct Core {
   }
 
 #if OSC_WIFI
+  static osrp::Links::Link link_of(Source source) {
+#if OSC_BLE
+    if (source == Source::Ble) return kBle;
+#endif
+    (void)source;
+    return kTcp;
+  }
+
   void handle(const HostMessage& message) {
     const std::string_view text(message.text, message.length);
+    const osrp::Links::Link link = link_of(message.source);
     switch (message.kind) {
       case HostMessage::Kind::Opened:
-        // A new TCP connection replaces whatever host was there.
-        links.opened(kTcp, now());
+        // A new TCP connection, or a Bluetooth LE host that subscribed,
+        // replaces whatever host was there.
+        links.opened(link, now());
         break;
       case HostMessage::Kind::Closed:
-        links.closed(kTcp, now());
+        links.closed(link, now());
         break;
       case HostMessage::Kind::Line:
-        links.receive(kTcp, text, now());
+        links.receive(link, text, now());
         break;
       case HostMessage::Kind::Log:
         device.log(message.level, std::string(text));
@@ -143,6 +163,10 @@ void step_core() {
 bool core1_separate_stack = true;
 
 void setup() {
+#if OSC_BLE
+  // First: joining a network blocks for up to 20 s.
+  osc::start_ble();
+#endif
   osc::start_network();
 }
 

@@ -10,9 +10,13 @@
 #include "board.hpp"
 #include "channels.hpp"
 #include "flash_storage.hpp"
+#include "osrp/button.hpp"
 #include "osrp/device.hpp"
 #include "osrp/paged_storage.hpp"
 #include "tcp_link.hpp"
+#if OSC_BLE
+#include "../ble/ble.hpp"
+#endif
 
 #include <LEAmDNS.h>
 #include <WebServer.h>
@@ -24,11 +28,11 @@ namespace {
 
 constexpr uint32_t kJoinTimeoutMs = 20'000;
 /// While it has not joined: how often it tries again, unless someone is on
-/// the setup page (a try blocks core 0 for up to 20 s).
+/// the setup page or a Bluetooth host is connected (a try blocks core 0,
+/// and with it Bluetooth's lines, for up to 20 s).
 constexpr uint32_t kRetryMs = 30'000;
 constexpr uint16_t kOsrpPort = 7350;
-constexpr uint32_t kButtonEveryMs = 100;
-constexpr int kButtonHeld = 50;  // 5 s
+constexpr uint32_t kButtonEveryMs = 50;
 constexpr uint32_t kRestartAfterMs = 1500;
 
 /// The two sectors after the device's in the reserved area.
@@ -50,12 +54,12 @@ uint32_t last_attempt = 0;
 
 MDNSResponder::hMDNSService service = nullptr;
 
+osrp::Button button;
 uint32_t last_button = 0;
-int held = 0;
 uint32_t restart_at = 0;
 
 void log(const char* level, const std::string& text) {
-  post(HostMessage::Kind::Log, text, level);
+  post(HostMessage::Kind::Log, Source::Tcp, text, level);
 }
 
 std::string lower(std::string text) {
@@ -194,26 +198,45 @@ void wifi_step(uint32_t now) {
   }
   if (joined) return;
   if (!access_point && now - trying_since >= kJoinTimeoutMs) open_access_point();
+#if OSC_BLE
+  if (ble_connected()) return;
+#endif
   if (now - last_attempt >= kRetryMs && (!access_point || WiFi.softAPgetStationNum() == 0)) {
     join();
   }
 }
 
+bool bootsel_pressed() {
+  // Reading it makes the flash unreadable for a moment.
+  FlashLock lock;
+  return BOOTSEL;
+}
+
+/// A short press lets a Bluetooth host pair for two minutes; holding it
+/// for 5 s forgets the network (and the Bluetooth bonds) and restarts.
 void button_step(uint32_t now) {
   if (now - last_button < kButtonEveryMs) return;
   last_button = now;
-  bool pressed;
-  {
-    // Reading it makes the flash unreadable for a moment.
-    FlashLock lock;
-    pressed = BOOTSEL;
-  }
-  held = pressed ? held + 1 : 0;
-  if (held == kButtonHeld) {
-    log("warn", "BOOTSEL held: Wi-Fi settings forgotten");
-    settings.erase("ssid");
-    settings.erase("password");
-    restart_at = now + 200;
+  switch (button.update(bootsel_pressed(), time_us_64())) {
+    case osrp::Button::Gesture::Short:
+#if OSC_BLE
+      ble_open_pairing();
+      log("warn", "BOOTSEL pressed: Bluetooth pairing open for 2 minutes");
+#endif
+      break;
+    case osrp::Button::Gesture::Long:
+#if OSC_BLE
+      log("warn", "BOOTSEL held: Wi-Fi settings and Bluetooth bonds forgotten");
+      ble_forget_bonds();
+#else
+      log("warn", "BOOTSEL held: Wi-Fi settings forgotten");
+#endif
+      settings.erase("ssid");
+      settings.erase("password");
+      restart_at = now + 200;
+      break;
+    case osrp::Button::Gesture::None:
+      break;
   }
 }
 
@@ -221,6 +244,7 @@ void button_step(uint32_t now) {
 
 void start_network() {
   me = identity();
+  button = osrp::Button(bootsel_pressed());
   host_name = "osrp-" + lower(me.uid);
   settings.load("ssid", ssid);
   settings.load("password", password);
@@ -241,11 +265,17 @@ void network_step() {
   if (take_name(device_name)) {
     name_known = true;
     announce_name();
+#if OSC_BLE
+    ble_set_name(device_name);
+#endif
   }
   if (joined) announce();
   if (service != nullptr) MDNS.update();
   if (access_point) setup_server.handleClient();
   tcp_step();
+#if OSC_BLE
+  ble_step();
+#endif
   button_step(now);
   if (restart_at != 0 && static_cast<int32_t>(millis() - restart_at) >= 0) rp2040.reboot();
 }
