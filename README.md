@@ -18,8 +18,8 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`ports/espressif/esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Arduino Due firmware (`ports/arduino/due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
 | Raspberry Pi Pico 2 and Pico 2 W firmware (`ports/raspberrypi/pico2/`, PlatformIO with the Arduino-Pico core): pin edges stamped in the interrupt, USB, storage in flash; on the Pico 2 W also Wi-Fi with a setup access point, TCP on port 7350, mDNS | builds; not yet tried on a board |
-| Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W): the OSRP service, pairing with bonding, beside Wi-Fi | builds; not yet tried on a board |
-| Settings (`radios`, Wi-Fi network and password), switching radios off during a session, more than one TCP connection | in the core; the ports do not use them yet |
+| Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W): the OSRP service with its scan response, pairing with bonding, two links, beside Wi-Fi | builds; not yet tried on a board |
+| Settings (`radios`, Wi-Fi network and password) and a key, switching radios off during a session, more than one TCP connection and Bluetooth LE link | in the core, used by the ESP32 and the Pico 2 W; builds, not yet tried on a board (the Due and the Pico 2 have no radio, so no settings and no key) |
 | Firmware update | protocol in the core; no port writes images yet |
 
 ## Boards
@@ -38,8 +38,8 @@ chip where it can, a new port into `ports/`, in a folder of its maker.
 
 ## Documentation
 
-- [Wi-Fi setup](docs/wifi.md): the setup access point, mDNS, one host at a
-  time.
+- [Wi-Fi setup](docs/wifi.md): the setup access point, the Wi-Fi
+  settings, mDNS, one host at a time, radios during a session.
 - [Bluetooth LE](docs/bluetooth.md): pairing, forgetting bonds, the host's
   side.
 - [Tests and simulator on the host](docs/host.md): the core against the

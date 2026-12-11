@@ -1,7 +1,8 @@
 # Bluetooth LE
 
 The ESP32-C3, the ESP32-S3 and the Raspberry Pi Pico 2 W speak OSRP over
-Bluetooth LE as well, with [Wi-Fi](wifi.md) on at the same time. The
+Bluetooth LE as well, with [Wi-Fi](wifi.md) on at the same time until a
+host holds a session (see [the host's side](#the-hosts-side)). The
 controller advertises the OSRP service
 (`e851b854-500b-458e-b8c2-f2f49bc8574d`) under the name `OSRP <name>`, or
 `OSRP <uid>` while it has no name. The scan response begins with the
@@ -59,7 +60,7 @@ and a link that has not subscribed on an encrypted link within 5 seconds
 While a host holds a session over USB or TCP, the controller switches
 Bluetooth LE off (no advertising, no links) until 30 seconds after the
 session ends ([Wi-Fi](wifi.md)); the setting `radios` can leave it off for
-good.
+good. During a session over Bluetooth LE, Wi-Fi is off instead.
 
 On the Pico 2 W, Bluetooth shares core 0 with Wi-Fi, and trying to join the
 stored network blocks that core for up to 20 seconds; so while a Bluetooth
