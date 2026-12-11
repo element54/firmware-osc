@@ -8,6 +8,8 @@
 #include <string>
 #include <utility>
 
+#include "osrp/drop_counter.hpp"
+
 // Last: it defines min and max as macros, which the standard headers trip
 // over.
 #include <Arduino.h>
@@ -31,7 +33,7 @@ constexpr uint32_t kEdges = 256;
 Edge edges[kEdges];
 std::atomic<uint32_t> edges_written{0};
 std::atomic<uint32_t> edges_read{0};
-std::atomic<uint32_t> edges_dropped{0};
+osrp::DropCounter edges_dropped;
 
 void push_edge(uint8_t pin) {
   const PinDescription& description = g_APinDescription[pin];
@@ -39,7 +41,7 @@ void push_edge(uint8_t pin) {
   const uint32_t at = micros();
   const uint32_t written = edges_written.load(std::memory_order_relaxed);
   if (written - edges_read.load(std::memory_order_acquire) >= kEdges) {
-    edges_dropped.fetch_add(1, std::memory_order_relaxed);
+    edges_dropped.add();
     return;
   }
   edges[written % kEdges] = Edge{at, pin, level};
@@ -115,7 +117,7 @@ bool take_edge(Edge& edge) {
 }
 
 uint32_t take_dropped_edges() {
-  return edges_dropped.exchange(0, std::memory_order_relaxed);
+  return edges_dropped.take();
 }
 
 void PinHardware::make_input(uint8_t pin, osrp::Pull pull) {

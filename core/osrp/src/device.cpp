@@ -711,4 +711,8 @@ void Device::log(const char* level, const std::string& text) {
   send(Kind::Log, 0, {level, text});
 }
 
+void Device::edges_lost(uint32_t count) {
+  if (count > 0) log("warn", std::to_string(count) + " input edges lost");
+}
+
 }  // namespace osrp

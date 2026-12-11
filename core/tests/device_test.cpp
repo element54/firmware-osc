@@ -405,3 +405,11 @@ TEST(the_configuration_and_name_survive_a_restart) {
   CHECK_EQ(bench.device.config_checksum(), 0);
   CHECK(bench.storage.values.count("cfg") == 0);
 }
+
+TEST(lost_input_edges_are_told_to_the_host) {
+  Bench bench;
+  bench.device.edges_lost(0);
+  CHECK(bench.lines().empty());
+  bench.device.edges_lost(3);
+  CHECK_EQ(joined(bench.lines()), std::string("L warn 3 input edges lost\n"));
+}

@@ -139,6 +139,7 @@ struct Core {
         device.edge(edge.pin, edge.level != 0 ? osrp::Level::High : osrp::Level::Low,
                     static_cast<osrp::Micros>(edge.at));
       }
+      device.edges_lost(take_dropped_edges());
       HostMessage message;
       while (xQueueReceive(channels.hosts, &message, 0) == pdTRUE) {
         handle(message);

@@ -23,6 +23,10 @@ gpio_num_t boot_button();
 /// random boot number.
 osrp::Identity identity();
 
+/// Input edges dropped since the last call, because `channels.edges` was
+/// full; only from the core task.
+uint32_t take_dropped_edges();
+
 /// Pins through the GPIO driver; input edges go to `channels.edges` with
 /// their time, taken in the interrupt.
 class GpioHardware : public osrp::Hardware {

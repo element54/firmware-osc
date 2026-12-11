@@ -11,18 +11,21 @@
 #include "esp_timer.h"
 #include "expander.hpp"
 #include "messages.hpp"
+#include "osrp/drop_counter.hpp"
 #include "sdkconfig.h"
 
 namespace osc {
 
 namespace {
 
+osrp::DropCounter dropped_edges;
+
 void edge_isr(void* arg) {
   const auto pin = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(arg));
   const EdgeMessage edge{esp_timer_get_time(), pin,
                          static_cast<uint8_t>(gpio_get_level(static_cast<gpio_num_t>(pin)))};
   BaseType_t woken = pdFALSE;
-  xQueueSendFromISR(channels.edges, &edge, &woken);
+  if (xQueueSendFromISR(channels.edges, &edge, &woken) != pdTRUE) dropped_edges.add();
   vTaskNotifyGiveFromISR(channels.core, &woken);
   portYIELD_FROM_ISR(woken);
 }
@@ -109,6 +112,10 @@ osrp::Identity identity() {
   std::snprintf(uid, sizeof uid, "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3],
                 mac[4], mac[5]);
   return {esp_app_get_description()->version, kBoard, uid, esp_random()};
+}
+
+uint32_t take_dropped_edges() {
+  return dropped_edges.take();
 }
 
 GpioHardware::GpioHardware() {

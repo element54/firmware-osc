@@ -93,6 +93,10 @@ class Device {
   void receive(std::string_view text, Micros now);
   /// An input pin changed to `level` at `at` (not debounced yet).
   void edge(uint8_t pin, Level level, Micros at);
+  /// `count` input edges were lost before they reached the core (e.g. the
+  /// queue from the interrupt was full): tells the host while one is
+  /// connected. The next edge of a pin still brings its level.
+  void edges_lost(uint32_t count);
   /// Debounces, ticks, sends events again and watches the host; call often.
   void poll(Micros now);
 

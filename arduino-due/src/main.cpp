@@ -84,9 +84,7 @@ struct Core {
       device.closed(clock.now());
       open = false;
     }
-    if (const uint32_t dropped = take_dropped_edges(); dropped != 0) {
-      device.log("warn", std::to_string(dropped) + " input edges dropped");
-    }
+    device.edges_lost(take_dropped_edges());
     device.poll(clock.now());
     flush();
   }
