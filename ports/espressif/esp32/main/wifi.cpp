@@ -296,7 +296,9 @@ void wifi_power(bool on) {
     ESP_LOGI(kTag, "Wi-Fi off");
     esp_timer_stop(join_timer);
     tcp_close_all();
-    close_access_point();
+    // The setup page stays up, unreachable without the radio: stopping it
+    // waits for its task, which may be waiting for this one (ask_core).
+    access_point = false;
     esp_wifi_stop();
     return;
   }
