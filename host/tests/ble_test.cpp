@@ -6,6 +6,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 
 #include "check.hpp"
 #include "osc/ble.hpp"
@@ -90,4 +91,37 @@ TEST(ble_pairing_closes_when_asked) {
   pairing.close();
   CHECK(!pairing.allowed(kSecond, 1));
   CHECK(pairing.allowed(kSecond, 0));
+}
+
+TEST(ble_a_link_has_5_s_to_subscribe_30_s_in_the_pairing_window) {
+  osc::ble::Pairing pairing;
+  CHECK_EQ(pairing.subscribe_within(0), 5 * kSecond);
+  pairing.open(10 * kSecond);
+  CHECK_EQ(pairing.subscribe_within(10 * kSecond), 30 * kSecond);
+  CHECK_EQ(pairing.subscribe_within(130 * kSecond), 5 * kSecond);
+}
+
+TEST(ble_scan_response_begins_with_the_service_data_of_the_specification) {
+  // Section 3.2: for 7C1F0A93D2E4 the AD bytes 18 21, the UUID in
+  // little-endian order, 01 7C 1F 0A 93 D2 E4; then the name as fits.
+  const auto bytes = osc::ble::scan_response("7C1F0A93D2E4", "OSRP Basement");
+  const std::vector<uint8_t> head = {0x18, 0x21, 0x4d, 0x57, 0xc8, 0x9b, 0xf4, 0xf2, 0xc2, 0xb8,
+                                     0x8e, 0x45, 0x0b, 0x50, 0x54, 0xb8, 0x51, 0xe8,
+                                     0x01, 0x7C, 0x1F, 0x0A, 0x93, 0xD2, 0xE4};
+  CHECK(bytes.size() == 31);
+  CHECK(std::vector<uint8_t>(bytes.begin(), bytes.begin() + 25) == head);
+  // Shortened Local Name: four bytes fit.
+  CHECK(bytes[25] == 5);
+  CHECK(bytes[26] == 0x08);
+  CHECK(std::string(bytes.begin() + 27, bytes.end()) == "OSRP");
+  // A name that fits whole is the Complete Local Name.
+  const auto short_name = osc::ble::scan_response("7C1F0A93D2E4", "OSRP");
+  CHECK(short_name[26] == 0x09);
+  // A uid of 16 digits leaves room for two bytes of the name, cut at a
+  // character: "é" takes two.
+  const auto long_uid = osc::ble::scan_response("0123456789ABCDEF", "Oé");
+  CHECK(long_uid.size() == 30);
+  CHECK(long_uid[0] == 26);
+  CHECK(long_uid[28] == 0x08);
+  CHECK(long_uid[29] == 'O');
 }

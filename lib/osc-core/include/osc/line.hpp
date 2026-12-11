@@ -41,6 +41,11 @@ struct Line {
   uint32_t number = 0;
   /// The fields after the kind, quoted strings unquoted.
   std::vector<std::string> fields;
+  /// Which fields were (or are to be sent) quoted; may be shorter than
+  /// `fields`. A field is quoted when sent if it must be or is marked here.
+  std::vector<bool> quoted;
+  /// Whether the line came with a checksum.
+  bool has_checksum = false;
 
   /// Reads `text` (without its line end) into `line`.
   static LineError parse(std::string_view text, Line& line);
@@ -55,5 +60,8 @@ bool is_token(std::string_view text);
 /// `field` as sent: bare if it can be, else quoted, after its `key=` if it
 /// has one.
 std::string quote(std::string_view field);
+/// `field` as sent, quoted (after its `key=` if it has one) even if it need
+/// not be, but an empty value after `key=`.
+std::string quote_always(std::string_view field);
 
 }  // namespace osc

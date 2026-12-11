@@ -1,21 +1,40 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The device's side of an OSRP session (capabilities `io` and `persist`),
-// without any hardware: the firmware hands it the lines the host sends,
-// the input edges it sees and the time, and sends what it gives back. The
-// hardware is reached through `Hardware` and `Storage`, so the same code
-// runs on the board and in the tests on the host.
+// The device's side of OSRP (https://github.com/element54/osrp), without
+// any hardware: the port hands it its connections and the lines that come
+// on them, the input edges it sees and the time, and sends what it gives
+// back on each connection. The pins, the random source and the flash are
+// reached through `Hardware` and `Storage`, so the same code runs on the
+// board and in the tests on the host.
+//
+// Capabilities: `io` always; `persist` (`Features::persist`); `settings`
+// with the port's settings (`Features::settings`, osc/settings.hpp);
+// `update` with an `Updater` (osc/update.hpp); `bootloader`
+// (`Features::bootloader`). With `update`, `bootloader` or a setting marked
+// `auth`, the device offers `AUTH hmac` and takes `KEY` over serial links.
+//
+// Connections (section 3): the port numbers its connections (`ConnId`, any
+// value it likes, unique while open) and says what each runs over. Only a
+// valid `HELLO` makes one active; `INFO` is answered on any. When a `HELLO`
+// takes over, the device ends the connection active before if it is TCP or
+// Bluetooth LE (`take_ended`: the port closes it); a serial link stays
+// open, no longer active.
 
 #pragma once
 
 #include <cstdint>
 #include <deque>
+#include <map>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "osc/line.hpp"
+#include "osc/settings.hpp"
+#include "osc/sha256.hpp"
+#include "osc/update.hpp"
 
 namespace osc {
 
@@ -32,7 +51,7 @@ struct PinInfo {
   bool pulldown;
 };
 
-/// What the device does with its pins.
+/// What the device does with its pins, and its random source.
 class Hardware {
  public:
   virtual ~Hardware() = default;
@@ -43,9 +62,14 @@ class Hardware {
   virtual void release(uint8_t pin) = 0;
   virtual void write(uint8_t pin, Level level) = 0;
   virtual Level read(uint8_t pin) = 0;
+  /// Fills `bytes` from a cryptographic random source (the chip's true
+  /// random number generator): session ids and nonces (sections 4.1, 7.1).
+  virtual void random(uint8_t* bytes, std::size_t size) = 0;
 };
 
-/// Where the device keeps what survives a restart (capability `persist`).
+/// Where the device keeps what survives a restart: the configuration and
+/// name (`cfg`, `name`, capability `persist`), the settings (`settings`)
+/// and the key (`key`).
 class Storage {
  public:
   virtual ~Storage() = default;
@@ -56,9 +80,11 @@ class Storage {
 };
 
 struct Identity {
+  /// For people: tokens of at most 16 bytes.
   std::string firmware;
   std::string board;
-  /// Fixed, upper-case hex, e.g. from the chip's MAC address.
+  /// Fixed, 2–16 upper-case hex digits, an even number of them, e.g. from
+  /// the chip's MAC address.
   std::string uid;
   /// Random for every start of the device.
   uint32_t boot;
@@ -67,56 +93,139 @@ struct Identity {
 /// Times in microseconds of the device clock since it started.
 using Micros = uint64_t;
 
+/// What a connection runs over (section 3). A UART that a radio module
+/// bridges counts as `Tcp`: no `KEY` and no secrets over it.
+enum class Transport : uint8_t { Serial, Tcp, Ble };
+
+/// A connection, numbered by the port.
+using ConnId = uint16_t;
+
+/// What the port does once it has sent the device's output (the response
+/// comes first).
+enum class Request : uint8_t {
+  None,
+  /// `RESTART`: start again as after power-up.
+  Restart,
+  /// `UPDATE APPLY`: start the new image (`Updater::activate` was called).
+  Apply,
+  /// `BOOTLOADER`: start the maker's bootloader.
+  Bootloader,
+};
+
+/// What a port offers beyond `io`.
+struct Features {
+  /// Capability `persist`: `CFG END save=1` and `NAME`.
+  bool persist = false;
+  /// Events the buffer holds, at least 256 (section 4.4).
+  std::size_t buffer = 512;
+  /// Capability `settings` while not empty, in the order hosts show them.
+  std::vector<Setting> settings;
+  /// Told of changes; may be null.
+  SettingsPort* settings_port = nullptr;
+  /// The settings go back to their defaults at every start
+  /// (`CAP settings volatile=1`); none then has `restart`.
+  bool settings_volatile = false;
+  /// Capability `update`; may be null.
+  Updater* updater = nullptr;
+  /// Capability `bootloader`.
+  bool bootloader = false;
+};
+
 class Device {
  public:
   /// The protocol version the device speaks.
   static constexpr const char* kProto = "1.0";
-  /// Events kept until the host acknowledges them.
-  static constexpr std::size_t kBufferSize = 512;
+  static constexpr std::size_t kMinBuffer = 256;
   static constexpr Micros kTickEvery = 200'000;
   static constexpr Micros kResendAfter = 1'000'000;
+  /// A host holds the device while its last valid line is younger.
+  static constexpr Micros kHeldFor = 2'000'000;
+  static constexpr Micros kNonceFor = 60'000'000;
+  /// `AUTH` is busy this long after a wrong proof.
+  static constexpr Micros kBusyFor = 1'000'000;
   static constexpr uint32_t kDefaultWatchdogMs = 2000;
+  static constexpr uint32_t kMinWatchdogMs = 1500;
+  static constexpr uint32_t kMaxWatchdogMs = 600000;
+  static constexpr uint32_t kMaxDebounce = 1'000'000;
   static constexpr std::size_t kMaxName = 32;
 
-  /// `storage` may be null: then the device has no capability `persist`.
-  Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware, Storage* storage);
+  Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware, Storage& storage,
+         Features features = {});
 
-  /// At power-up: takes the stored name and configuration, the outputs at
-  /// their safe level until a host connects.
+  /// At power-up: takes the stored name, key, settings and configuration;
+  /// with a configuration it starts in the safe state (`SAFE power`).
   void begin(Micros now);
-  /// A host connected (e.g. over TCP) or went away: a session ends with
-  /// the connection, but the buffer and configuration stay.
-  void opened(Micros now);
-  void closed(Micros now);
 
-  /// A line from the host, without its line end.
-  void receive(std::string_view text, Micros now);
+  /// A connection began: a serial link that came up, a TCP connection
+  /// accepted, a Bluetooth LE host subscribed on an encrypted link.
+  void opened(ConnId conn, Transport transport, Micros now);
+  /// The connection ended at the host's side (or the cable is gone).
+  void closed(ConnId conn, Micros now);
+  /// A line from `conn`, without its line end.
+  void receive(ConnId conn, std::string_view text, Micros now);
+
   /// An input pin changed to `level` at `at` (not debounced yet).
   void edge(uint8_t pin, Level level, Micros at);
   /// `count` input edges were lost before they reached the core (e.g. the
-  /// queue from the interrupt was full): tells the host while one is
-  /// connected. The next edge of a pin still brings its level.
+  /// queue from the interrupt was full): told to the host in a log line.
+  /// The next edge of a pin still brings its level.
   void edges_lost(uint32_t count);
   /// Debounces, ticks, sends events again and watches the host; call often.
   void poll(Micros now);
 
-  /// A log line (`L level "text"`) for the host while one is connected,
-  /// e.g. what the firmware around the core wants to say.
+  /// A log line (`L level "text"`) on the active connection, if any.
   void log(const char* level, const std::string& text);
 
-  /// What to send to the host, lines with their line ends.
-  std::string take_output();
+  /// Settings changed at the device itself (a button, the setup page),
+  /// values as `SET` takes them, an empty one clearing a secret: stored at
+  /// once, a `SETTING` event for each that changed. `false`, changing
+  /// nothing, if a key or value is not one the device takes or storing
+  /// fails.
+  bool change(const std::vector<std::pair<std::string, std::string>>& changes, Micros now);
+  /// Removes the key, at the device itself (section 7.2: a forgotten key).
+  bool clear_key();
+
+  /// What to send on `conn`, lines with their line ends.
+  std::string take_output(ConnId conn);
+  /// The TCP and Bluetooth LE connections the device ended since the last
+  /// call (another host took over): the port closes them. They are gone
+  /// for the device already.
+  std::vector<ConnId> take_ended();
+  /// What the port must do after sending the output.
+  Request take_request();
+
+  /// The active connection, if any.
+  std::optional<ConnId> active() const { return active_; }
+  /// What the active connection runs over, if any: while a host holds a
+  /// session there, a port may switch its other radios off (osc/radios.hpp).
+  std::optional<Transport> holder() const;
+  /// The connection over `transport` that has been open longest and is not
+  /// active: the one to close when a new one finds no room.
+  std::optional<ConnId> oldest_inactive(Transport transport) const;
+  /// Whether a host holds the device (`held=1` in `INFO`).
+  bool held(Micros now) const;
 
   /// The pins configured as inputs, whose edges the firmware must report.
   std::vector<uint8_t> input_pins() const;
-  /// The checksum of the configuration in force, 0 for none.
-  uint16_t config_checksum() const { return config_.checksum; }
+  /// `cfg` of the configuration in force: 16 hex digits or `none`.
+  const std::string& cfg() const { return config_.cfg; }
   const std::string& name() const { return name_; }
-  bool in_safe_state() const { return safe_; }
+  bool in_safe_state() const { return outputs_safe_; }
   /// The last event sequence number given.
   uint32_t last_event() const { return last_seq_; }
+  /// The value of a setting in force (for one with `restart`, the one it
+  /// had at start), or null if there is no such setting.
+  const std::string* setting(std::string_view key) const;
+  bool has_key() const { return has_key_; }
 
  private:
+  struct Connection {
+    ConnId id;
+    Transport transport;
+    /// A line with a checksum came: lines without one are dropped.
+    bool need_checksum;
+    std::string output;
+  };
   struct Input {
     uint8_t pin;
     Pull pull;
@@ -134,12 +243,8 @@ class Device {
     uint8_t pin;
     Level init;
     Level safe;
-    /// The level last asked for by `OUT`, else `init`.
+    /// What the output takes while no link holds it.
     Level wanted;
-    bool held;
-    Level held_level;
-    /// The link holding it, an index into `links`.
-    std::size_t holder;
   };
   struct Link {
     uint8_t input;
@@ -147,92 +252,168 @@ class Device {
     Level when;
     Level set;
     bool latch;
+    bool holding;
   };
   struct Config {
+    bool present = false;
     std::vector<Input> inputs;
     std::vector<Output> outputs;
     std::vector<Link> links;
     uint32_t watchdog_ms = kDefaultWatchdogMs;
-    /// The configuration lines, words after `CFG`, each ending in `\n`.
-    std::string text;
-    uint16_t checksum = 0;
+    std::string cfg = "none";
   };
   struct Event {
     uint32_t seq;
     std::string text;
+    /// For a `LOST` event, its count.
+    uint32_t lost;
   };
   struct Answer {
-    std::vector<std::vector<std::string>> data;
-    std::vector<std::string> final;
+    std::vector<Line> data;
+    Line final;
+  };
+  /// The proof a command carried, and the nonce it used up.
+  struct Proof {
+    bool given = false;
+    bool well_formed = false;
+    Digest value{};
+    bool nonce_good = false;
+    uint8_t nonce[16] = {};
+  };
+  struct Update {
+    bool on = false;
+    bool sealed = false;
+    uint32_t size = 0;
+    uint32_t chunk = 0;
+    Digest sha{};
+    std::vector<bool> blocks;
   };
 
+  Connection* connection(ConnId conn);
+  const Connection* connection(ConnId conn) const;
+  void hello(Connection& conn, const Line& line, std::string_view content, Micros now);
+  Answer hello_answer() const;
+  Answer info_answer(Micros now) const;
+  void end_active(Micros now);
+  void begin_afresh();
+  void respond(Connection& conn, uint32_t number, Answer answer, bool keep);
+
   Answer command(const std::vector<std::string>& words, Micros now);
-  Answer hello(const std::vector<std::string>& words);
+  Answer caps() const;
+  Answer pins() const;
   Answer configure(const std::vector<std::string>& words, Micros now);
   Answer start(const std::vector<std::string>& words, Micros now);
-  Answer out(const std::vector<std::string>& words, Micros now);
+  Answer out(const std::vector<std::string>& words);
   Answer release_outputs(const std::vector<std::string>& words, Micros now);
   Answer io() const;
   Answer set_name(const std::vector<std::string>& words);
+  Answer list_settings(const std::vector<std::string>& words) const;
+  Answer set(const std::vector<std::string>& words, Micros now);
+  Answer restart(const std::vector<std::string>& words);
+  Answer auth(const std::vector<std::string>& words, Micros now);
+  Answer key(const std::vector<std::string>& words, Micros now);
+  Answer update(const std::vector<std::string>& words, Micros now);
+  Answer bootloader(const std::vector<std::string>& words, Micros now);
 
   /// Adds the line `words` (after `CFG`) to `config`; an error code if it
   /// does not fit.
   const char* add_line(Config& config, const std::vector<std::string>& words) const;
   /// Checks `config` as a whole; an error code if it does not fit.
   const char* check(const Config& config) const;
-  void apply(Config config, bool safe, Micros now);
+  static std::string canonical(const Config& config);
+  void apply(Config config, Micros now);
 
   const PinInfo* pin(uint8_t id) const;
   Input* input(uint8_t pin);
   Output* output(uint8_t pin);
   const Output* output(uint8_t pin) const;
+  bool held_output(uint8_t pin) const;
   Level level_of(const Output& output) const;
-  void drive(Output& output);
+  void drive(const Output& output);
   void commit(Input& input, Micros now);
-  void hold(std::size_t link, Micros now);
-  void unhold(Output& output, Micros now);
-  void enter_safe_state();
+  void enter_safe_state(const char* reason, Micros now);
 
-  void push_event(std::string text, Micros now);
+  void push_event(std::string text, Micros now, bool safe = false);
+  void buffer_lost(Micros now);
   void send_events(Micros now);
   void acknowledge(uint32_t seq, Micros now);
-  void send(Kind kind, uint32_t number, std::vector<std::string> fields);
+  void send_active(Kind kind, uint32_t number, std::vector<std::string> fields);
+
+  bool auth_offered() const;
+  /// Checks the proof of a protected action on `text`; an error code if it
+  /// fails.
+  const char* prove(const std::string& text, Micros now);
+  bool save_settings(const std::vector<std::string>& values);
+  int setting_index(std::string_view key) const;
+  void drop_update();
+  bool image_matches();
 
   Identity identity_;
   std::vector<PinInfo> pins_;
   Hardware& hardware_;
-  Storage* storage_;
+  Storage& storage_;
+  Features features_;
   std::string name_;
+
+  std::vector<Connection> connections_;
+  std::optional<ConnId> active_;
+  /// The connection of the command being carried out.
+  Connection* current_ = nullptr;
+  std::vector<ConnId> ended_;
+  Request request_ = Request::None;
+  uint32_t conn_count_ = 0;
+  /// The session id now, 16 hex digits; empty for none.
+  std::string session_;
+  /// The last valid HELLO, without its checksum, while it may be sent again.
+  std::string hello_line_;
+  bool hello_repeatable_ = false;
+  Micros last_valid_ = 0;
+  Micros last_tick_ = 0;
+
+  /// The last command of the active connection, to answer it again.
+  bool has_last_ = false;
+  uint32_t last_number_ = 0;
+  std::vector<std::string> last_words_;
+  std::vector<std::string> last_lines_;
 
   Config config_;
   std::optional<Config> collecting_;
   /// The error of the first configuration line refused while collecting,
   /// which spoils the collection.
   const char* spoiled_ = nullptr;
-  bool safe_ = false;
-
-  bool open_ = false;
-  bool session_ = false;
-  Micros last_host_line_ = 0;
-  Micros last_tick_ = 0;
+  /// The outputs' part of the safe state.
+  bool outputs_safe_ = false;
 
   std::deque<Event> buffer_;
+  /// Events start going out with `START`.
+  bool events_on_ = false;
   uint32_t last_seq_ = 0;
   uint32_t acked_ = 0;
   uint32_t sent_upto_ = 0;
+  uint32_t highest_sent_ = 0;
+  /// Events dropped and not yet reported in a `LOST` event.
   uint32_t lost_ = 0;
-  Micros ack_wait_since_ = 0;
-
-  /// The last command answered, to answer a repetition again.
-  uint32_t last_command_ = 0;
-  std::vector<std::string> last_answer_;
-
-  std::string output_;
+  Micros resend_since_ = 0;
   /// While a command is carried out: events wait until its response is out.
   bool answering_ = false;
-};
 
-/// The checksum of a configuration as the specification defines it.
-uint16_t config_checksum(std::string_view text);
+  /// Each setting's value stored, and in force.
+  std::vector<std::string> stored_;
+  std::vector<std::string> in_force_;
+  std::optional<std::vector<std::pair<std::size_t, std::string>>> changes_;
+  const char* set_spoiled_ = nullptr;
+
+  bool has_key_ = false;
+  uint8_t key_[32] = {};
+  bool has_nonce_ = false;
+  uint8_t nonce_[16] = {};
+  ConnId nonce_conn_ = 0;
+  Micros nonce_at_ = 0;
+  bool failed_ = false;
+  Micros failed_at_ = 0;
+  Proof proof_;
+
+  Update update_;
+};
 
 }  // namespace osc

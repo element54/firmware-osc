@@ -2,8 +2,9 @@
 # without any hardware. Built as an ESP-IDF component on the device and as
 # a plain library elsewhere: on the host for the tests (see host/) and in
 # ports without ESP-IDF.
-set(OSRP_SOURCES src/line.cpp src/line_reader.cpp src/device.cpp src/links.cpp src/paged_storage.cpp
-                 src/ble.cpp src/name.cpp src/sha256.cpp)
+set(OSRP_SOURCES src/line.cpp src/line_reader.cpp src/device.cpp src/device_io.cpp src/device_auth.cpp
+                 src/settings.cpp src/text.cpp src/paged_storage.cpp src/ble.cpp src/name.cpp
+                 src/sha256.cpp src/radios.cpp)
 
 if(ESP_PLATFORM)
   idf_component_register(SRCS ${OSRP_SOURCES} INCLUDE_DIRS include)

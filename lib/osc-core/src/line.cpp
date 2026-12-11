@@ -32,10 +32,6 @@ uint16_t crc16(std::string_view bytes, uint16_t crc) {
 
 namespace {
 
-bool is_hex(char c) {
-  return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F') || (c >= 'a' && c <= 'f');
-}
-
 int hex_value(char c) {
   if (c >= '0' && c <= '9') return c - '0';
   if (c >= 'A' && c <= 'F') return c - 'A' + 10;
@@ -66,11 +62,21 @@ uint32_t max_number(Kind kind) {
 }
 
 /// Splits `content` into fields; `quoted` tells which of them was quoted.
+/// A last field that begins with `*` is the checksum, given back apart.
 LineError split(std::string_view content, std::vector<std::string>& fields,
-                std::vector<bool>& quoted_fields) {
+                std::vector<bool>& quoted_fields, std::string_view& checksum,
+                std::size_t& checksum_at) {
   std::size_t i = 0;
   const std::size_t n = content.size();
   for (;;) {
+    if (i < n && content[i] == '*' && i > 0) {
+      // A checksum, which must be the last field.
+      const std::size_t end = content.find(' ', i);
+      if (end != std::string_view::npos) return LineError::BadField;
+      checksum = content.substr(i + 1);
+      checksum_at = i - 1;
+      return LineError::None;
+    }
     std::string token;
     bool quoted = false;
     while (i < n && content[i] != ' ') {
@@ -113,26 +119,35 @@ LineError split(std::string_view content, std::vector<std::string>& fields,
   }
 }
 
+bool is_upper_hex(char c) {
+  return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
+}
+
 }  // namespace
 
 LineError Line::parse(std::string_view text, Line& line) {
   if (text.size() > kMaxLine) return LineError::TooLong;
   if (text.empty()) return LineError::Empty;
-  std::string_view content = text;
-  const std::size_t n = text.size();
-  if (n >= 6 && text[n - 6] == ' ' && text[n - 5] == '*' && is_hex(text[n - 4]) &&
-      is_hex(text[n - 3]) && is_hex(text[n - 2]) && is_hex(text[n - 1])) {
-    content = text.substr(0, n - 6);
-    uint16_t given = 0;
-    for (std::size_t k = n - 4; k < n; ++k) given = static_cast<uint16_t>(given << 4 | hex_value(text[k]));
-    if (crc16(content) != given) return LineError::BadCrc;
-  }
   std::vector<std::string> fields;
   std::vector<bool> quoted;
-  if (const LineError error = split(content, fields, quoted); error != LineError::None) {
+  std::string_view checksum;
+  std::size_t checksum_at = std::string_view::npos;
+  if (const LineError error = split(text, fields, quoted, checksum, checksum_at);
+      error != LineError::None) {
     return error;
   }
-  if (quoted[0] || fields[0].empty()) return LineError::BadKind;
+  const bool has_checksum = checksum_at != std::string_view::npos;
+  if (has_checksum) {
+    // Four upper-case hex digits, no more, no fewer.
+    if (checksum.size() != 4) return LineError::BadCrc;
+    uint16_t given = 0;
+    for (char c : checksum) {
+      if (!is_upper_hex(c)) return LineError::BadCrc;
+      given = static_cast<uint16_t>(given << 4 | hex_value(c));
+    }
+    if (crc16(text.substr(0, checksum_at)) != given) return LineError::BadCrc;
+  }
+  if (fields.empty() || quoted[0] || fields[0].empty()) return LineError::BadKind;
   const std::string& first = fields[0];
   int kind_index = -1;
   for (int k = 0; k < 7; ++k) {
@@ -146,7 +161,8 @@ LineError Line::parse(std::string_view text, Line& line) {
   if (max == 0) {
     if (!digits.empty()) return LineError::BadNumber;
   } else {
-    if (digits.empty() || digits.size() > 10) return LineError::BadNumber;
+    // Decimal without leading zeros.
+    if (digits.empty() || digits.size() > 10 || digits[0] == '0') return LineError::BadNumber;
     uint64_t value = 0;
     for (char d : digits) {
       if (d < '0' || d > '9') return LineError::BadNumber;
@@ -156,12 +172,15 @@ LineError Line::parse(std::string_view text, Line& line) {
     number = static_cast<uint32_t>(value);
   }
   fields.erase(fields.begin());
+  quoted.erase(quoted.begin());
   const bool wordy = kind == Kind::Command || kind == Kind::Response || kind == Kind::Event;
   if (wordy && fields.empty()) return LineError::NoWord;
   if ((kind == Kind::Ack || kind == Kind::Nack) && !fields.empty()) return LineError::BadField;
   line.kind = kind;
   line.number = number;
   line.fields = std::move(fields);
+  line.quoted = std::move(quoted);
+  line.has_checksum = has_checksum;
   return LineError::None;
 }
 
@@ -173,17 +192,32 @@ bool is_token(std::string_view text) {
   return true;
 }
 
+namespace {
+
+std::string escape(std::string_view text) {
+  std::string quoted = "\"";
+  for (char c : text) {
+    if (c == '"' || c == '\\') quoted.push_back('\\');
+    quoted.push_back(c);
+  }
+  quoted.push_back('"');
+  return quoted;
+}
+
+}  // namespace
+
+std::string quote_always(std::string_view field) {
+  const std::size_t eq = field.find('=');
+  if (eq != std::string_view::npos && is_token(field.substr(0, eq + 1))) {
+    // An empty value stays `key=`.
+    if (eq + 1 == field.size()) return std::string(field);
+    return std::string(field.substr(0, eq + 1)) + escape(field.substr(eq + 1));
+  }
+  return escape(field);
+}
+
 std::string quote(std::string_view field) {
   if (is_token(field)) return std::string(field);
-  auto escape = [](std::string_view text) {
-    std::string quoted = "\"";
-    for (char c : text) {
-      if (c == '"' || c == '\\') quoted.push_back('\\');
-      quoted.push_back(c);
-    }
-    quoted.push_back('"');
-    return quoted;
-  };
   const std::size_t eq = field.find('=');
   if (eq != std::string_view::npos && is_token(field.substr(0, eq + 1))) {
     return std::string(field.substr(0, eq + 1)) + escape(field.substr(eq + 1));
@@ -194,9 +228,10 @@ std::string quote(std::string_view field) {
 std::string Line::encode() const {
   std::string text(1, kLetters[static_cast<int>(kind)]);
   if (max_number(kind) != 0) text += std::to_string(number);
-  for (const std::string& field : fields) {
+  for (std::size_t i = 0; i < fields.size(); ++i) {
     text.push_back(' ');
-    text += quote(field);
+    const bool force = i < quoted.size() && quoted[i];
+    text += force ? quote_always(fields[i]) : quote(fields[i]);
   }
   static const char kHex[] = "0123456789ABCDEF";
   const uint16_t crc = crc16(text);

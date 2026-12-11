@@ -1,108 +1,105 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-
-#include "osc/device.hpp"
+//
+// The device: connections, HELLO and INFO, commands and their repetition,
+// the safe state and events. The configuration, inputs, outputs and links
+// are in device_io.cpp; settings, keys, proofs and updates in
+// device_auth.cpp.
 
 #include <algorithm>
-#include <cstdio>
+#include <cstring>
 #include <utility>
+
+#include "osc/device.hpp"
+#include "text.hpp"
 
 namespace osc {
 
 namespace {
 
-constexpr uint32_t kMajor = 1;
+constexpr uint64_t kMajor = 1;
 
-const char* level_text(Level level) {
-  return level == Level::High ? "H" : "L";
-}
-
-bool parse_level(std::string_view text, Level& level) {
-  if (text == "H") {
-    level = Level::High;
-    return true;
-  }
-  if (text == "L") {
-    level = Level::Low;
-    return true;
-  }
-  return false;
-}
-
-/// A decimal number up to `max`.
-bool parse_number(std::string_view text, uint64_t max, uint64_t& value) {
-  if (text.empty() || text.size() > 20) return false;
-  uint64_t result = 0;
-  for (char c : text) {
-    if (c < '0' || c > '9') return false;
-    const uint64_t digit = static_cast<uint64_t>(c - '0');
-    if (result > (max - digit) / 10) return false;
-    result = result * 10 + digit;
-  }
-  value = result;
-  return true;
-}
-
-bool parse_pin(std::string_view text, uint8_t& pin) {
-  uint64_t value = 0;
-  if (!parse_number(text, 128, value) || value < 1) return false;
-  pin = static_cast<uint8_t>(value);
-  return true;
-}
-
-/// Splits `key=value`; `false` for a field without `=`.
-bool key_value(std::string_view field, std::string_view& key, std::string_view& value) {
-  const std::size_t eq = field.find('=');
-  if (eq == std::string_view::npos) return false;
-  key = field.substr(0, eq);
-  value = field.substr(eq + 1);
-  return true;
-}
-
-std::string hex(uint64_t value, int digits) {
-  static const char kHex[] = "0123456789ABCDEF";
-  std::string text;
-  for (int shift = (digits - 1) * 4; shift >= 0; shift -= 4) {
-    text.push_back(kHex[(value >> shift) & 0xF]);
-  }
-  return text;
-}
-
-std::string checksum_text(uint16_t checksum) {
-  return checksum == 0 ? "0" : hex(checksum, 4);
+Line make(std::vector<std::string> fields) {
+  Line line;
+  line.kind = Kind::Response;
+  line.fields = std::move(fields);
+  return line;
 }
 
 std::vector<std::string> split_words(std::string_view text) {
   std::vector<std::string> words;
   std::size_t start = 0;
-  while (start <= text.size()) {
-    const std::size_t space = text.find(' ', start);
-    const std::size_t end = space == std::string_view::npos ? text.size() : space;
+  while (start < text.size()) {
+    std::size_t end = text.find(' ', start);
+    if (end == std::string_view::npos) end = text.size();
     if (end > start) words.emplace_back(text.substr(start, end - start));
-    if (space == std::string_view::npos) break;
-    start = space + 1;
+    start = end + 1;
   }
   return words;
 }
 
-}  // namespace
-
-uint16_t config_checksum(std::string_view text) {
-  return text.empty() ? 0 : crc16(text);
+/// Commands that change nothing: sent again, they are answered afresh.
+bool read_only(const std::string& word) {
+  return word == "INFO" || word == "CAPS" || word == "PINS" || word == "IO" || word == "SETTINGS" ||
+         word == "PING" || word == "TIME";
 }
 
-Device::Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware, Storage* storage)
-    : identity_(std::move(identity)), pins_(std::move(pins)), hardware_(hardware), storage_(storage) {}
+}  // namespace
+
+Device::Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware, Storage& storage,
+               Features features)
+    : identity_(std::move(identity)),
+      pins_(std::move(pins)),
+      hardware_(hardware),
+      storage_(storage),
+      features_(std::move(features)) {
+  if (features_.buffer < kMinBuffer) features_.buffer = kMinBuffer;
+  // Only settings a device may offer, each line fitting (section 4.8).
+  std::vector<Setting> settings;
+  for (Setting setting : features_.settings) {
+    if (features_.settings_volatile) setting.restart = false;
+    const bool twice = std::any_of(settings.begin(), settings.end(),
+                                   [&](const Setting& s) { return s.key == setting.key; });
+    if (!setting_valid(setting) || twice) continue;
+    if (!setting_fits(setting)) setting.help.clear();
+    if (!setting_fits(setting)) continue;
+    settings.push_back(std::move(setting));
+    if (settings.size() == 64) break;
+  }
+  features_.settings = std::move(settings);
+  for (const Setting& setting : features_.settings) stored_.push_back(setting.initial);
+  in_force_ = stored_;
+}
 
 // ---------------------------------------------------------------------------
-// Start, connection, lines
+// Start
 
 void Device::begin(Micros now) {
-  last_host_line_ = now;
-  if (storage_ == nullptr) return;
+  last_valid_ = now;
+  last_tick_ = now;
   std::string stored;
-  if (storage_->load("name", stored) && stored.size() <= kMaxName) name_ = stored;
-  if (!storage_->load("cfg", stored)) return;
+  if (storage_.load("name", stored) && stored.size() <= kMaxName) name_ = stored;
+  if (storage_.load("key", stored) && text::parse_hex(stored, key_, sizeof key_)) has_key_ = true;
+  if (!features_.settings.empty() && !features_.settings_volatile &&
+      storage_.load("settings", stored)) {
+    std::size_t start = 0;
+    while (start < stored.size()) {
+      std::size_t end = stored.find('\n', start);
+      if (end == std::string::npos) end = stored.size();
+      std::string_view entry(stored.data() + start, end - start);
+      std::string_view key, value;
+      const int index = text::key_value(entry, key, value) ? setting_index(key) : -1;
+      std::string normal;
+      if (index >= 0 && read_setting(features_.settings[static_cast<std::size_t>(index)], value,
+                                     normal) == nullptr) {
+        stored_[static_cast<std::size_t>(index)] = normal;
+      }
+      start = end + 1;
+    }
+    in_force_ = stored_;
+  }
+  if (!features_.persist || !storage_.load("cfg", stored)) return;
   Config config;
+  config.present = true;
   std::size_t start = 0;
   while (start < stored.size()) {
     const std::size_t end = stored.find('\n', start);
@@ -114,576 +111,510 @@ void Device::begin(Micros now) {
     start = end + 1;
   }
   if (check(config) != nullptr) return;
-  apply(std::move(config), true, now);
+  // Started so: safe, and the host learns it (section 4.6).
+  if (!config.outputs.empty()) push_event("SAFE " + std::to_string(now) + " power", now, true);
+  outputs_safe_ = true;
+  apply(std::move(config), now);
 }
 
-void Device::opened(Micros now) {
-  open_ = true;
-  session_ = false;
-  last_command_ = 0;
-  last_answer_.clear();
-  last_tick_ = now;
-  send(Kind::Tick, 0, {std::to_string(now)});
+// ---------------------------------------------------------------------------
+// Connections
+
+Device::Connection* Device::connection(ConnId conn) {
+  for (Connection& c : connections_) {
+    if (c.id == conn) return &c;
+  }
+  return nullptr;
 }
 
-void Device::closed(Micros) {
-  open_ = false;
-  session_ = false;
-  last_command_ = 0;
-  last_answer_.clear();
-  output_.clear();
+const Device::Connection* Device::connection(ConnId conn) const {
+  for (const Connection& c : connections_) {
+    if (c.id == conn) return &c;
+  }
+  return nullptr;
 }
 
-void Device::receive(std::string_view text, Micros now) {
+void Device::opened(ConnId conn, Transport transport, Micros now) {
+  if (connection(conn) != nullptr) closed(conn, now);
+  connections_.push_back(Connection{conn, transport, false, {}});
+}
+
+void Device::closed(ConnId conn, Micros now) {
+  if (active_ == conn) end_active(now);
+  connections_.erase(std::remove_if(connections_.begin(), connections_.end(),
+                                    [conn](const Connection& c) { return c.id == conn; }),
+                     connections_.end());
+}
+
+void Device::end_active(Micros) {
+  // What the session collected is gone; it may still be resumed.
+  active_.reset();
+  events_on_ = false;
+  hello_repeatable_ = false;
+  has_last_ = false;
+  collecting_.reset();
+  changes_.reset();
+  has_nonce_ = false;
+  drop_update();
+}
+
+void Device::begin_afresh() {
+  has_last_ = false;
+  events_on_ = false;
+  collecting_.reset();
+  changes_.reset();
+  has_nonce_ = false;
+  drop_update();
+}
+
+std::optional<Transport> Device::holder() const {
+  if (!active_) return std::nullopt;
+  const Connection* c = connection(*active_);
+  if (c == nullptr) return std::nullopt;
+  return c->transport;
+}
+
+std::optional<ConnId> Device::oldest_inactive(Transport transport) const {
+  for (const Connection& c : connections_) {
+    if (c.transport == transport && active_ != c.id) return c.id;
+  }
+  return std::nullopt;
+}
+
+bool Device::held(Micros now) const {
+  return active_.has_value() && now - last_valid_ < kHeldFor;
+}
+
+std::string Device::take_output(ConnId conn) {
+  Connection* c = connection(conn);
+  if (c == nullptr) return {};
+  std::string taken;
+  taken.swap(c->output);
+  return taken;
+}
+
+std::vector<ConnId> Device::take_ended() {
+  std::vector<ConnId> taken;
+  taken.swap(ended_);
+  return taken;
+}
+
+Request Device::take_request() {
+  const Request taken = request_;
+  request_ = Request::None;
+  return taken;
+}
+
+// ---------------------------------------------------------------------------
+// Lines
+
+void Device::receive(ConnId id, std::string_view text, Micros now) {
+  Connection* conn = connection(id);
+  if (conn == nullptr) return;
   if (!text.empty() && text.back() == '\r') text.remove_suffix(1);
   Line line;
-  const LineError error = Line::parse(text, line);
-  if (error != LineError::None) {
-    // Boot messages and noise land here too; a wrong checksum is dropped
-    // as the specification says.
-    if (error != LineError::Empty) log("debug", std::string("dropped a line: ") + error_code(error));
+  if (Line::parse(text, line) != LineError::None) return;  // Noise, boot messages, cut lines.
+  const bool is_command = line.kind == Kind::Command;
+  const bool is_hello = is_command && line.fields[0] == "HELLO";
+  const bool is_info = is_command && line.fields[0] == "INFO";
+  if (!line.has_checksum && conn->need_checksum && !is_hello && !is_info) return;
+  if (line.has_checksum) conn->need_checksum = true;
+  const std::string_view content = line.has_checksum ? text.substr(0, text.size() - 6) : text;
+  if (active_ != id) {
+    // Not active: HELLO and INFO only (section 3).
+    if (is_hello) hello(*conn, line, content, now);
+    if (is_info) respond(*conn, line.number, info_answer(now), false);
     return;
   }
-  last_host_line_ = now;
+  // A valid line on the active connection.
+  last_valid_ = now;
   switch (line.kind) {
     case Kind::Ack:
+      hello_repeatable_ = false;
       acknowledge(line.number, now);
       send_events(now);
       return;
     case Kind::Nack:
-      if (session_ && line.number > acked_) {
-        sent_upto_ = std::min(line.number - 1, last_seq_);
+      hello_repeatable_ = false;
+      if (events_on_ && line.number > acked_ && line.number <= last_seq_) {
+        sent_upto_ = std::min(sent_upto_, line.number - 1);
+        resend_since_ = now;
         send_events(now);
       }
       return;
-    case Kind::Command:
-      break;
-    default:
-      return;  // Not for the device.
+    case Kind::Command: break;
+    default: return;  // Not for the device.
   }
-  const bool hello = line.fields[0] == "HELLO";
-  if (!hello && line.number == last_command_ && !last_answer_.empty()) {
-    for (const std::string& answer : last_answer_) output_ += answer + "\n";
+  if (is_hello) {
+    hello(*conn, line, content, now);
     return;
   }
+  hello_repeatable_ = false;
+  if (has_last_ && line.number == last_number_) {
+    // Sent again: answered again, not carried out again.
+    if (read_only(last_words_[0])) {
+      current_ = conn;
+      answering_ = true;
+      Answer answer = command(last_words_, now);
+      answering_ = false;
+      current_ = nullptr;
+      respond(*conn, line.number, std::move(answer), true);
+    } else {
+      for (const std::string& reply : last_lines_) conn->output += reply + "\n";
+    }
+    return;
+  }
+  current_ = conn;
   answering_ = true;
   Answer answer = command(line.fields, now);
   answering_ = false;
-  last_command_ = line.number;
-  last_answer_.clear();
-  for (auto& data : answer.data) {
-    Line reply{Kind::Response, line.number, std::move(data)};
-    last_answer_.push_back(reply.encode());
-  }
-  Line final{Kind::Response, line.number, std::move(answer.final)};
-  last_answer_.push_back(final.encode());
-  for (const std::string& reply : last_answer_) output_ += reply + "\n";
-  // Events after the answer, e.g. those a START asked for or a RELEASE
+  current_ = nullptr;
+  last_words_ = line.fields;
+  // BYE may have left the connection inactive; its response still goes.
+  respond(*conn, line.number, std::move(answer), true);
+  // Events after the response, e.g. those a START asked for or a RELEASE
   // caused.
   send_events(now);
 }
 
-void Device::poll(Micros now) {
-  for (Input& input : config_.inputs) {
-    if (input.pending && now >= input.last_edge && now - input.last_edge >= input.debounce_us) {
-      commit(input, now);
+void Device::respond(Connection& conn, uint32_t number, Answer answer, bool keep) {
+  std::vector<std::string> lines;
+  for (Line& data : answer.data) {
+    data.kind = Kind::Response;
+    data.number = number;
+    lines.push_back(data.encode());
+  }
+  answer.final.kind = Kind::Response;
+  answer.final.number = number;
+  lines.push_back(answer.final.encode());
+  for (const std::string& reply : lines) conn.output += reply + "\n";
+  if (keep) {
+    has_last_ = true;
+    last_number_ = number;
+    last_lines_ = std::move(lines);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// HELLO and INFO
+
+Device::Answer Device::hello_answer() const {
+  Line final = make({"OK", std::string("proto=") + kProto, "fw=" + identity_.firmware,
+                     "board=" + identity_.board, "uid=" + identity_.uid, "name=" + name_,
+                     "boot=" + text::hex(identity_.boot, 8), "cfg=" + config_.cfg,
+                     "last=" + std::to_string(last_seq_), "conn=" + std::to_string(conn_count_),
+                     "session=" + session_, outputs_safe_ ? "safe=1" : "safe=0"});
+  if (auth_offered()) final.fields.push_back("auth=hmac");
+  final.quoted.assign(final.fields.size(), false);
+  final.quoted[5] = true;  // name
+  return Answer{{}, std::move(final)};
+}
+
+Device::Answer Device::info_answer(Micros now) const {
+  Line final = make({"OK", std::string("proto=") + kProto, "fw=" + identity_.firmware,
+                     "board=" + identity_.board, "uid=" + identity_.uid, "name=" + name_,
+                     "boot=" + text::hex(identity_.boot, 8), "conn=" + std::to_string(conn_count_),
+                     outputs_safe_ ? "safe=1" : "safe=0", held(now) ? "held=1" : "held=0"});
+  final.quoted.assign(final.fields.size(), false);
+  final.quoted[5] = true;
+  return Answer{{}, std::move(final)};
+}
+
+void Device::hello(Connection& conn, const Line& line, std::string_view content, Micros now) {
+  const ConnId id = conn.id;
+  const bool on_active = active_ == id;
+  if (on_active && hello_repeatable_ && content == hello_line_) {
+    // Sent again (section 4.1): the same session and conn, nothing changes.
+    respond(conn, line.number, hello_answer(), false);
+    return;
+  }
+  auto refuse = [&](std::vector<std::string> fields) {
+    // A refused HELLO changes nothing, but it is no HELLO sent again.
+    if (on_active) hello_repeatable_ = false;
+    respond(conn, line.number, Answer{{}, make(std::move(fields))}, false);
+  };
+  const std::vector<std::string>& words = line.fields;
+  uint64_t major = 0;
+  if (words.size() < 2 || !text::parse_number(words[1], 0xFFFF, major)) {
+    return refuse({"ERR", "bad_args"});
+  }
+  if (major != kMajor) return refuse({"ERR", "unsupported", std::string("proto=") + kProto});
+  std::string resume;
+  bool resuming = false;
+  for (std::size_t i = 2; i < words.size(); ++i) {
+    std::string_view key, value;
+    if (!text::key_value(words[i], key, value)) return refuse({"ERR", "bad_args"});
+    if (key == "resume") {
+      uint8_t bytes[8];
+      if (resuming || !text::parse_hex(value, bytes, sizeof bytes)) {
+        return refuse({"ERR", "bad_args"});
+      }
+      resume = text::upper(value);
+      resuming = true;
     }
   }
-  const uint32_t watchdog = config_.watchdog_ms;
-  if (watchdog != 0 && !safe_ && !config_.outputs.empty() &&
-      now - last_host_line_ >= static_cast<Micros>(watchdog) * 1000) {
-    log("warn", "no word from the host: outputs safe");
-    enter_safe_state();
-    // A host that goes on after the break learns when the power went.
-    push_event("SAFE " + std::to_string(now), now);
-  }
-  if (session_ && acked_ < sent_upto_ && now - ack_wait_since_ >= kResendAfter) {
-    sent_upto_ = acked_;
-    ack_wait_since_ = now;
-  }
-  send_events(now);
-  if (open_ && now - last_tick_ >= kTickEvery) {
-    last_tick_ = now;
-    send(Kind::Tick, 0, {std::to_string(now)});
-  }
-}
+  if (resuming && (session_.empty() || resume != session_)) return refuse({"ERR", "no_session"});
 
-std::string Device::take_output() {
-  std::string taken;
-  taken.swap(output_);
-  return taken;
-}
-
-std::vector<uint8_t> Device::input_pins() const {
-  std::vector<uint8_t> pins;
-  for (const Input& input : config_.inputs) pins.push_back(input.pin);
-  return pins;
+  // Valid: this connection takes over and begins afresh.
+  conn_count_ = conn_count_ == 0xFFFFFFFFu ? 1 : conn_count_ + 1;
+  uint8_t bytes[8];
+  hardware_.random(bytes, sizeof bytes);
+  session_ = text::hex(bytes, sizeof bytes);
+  if (active_ && active_ != id) {
+    const ConnId before = *active_;
+    Connection* old = connection(before);
+    end_active(now);
+    if (old != nullptr && old->transport != Transport::Serial) {
+      // TCP closed, Bluetooth LE disconnected; a serial link stays open.
+      ended_.push_back(before);
+      closed(before, now);
+    }
+  }
+  // `conn` may have moved: look it up again.
+  Connection* self = connection(id);
+  if (self == nullptr) return;
+  active_ = self->id;
+  begin_afresh();
+  self->need_checksum = line.has_checksum;
+  hello_line_ = std::string(content);
+  hello_repeatable_ = true;
+  last_valid_ = now;
+  if (!resuming) enter_safe_state("hello", now);
+  respond(*self, line.number, hello_answer(), false);
 }
 
 // ---------------------------------------------------------------------------
 // Commands
 
 Device::Answer Device::command(const std::vector<std::string>& words, Micros now) {
-  const std::string& word = words[0];
   auto ok = [](std::vector<std::string> fields = {}) {
     fields.insert(fields.begin(), "OK");
-    return Answer{{}, std::move(fields)};
+    return Answer{{}, make(std::move(fields))};
   };
-  auto err = [](const char* code) { return Answer{{}, {"ERR", code}}; };
-  if (word == "HELLO") return hello(words);
-  if (word == "CAPS") {
-    Answer answer = ok();
-    answer.data.push_back({"CAP", "io"});
-    if (storage_ != nullptr) answer.data.push_back({"CAP", "persist"});
-    return answer;
-  }
-  if (word == "PINS") {
-    Answer answer = ok();
-    for (const PinInfo& pin : pins_) {
-      std::string caps;
-      auto add = [&caps](bool has, const char* cap) {
-        if (!has) return;
-        if (!caps.empty()) caps += ",";
-        caps += cap;
-      };
-      add(pin.in, "in");
-      add(pin.out, "out");
-      add(pin.pullup, "pullup");
-      add(pin.pulldown, "pulldown");
-      answer.data.push_back({"PIN", std::to_string(pin.id), pin.label, caps});
+  auto err = [](const char* code) { return Answer{{}, make({"ERR", code})}; };
+  // A proof uses up the nonce, whatever the command (section 7.1).
+  proof_ = Proof{};
+  for (std::size_t i = 1; i < words.size(); ++i) {
+    if (words[i].rfind("proof=", 0) != 0) continue;
+    proof_.given = true;
+    proof_.well_formed =
+        text::parse_hex(std::string_view(words[i]).substr(6), proof_.value.data(), proof_.value.size());
+    if (has_nonce_) {
+      proof_.nonce_good = current_ != nullptr && nonce_conn_ == current_->id && now - nonce_at_ < kNonceFor;
+      std::memcpy(proof_.nonce, nonce_, sizeof nonce_);
+      has_nonce_ = false;
     }
-    return answer;
+    break;
   }
+  const std::string& word = words[0];
+  if (word == "INFO") return info_answer(now);
+  if (word == "CAPS") return caps();
+  if (word == "PINS") return pins();
   if (word == "CFG") return configure(words, now);
   if (word == "START") return start(words, now);
-  if (word == "OUT") return out(words, now);
+  if (word == "OUT") return out(words);
   if (word == "RELEASE") return release_outputs(words, now);
   if (word == "IO") return io();
   if (word == "PING" || word == "TIME") return ok({std::to_string(now)});
   if (word == "NAME") return set_name(words);
   if (word == "BYE") {
-    session_ = false;
-    enter_safe_state();
+    enter_safe_state("bye", now);
+    session_.clear();
+    end_active(now);
     return ok();
   }
+  if (word == "SETTINGS") return list_settings(words);
+  if (word == "SET") return set(words, now);
+  if (word == "RESTART") return restart(words);
+  if (word == "AUTH") return auth(words, now);
+  if (word == "KEY") return key(words, now);
+  if (word == "UPDATE") return update(words, now);
+  if (word == "BOOTLOADER") return bootloader(words, now);
+  if (word == "DRIVE" || word == "LIGHTS") return err("unsupported");
   return err("unknown_command");
 }
 
-Device::Answer Device::hello(const std::vector<std::string>& words) {
-  uint64_t major = 0;
-  if (words.size() < 2 || !parse_number(words[1], 0xFFFF, major)) {
-    return Answer{{}, {"ERR", "bad_args"}};
+Device::Answer Device::caps() const {
+  Answer answer{{}, make({"OK"})};
+  answer.data.push_back(make({"CAP", "io"}));
+  if (features_.persist) answer.data.push_back(make({"CAP", "persist"}));
+  if (features_.updater != nullptr) {
+    answer.data.push_back(
+        make({"CAP", "update", "max=" + std::to_string(features_.updater->max_size())}));
   }
-  if (major != kMajor) return Answer{{}, {"ERR", "unsupported"}};
-  // A new session: no events until START.
-  session_ = false;
-  return Answer{{},
-                {"OK", std::string("proto=") + kProto, "fw=" + identity_.firmware,
-                 "board=" + identity_.board, "uid=" + identity_.uid, "name=" + name_,
-                 "boot=" + hex(identity_.boot, 8), "cfg=" + checksum_text(config_.checksum),
-                 "last=" + std::to_string(last_seq_)}};
-}
-
-Device::Answer Device::configure(const std::vector<std::string>& words, Micros now) {
-  auto err = [](const char* code) { return Answer{{}, {"ERR", code}}; };
-  if (words.size() < 2) return err("bad_args");
-  const std::string& what = words[1];
-  if (what == "BEGIN") {
-    collecting_ = Config{};
-    spoiled_ = nullptr;
-    return Answer{{}, {"OK"}};
+  if (features_.bootloader) answer.data.push_back(make({"CAP", "bootloader"}));
+  if (!features_.settings.empty()) {
+    Line cap = make({"CAP", "settings"});
+    if (features_.settings_volatile) cap.fields.push_back("volatile=1");
+    answer.data.push_back(std::move(cap));
   }
-  if (what == "CLEAR") {
-    collecting_.reset();
-    apply(Config{}, false, now);
-    if (storage_ != nullptr) storage_->erase("cfg");
-    return Answer{{}, {"OK"}};
-  }
-  if (what == "END") {
-    if (!collecting_) return err("not_configured");
-    bool save = false;
-    for (std::size_t i = 2; i < words.size(); ++i) {
-      std::string_view key, value;
-      if (key_value(words[i], key, value) && key == "save") save = value == "1";
-    }
-    Config config = std::move(*collecting_);
-    collecting_.reset();
-    const char* spoiled = spoiled_;
-    spoiled_ = nullptr;
-    if (spoiled != nullptr) return err(spoiled);
-    if (save && storage_ == nullptr) return err("unsupported");
-    if (const char* problem = check(config)) return err(problem);
-    config.checksum = osc::config_checksum(config.text);
-    if (save && !storage_->save("cfg", config.text)) return err("storage");
-    apply(std::move(config), false, now);
-    return Answer{{}, {"OK", "cfg=" + checksum_text(config_.checksum)}};
-  }
-  if (!collecting_) return err("not_configured");
-  const std::vector<std::string> line(words.begin() + 1, words.end());
-  if (const char* problem = add_line(*collecting_, line)) {
-    if (spoiled_ == nullptr) spoiled_ = problem;
-    return err(problem);
-  }
-  return Answer{{}, {"OK"}};
-}
-
-const char* Device::add_line(Config& config, const std::vector<std::string>& words) const {
-  if (words.empty()) return "bad_args";
-  const std::string& what = words[0];
-  std::string text;
-  for (std::size_t i = 0; i < words.size(); ++i) {
-    if (i > 0) text += " ";
-    text += words[i];
-  }
-  if (what == "IN") {
-    uint8_t id = 0;
-    if (words.size() < 2 || !parse_pin(words[1], id)) return "bad_args";
-    const PinInfo* info = pin(id);
-    if (info == nullptr) return "no_such_pin";
-    if (!info->in) return "pin_cannot";
-    Input input{id, Pull::None, 0, Level::Low, Level::Low, false, false, 0, 0};
-    for (std::size_t i = 2; i < words.size(); ++i) {
-      std::string_view key, value;
-      if (!key_value(words[i], key, value)) return "bad_args";
-      if (key == "pull") {
-        if (value == "up") {
-          if (!info->pullup) return "pin_cannot";
-          input.pull = Pull::Up;
-        } else if (value == "down") {
-          if (!info->pulldown) return "pin_cannot";
-          input.pull = Pull::Down;
-        } else if (value == "none") {
-          input.pull = Pull::None;
-        } else {
-          return "bad_args";
-        }
-      } else if (key == "debounce") {
-        uint64_t debounce = 0;
-        if (!parse_number(value, 10'000'000, debounce)) return "bad_args";
-        input.debounce_us = static_cast<uint32_t>(debounce);
-      }
-    }
-    config.inputs.push_back(input);
-  } else if (what == "OUT") {
-    uint8_t id = 0;
-    if (words.size() < 2 || !parse_pin(words[1], id)) return "bad_args";
-    const PinInfo* info = pin(id);
-    if (info == nullptr) return "no_such_pin";
-    if (!info->out) return "pin_cannot";
-    Level init = Level::Low;
-    std::optional<Level> safe;
-    for (std::size_t i = 2; i < words.size(); ++i) {
-      std::string_view key, value;
-      if (!key_value(words[i], key, value)) return "bad_args";
-      Level level;
-      if (key == "init") {
-        if (!parse_level(value, level)) return "bad_args";
-        init = level;
-      } else if (key == "safe") {
-        if (!parse_level(value, level)) return "bad_args";
-        safe = level;
-      }
-    }
-    config.outputs.push_back(Output{id, init, safe.value_or(init), init, false, init, 0});
-  } else if (what == "LINK") {
-    uint8_t in = 0, out = 0;
-    if (words.size() < 3 || !parse_pin(words[1], in) || !parse_pin(words[2], out)) {
-      return "bad_args";
-    }
-    Link link{in, out, Level::Low, Level::Low, true};
-    bool has_when = false, has_set = false;
-    for (std::size_t i = 3; i < words.size(); ++i) {
-      std::string_view key, value;
-      if (!key_value(words[i], key, value)) return "bad_args";
-      if (key == "when") {
-        if (!parse_level(value, link.when)) return "bad_args";
-        has_when = true;
-      } else if (key == "set") {
-        if (!parse_level(value, link.set)) return "bad_args";
-        has_set = true;
-      } else if (key == "mode") {
-        if (value == "latch") {
-          link.latch = true;
-        } else if (value == "follow") {
-          link.latch = false;
-        } else {
-          return "bad_args";
-        }
-      }
-    }
-    if (!has_when || !has_set) return "bad_args";
-    config.links.push_back(link);
-  } else if (what == "WATCHDOG") {
-    uint64_t ms = 0;
-    if (words.size() < 2 || !parse_number(words[1], 3'600'000, ms)) return "bad_args";
-    config.watchdog_ms = static_cast<uint32_t>(ms);
-  } else {
-    return "bad_args";
-  }
-  config.text += text + "\n";
-  return nullptr;
-}
-
-const char* Device::check(const Config& config) const {
-  std::vector<uint8_t> used;
-  auto claim = [&used](uint8_t pin) {
-    if (std::find(used.begin(), used.end(), pin) != used.end()) return false;
-    used.push_back(pin);
-    return true;
-  };
-  for (const Input& input : config.inputs) {
-    if (!claim(input.pin)) return "pin_in_use";
-  }
-  for (const Output& output : config.outputs) {
-    if (!claim(output.pin)) return "pin_in_use";
-  }
-  for (const Link& link : config.links) {
-    const bool input = std::any_of(config.inputs.begin(), config.inputs.end(),
-                                   [&](const Input& i) { return i.pin == link.input; });
-    const bool output = std::any_of(config.outputs.begin(), config.outputs.end(),
-                                    [&](const Output& o) { return o.pin == link.output; });
-    if (!input || !output) return "not_configured";
-  }
-  return nullptr;
-}
-
-void Device::apply(Config config, bool safe, Micros now) {
-  // Pins no longer used float again.
-  for (const Input& old : config_.inputs) hardware_.release(old.pin);
-  for (const Output& old : config_.outputs) hardware_.release(old.pin);
-  config.checksum = osc::config_checksum(config.text);
-  config_ = std::move(config);
-  safe_ = safe;
-  for (Output& output : config_.outputs) hardware_.make_output(output.pin, level_of(output));
-  for (Input& input : config_.inputs) {
-    hardware_.make_input(input.pin, input.pull);
-    input.reported = input.raw = hardware_.read(input.pin);
-    input.pending = false;
-    input.bounced = false;
-    input.first_edge = input.last_edge = now;
-  }
-}
-
-Device::Answer Device::start(const std::vector<std::string>& words, Micros now) {
-  uint64_t from = last_seq_ + 1ULL;
-  for (std::size_t i = 1; i < words.size(); ++i) {
-    std::string_view key, value;
-    if (key_value(words[i], key, value) && key == "from") {
-      if (!parse_number(value, 0xFFFFFFFFull, from) || from < 1) {
-        return Answer{{}, {"ERR", "bad_args"}};
-      }
-    }
-  }
-  const uint64_t oldest = buffer_.empty() ? last_seq_ + 1ULL : buffer_.front().seq;
-  uint64_t lost = 0;
-  if (from < oldest) {
-    lost = oldest - from;
-    from = oldest;
-  }
-  if (from > last_seq_ + 1ULL) from = last_seq_ + 1ULL;
-  // Everything before `from` counts as acknowledged.
-  acknowledge(static_cast<uint32_t>(from - 1), now);
-  sent_upto_ = static_cast<uint32_t>(from - 1);
-  session_ = true;
-  ack_wait_since_ = now;
-  Answer answer;
-  std::vector<std::pair<uint8_t, Level>> levels;
-  for (const Input& input : config_.inputs) levels.emplace_back(input.pin, input.reported);
-  std::sort(levels.begin(), levels.end());
-  for (const auto& [pin, level] : levels) {
-    answer.data.push_back({"LEVEL", std::to_string(pin), level_text(level)});
-  }
-  answer.final = {"OK"};
-  if (lost > 0) answer.final.push_back("lost=" + std::to_string(lost));
   return answer;
 }
 
-Device::Answer Device::out(const std::vector<std::string>& words, Micros now) {
-  std::vector<std::pair<Output*, Level>> changes;
+Device::Answer Device::pins() const {
+  Answer answer{{}, make({"OK"})};
+  for (const PinInfo& pin : pins_) {
+    std::string caps;
+    auto add = [&caps](bool has, const char* cap) {
+      if (!has) return;
+      if (!caps.empty()) caps += ",";
+      caps += cap;
+    };
+    add(pin.in, "in");
+    add(pin.out, "out");
+    add(pin.pullup, "pullup");
+    add(pin.pulldown, "pulldown");
+    answer.data.push_back(make({"PIN", std::to_string(pin.id), pin.label, caps}));
+  }
+  return answer;
+}
+
+Device::Answer Device::start(const std::vector<std::string>& words, Micros now) {
+  uint64_t from = 0;
+  bool given = false;
   for (std::size_t i = 1; i < words.size(); ++i) {
     std::string_view key, value;
-    uint8_t id = 0;
-    Level level;
-    if (!key_value(words[i], key, value) || !parse_pin(key, id) || !parse_level(value, level)) {
-      return Answer{{}, {"ERR", "bad_args"}};
+    if (!text::key_value(words[i], key, value)) return Answer{{}, make({"ERR", "bad_args"})};
+    if (key == "from") {
+      if (given || !text::parse_number(value, 0xFFFFFFFFull, from) || from < 1) {
+        return Answer{{}, make({"ERR", "bad_args"})};
+      }
+      given = true;
     }
-    Output* target = output(id);
-    if (target == nullptr) return Answer{{}, {"ERR", "not_configured"}};
-    changes.emplace_back(target, level);
   }
-  if (changes.empty()) return Answer{{}, {"ERR", "bad_args"}};
-  for (auto& [target, level] : changes) target->wanted = level;
-  // The host is there: the safe state is over.
-  safe_ = false;
-  for (Output& o : config_.outputs) drive(o);
-  (void)now;
-  return Answer{{}, {"OK"}};
-}
-
-Device::Answer Device::release_outputs(const std::vector<std::string>& words, Micros now) {
-  std::vector<Output*> targets;
-  for (std::size_t i = 1; i < words.size(); ++i) {
-    uint8_t id = 0;
-    if (!parse_pin(words[i], id)) return Answer{{}, {"ERR", "bad_args"}};
-    Output* target = output(id);
-    if (target == nullptr) return Answer{{}, {"ERR", "not_configured"}};
-    targets.push_back(target);
+  if (!given) return Answer{{}, make({"ERR", "bad_args"})};
+  // Beyond the next event counts as the next; acknowledged before counts
+  // as the first not acknowledged.
+  if (from > last_seq_ + 1ULL) from = last_seq_ + 1ULL;
+  if (from <= acked_) from = acked_ + 1ULL;
+  acknowledge(static_cast<uint32_t>(from - 1), now);
+  uint64_t lost = lost_;
+  for (const Event& event : buffer_) {
+    if (event.seq >= from) lost += event.lost;
   }
-  for (Output* target : targets) unhold(*target, now);
-  return Answer{{}, {"OK"}};
-}
-
-Device::Answer Device::io() const {
-  Answer answer;
+  events_on_ = true;
+  sent_upto_ = static_cast<uint32_t>(from - 1);
+  resend_since_ = now;
+  Answer answer{{}, make({"OK"})};
   std::vector<std::pair<uint8_t, Level>> levels;
   for (const Input& input : config_.inputs) levels.emplace_back(input.pin, input.reported);
-  for (const Output& o : config_.outputs) levels.emplace_back(o.pin, level_of(o));
   std::sort(levels.begin(), levels.end());
   for (const auto& [pin, level] : levels) {
-    answer.data.push_back({"LEVEL", std::to_string(pin), level_text(level)});
+    answer.data.push_back(make({"LEVEL", std::to_string(pin), level == Level::High ? "H" : "L"}));
   }
-  answer.final = {"OK"};
+  if (lost > 0) answer.final.fields.push_back("lost=" + std::to_string(lost));
   return answer;
 }
 
 Device::Answer Device::set_name(const std::vector<std::string>& words) {
-  if (storage_ == nullptr) return Answer{{}, {"ERR", "unsupported"}};
-  if (words.size() != 2 || words[1].size() > kMaxName) return Answer{{}, {"ERR", "bad_args"}};
-  if (!storage_->save("name", words[1])) return Answer{{}, {"ERR", "storage"}};
-  name_ = words[1];
-  return Answer{{}, {"OK"}};
+  if (!features_.persist) return Answer{{}, make({"ERR", "unsupported"})};
+  if (words.size() != 2) return Answer{{}, make({"ERR", "bad_args"})};
+  const std::string& name = words[1];
+  for (char c : name) {
+    const auto byte = static_cast<unsigned char>(c);
+    if (c == '"' || c == '\\' || byte < 0x20 || byte == 0x7F) {
+      return Answer{{}, make({"ERR", "bad_args"})};
+    }
+  }
+  if (name.size() > kMaxName) return Answer{{}, make({"ERR", "too_long"})};
+  if (!storage_.save("name", name)) return Answer{{}, make({"ERR", "storage"})};
+  name_ = name;
+  return Answer{{}, make({"OK"})};
 }
 
 // ---------------------------------------------------------------------------
-// Pins, inputs and links
+// Safe state
 
-const PinInfo* Device::pin(uint8_t id) const {
-  for (const PinInfo& info : pins_) {
-    if (info.id == id) return &info;
+void Device::enter_safe_state(const char* reason, Micros now) {
+  // Reported only when a part was not safe, and only with outputs.
+  if (!outputs_safe_ && reason != nullptr && !config_.outputs.empty()) {
+    push_event("SAFE " + std::to_string(now) + " " + reason, now, true);
   }
-  return nullptr;
-}
-
-Device::Input* Device::input(uint8_t pin) {
-  for (Input& i : config_.inputs) {
-    if (i.pin == pin) return &i;
-  }
-  return nullptr;
-}
-
-Device::Output* Device::output(uint8_t pin) {
+  outputs_safe_ = true;
+  // The levels OUT asked for are forgotten.
   for (Output& o : config_.outputs) {
-    if (o.pin == pin) return &o;
+    o.wanted = o.safe;
+    drive(o);
   }
-  return nullptr;
 }
 
-const Device::Output* Device::output(uint8_t pin) const {
-  for (const Output& o : config_.outputs) {
-    if (o.pin == pin) return &o;
+// ---------------------------------------------------------------------------
+// Ticks, debouncing, the watchdog
+
+void Device::poll(Micros now) {
+  // Events sent again go out before new ones.
+  if (events_on_ && active_ && acked_ < sent_upto_ && now - resend_since_ >= kResendAfter) {
+    sent_upto_ = acked_;
+    resend_since_ = now;
+    send_events(now);
   }
-  return nullptr;
-}
-
-Level Device::level_of(const Output& o) const {
-  if (o.held) return o.held_level;
-  return safe_ ? o.safe : o.wanted;
-}
-
-void Device::drive(Output& o) {
-  hardware_.write(o.pin, level_of(o));
-}
-
-void Device::edge(uint8_t pin, Level level, Micros at) {
-  Input* target = input(pin);
-  if (target == nullptr) return;
-  const Micros previous_edge = target->last_edge;
-  target->raw = level;
-  target->last_edge = at;
-  if (level == target->reported) {
-    // Back where it was before the change settled: a pulse too short, or
-    // a bounce of a change that goes on.
-    target->bounced = target->pending;
-    target->pending = false;
-    return;
-  }
-  if (!target->pending) {
-    target->pending = true;
-    // A change that bounced back within the debounce time began at its
-    // first edge.
-    const bool resumed = target->bounced && at - previous_edge < target->debounce_us;
-    if (!resumed) target->first_edge = at;
-    target->bounced = false;
-  }
-  if (target->debounce_us == 0) commit(*target, at);
-}
-
-void Device::commit(Input& in, Micros now) {
-  in.pending = false;
-  in.bounced = false;
-  in.reported = in.raw;
-  push_event("IN " + std::to_string(in.pin) + " " + level_text(in.reported) + " " +
-                 std::to_string(in.first_edge),
-             now);
-  for (std::size_t index = 0; index < config_.links.size(); ++index) {
-    const Link& link = config_.links[index];
-    if (link.input != in.pin) continue;
-    if (in.reported == link.when) {
-      hold(index, now);
-    } else if (!link.latch) {
-      Output* target = output(link.output);
-      if (target != nullptr && target->held && target->holder == index) unhold(*target, now);
+  // Inputs by ascending pin, then the watchdog.
+  std::vector<std::size_t> due;
+  for (std::size_t i = 0; i < config_.inputs.size(); ++i) {
+    const Input& input = config_.inputs[i];
+    if (input.pending && now >= input.last_edge && now - input.last_edge >= input.debounce_us) {
+      due.push_back(i);
     }
   }
-}
-
-void Device::hold(std::size_t index, Micros now) {
-  const Link& link = config_.links[index];
-  Output* target = output(link.output);
-  if (target == nullptr || target->held) return;
-  target->held = true;
-  target->held_level = link.set;
-  target->holder = index;
-  drive(*target);
-  push_event("LINK " + std::to_string(target->pin) + " held " + std::to_string(now), now);
-}
-
-void Device::unhold(Output& o, Micros now) {
-  if (!o.held) return;
-  o.held = false;
-  drive(o);
-  push_event("LINK " + std::to_string(o.pin) + " released " + std::to_string(now), now);
-}
-
-void Device::enter_safe_state() {
-  safe_ = true;
-  for (Output& o : config_.outputs) drive(o);
+  std::sort(due.begin(), due.end(), [this](std::size_t a, std::size_t b) {
+    return config_.inputs[a].pin < config_.inputs[b].pin;
+  });
+  for (std::size_t i : due) commit(config_.inputs[i], now);
+  if (!outputs_safe_ && !config_.outputs.empty() &&
+      now - last_valid_ >= static_cast<Micros>(config_.watchdog_ms) * 1000) {
+    enter_safe_state("watchdog", now);
+    log("warn", "no word from the host: outputs safe");
+  }
+  send_events(now);
+  if (active_ && now - last_tick_ >= kTickEvery) {
+    last_tick_ = now;
+    send_active(Kind::Tick, 0, {std::to_string(now)});
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Events
 
-void Device::push_event(std::string text, Micros now) {
-  if (buffer_.size() + (lost_ > 0 ? 1 : 0) >= kBufferSize) {
-    // Full: the events the host still needs stay; new ones are counted.
-    ++lost_;
-    return;
+void Device::push_event(std::string text, Micros now, bool safe) {
+  const std::size_t places = features_.buffer;
+  if (safe) {
+    // The place kept for SAFE, ahead of a LOST that waits.
+    if (buffer_.size() < places) {
+      buffer_.push_back(Event{++last_seq_, std::move(text), 0});
+    } else {
+      ++lost_;
+    }
+  } else {
+    buffer_lost(now);
+    if (lost_ == 0 && buffer_.size() + 1 < places) {
+      buffer_.push_back(Event{++last_seq_, std::move(text), 0});
+    } else {
+      ++lost_;
+    }
   }
-  if (lost_ > 0) {
-    buffer_.push_back(Event{++last_seq_, "LOST " + std::to_string(lost_) + " " + std::to_string(now)});
-    lost_ = 0;
-  }
-  buffer_.push_back(Event{++last_seq_, std::move(text)});
+  if (last_seq_ == 0xFFFFFFFFu) request_ = Request::Restart;  // Numbers run out.
   send_events(now);
 }
 
+void Device::buffer_lost(Micros now) {
+  if (lost_ == 0 || buffer_.size() + 1 >= features_.buffer) return;
+  buffer_.push_back(
+      Event{++last_seq_, "LOST " + std::to_string(lost_) + " " + std::to_string(now), lost_});
+  lost_ = 0;
+}
+
 void Device::send_events(Micros now) {
-  if (!session_ || !open_ || answering_) return;
-  if (acked_ == sent_upto_) ack_wait_since_ = now;
+  if (!events_on_ || !active_ || answering_) return;
   for (const Event& event : buffer_) {
     if (event.seq <= sent_upto_) continue;
+    if (event.seq > highest_sent_) {
+      // Sent for the first time while all before it were acknowledged: the
+      // second before sending again starts now.
+      if (acked_ + 1 == event.seq) resend_since_ = now;
+      highest_sent_ = event.seq;
+    }
     std::vector<std::string> fields = split_words(event.text);
-    send(Kind::Event, event.seq, std::move(fields));
+    send_active(Kind::Event, event.seq, std::move(fields));
     sent_upto_ = event.seq;
   }
 }
@@ -692,23 +623,26 @@ void Device::acknowledge(uint32_t seq, Micros now) {
   seq = std::min(seq, last_seq_);
   if (seq <= acked_) return;
   acked_ = seq;
-  ack_wait_since_ = now;
+  resend_since_ = now;
   sent_upto_ = std::max(sent_upto_, acked_);
   while (!buffer_.empty() && buffer_.front().seq <= acked_) buffer_.pop_front();
-  if (lost_ > 0 && buffer_.size() + 1 < kBufferSize) {
-    buffer_.push_back(Event{++last_seq_, "LOST " + std::to_string(lost_) + " " + std::to_string(now)});
-    lost_ = 0;
-  }
+  buffer_lost(now);
 }
 
-void Device::send(Kind kind, uint32_t number, std::vector<std::string> fields) {
-  if (!open_) return;
-  Line line{kind, number, std::move(fields)};
-  output_ += line.encode() + "\n";
+void Device::send_active(Kind kind, uint32_t number, std::vector<std::string> fields) {
+  if (!active_) return;
+  Connection* conn = connection(*active_);
+  if (conn == nullptr) return;
+  Line line;
+  line.kind = kind;
+  line.number = number;
+  line.fields = std::move(fields);
+  if (kind == Kind::Log) line.quoted = {false, true};
+  conn->output += line.encode() + "\n";
 }
 
 void Device::log(const char* level, const std::string& text) {
-  send(Kind::Log, 0, {level, text});
+  send_active(Kind::Log, 0, {level, text});
 }
 
 void Device::edges_lost(uint32_t count) {

@@ -21,6 +21,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "osc/device.hpp"
 #include "osc/name.hpp"
@@ -58,6 +59,13 @@ constexpr std::size_t piece_size(uint16_t mtu) {
 /// its length and type.
 constexpr std::size_t kMaxAdvertisedName = 29;
 
+/// The scan response (section 3.2): service data for the OSRP service (AD
+/// type 0x21: the UUID little-endian, the layout byte 0x01, the bytes of
+/// the `uid`), then `name` (the advertised name, osc/name.hpp) as far as
+/// it fits in 31 bytes, cut at a UTF-8 character (Shortened Local Name if
+/// cut, else Complete Local Name; left out if not one byte of it fits).
+std::vector<uint8_t> scan_response(std::string_view uid, std::string_view name);
+
 /// When a host may pair (and bond): while no host is bonded, so the first
 /// one pairs without more ado, and for `kWindow` after `open` (a short
 /// press of the board's button) for another host or one that lost its bond.
@@ -75,6 +83,15 @@ class Pairing {
   bool allowed(Micros now, std::size_t bonds) const {
     return bonds == 0 || (opened_ && now - since_ < kWindow);
   }
+
+  /// How long a link made now has to subscribe on an encrypted link before
+  /// the port disconnects it (section 3.2): 5 s, 30 s while the window is
+  /// open.
+  Micros subscribe_within(Micros now) const {
+    return opened_ && now - since_ < kWindow ? kSlowSubscribe : kSubscribe;
+  }
+  static constexpr Micros kSubscribe = 5'000'000;
+  static constexpr Micros kSlowSubscribe = 30'000'000;
 
  private:
   bool opened_ = false;

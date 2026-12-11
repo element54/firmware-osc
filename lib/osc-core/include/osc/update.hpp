@@ -1,0 +1,39 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Firmware update (capability `update`, section 8 of the OSRP
+// specification): the core speaks `UPDATE BEGIN/DATA/END/APPLY`, checks the
+// proof, the blocks and the image's SHA-256; a port that can update gives
+// it an `Updater`, which writes the image to the second slot and boots it.
+// A port without one has no capability `update`.
+
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+
+namespace osc {
+
+class Updater {
+ public:
+  virtual ~Updater() = default;
+  /// The largest image the port takes, in bytes (`CAP update max=`).
+  virtual uint32_t max_size() const = 0;
+  /// The bytes of one `UPDATE DATA` block; at most 162, so that every line
+  /// fits in 255 bytes.
+  virtual uint32_t chunk() const = 0;
+  /// Begins an image of `size` bytes in the other slot (e.g. erases it);
+  /// `false` if it cannot (`ERR storage`).
+  virtual bool begin(uint32_t size) = 0;
+  /// Writes `size` bytes at `offset` of the image; blocks come in any order
+  /// and may come again.
+  virtual bool write(uint32_t offset, const uint8_t* data, std::size_t size) = 0;
+  /// Reads back what the image holds, for its SHA-256.
+  virtual bool read(uint32_t offset, uint8_t* data, std::size_t size) = 0;
+  /// Drops the image; the old firmware stays.
+  virtual void abort() = 0;
+  /// Makes the image, checked, the one to start next (after `Request::Apply`
+  /// the port restarts); `false` if it cannot.
+  virtual bool activate() = 0;
+};
+
+}  // namespace osc
