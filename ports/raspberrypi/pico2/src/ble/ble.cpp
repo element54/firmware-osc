@@ -6,11 +6,13 @@
 #include <cstdint>
 #include <cstring>
 #include <string>
+#include <vector>
 
 #include "../board.hpp"
 #include "../wifi/channels.hpp"
 #include "osc/ble.hpp"
 #include "osc/line_reader.hpp"
+#include "osc/name.hpp"
 #include "osc/outbox.hpp"
 #include "osc/ring.hpp"
 
@@ -22,11 +24,14 @@ namespace osc {
 
 namespace {
 
-constexpr uint32_t kSubscribeTimeoutMs = 30'000;
+/// Links at once: MAX_NR_HCI_CONNECTIONS of Arduino-Pico's BTstack.
+constexpr int kLinks = 2;
 constexpr std::size_t kMaxPiece = osc::ble::piece_size(osc::ble::kPreferredMtu);
 /// Advertising every 100 to 150 ms (units of 0.625 ms).
 constexpr uint16_t kAdvertiseMin = 160;
 constexpr uint16_t kAdvertiseMax = 240;
+/// A scan response has 31 bytes.
+constexpr std::size_t kMaxScanResponse = 31;
 
 /// The CYW43 lock: while the loop holds it, no BTstack callback runs.
 class StackLock {
@@ -41,42 +46,72 @@ class StackLock {
 struct FromHost {
   enum class Kind : uint8_t { Data, Opened, Closed };
   Kind kind;
+  /// The link's place in `links`.
+  uint8_t slot;
   osc::ConnId conn;
   uint16_t length;
   char data[kMaxPiece];
 };
-osc::Ring<FromHost, 8> from_host;
+osc::Ring<FromHost, 16> from_host;
+
+/// A link, under the CYW43 lock (the BTstack callbacks hold it anyway).
+struct Link {
+  hci_con_handle_t handle = HCI_CON_HANDLE_INVALID;
+  bool subscribed = false;
+  /// Its number for the device, while subscribed.
+  osc::ConnId conn = 0;
+  uint16_t mtu = osc::ble::kMinMtu;
+  /// It is disconnected unless it has subscribed by then.
+  osc::Micros subscribe_by = 0;
+  /// Pairing was declined: it is disconnected.
+  bool refused = false;
+};
+
+/// What the loop keeps of a subscribed link, in the same place as in
+/// `links`.
+struct Stream {
+  osc::ConnId conn = 0;
+  osc::LineReader lines;
+  osc::Outbox<4096> outbox;
+};
 
 /// Whether the setting `radios` has Bluetooth on: else nothing here runs.
 bool started = false;
 
-// Under the CYW43 lock (the BTstack callbacks hold it anyway).
+// Under the CYW43 lock.
 std::string device_uid;
 std::string name;
 osc::ble::Pairing pairing;
-hci_con_handle_t connection = HCI_CON_HANDLE_INVALID;
-bool subscribed = false;
-/// The link's number for the device, while subscribed.
-osc::ConnId link_id = 0;
-uint16_t mtu = osc::ble::kMinMtu;
-uint32_t connected_at = 0;
+Link links[kLinks];
 bool paired = false;
 uint16_t name_handle = 0;
 uint16_t to_device_handle = 0;
 uint16_t from_device_handle = 0;
 uint8_t advertisement[3 + 18];
-uint8_t scan_response[2 + osc::ble::kMaxAdvertisedName];
+uint8_t scan_data[kMaxScanResponse];
 btstack_packet_callback_registration_t sm_events;
 
 // Only in the loop.
-osc::LineReader lines;
-osc::Outbox<4096> outbox;
+Stream streams[kLinks];
 
-void push(FromHost::Kind kind, const uint8_t* data = nullptr, uint16_t length = 0) {
+Link* link_of(hci_con_handle_t handle) {
+  for (Link& link : links) {
+    if (link.handle != HCI_CON_HANDLE_INVALID && link.handle == handle) return &link;
+  }
+  return nullptr;
+}
+
+uint8_t slot_of(const Link& link) {
+  return static_cast<uint8_t>(&link - links);
+}
+
+void push(FromHost::Kind kind, const Link& link, const uint8_t* data = nullptr,
+          uint16_t length = 0) {
   do {
     FromHost item;
     item.kind = kind;
-    item.conn = link_id;
+    item.slot = slot_of(link);
+    item.conn = link.conn;
     item.length = std::min<uint16_t>(length, kMaxPiece);
     if (item.length > 0) std::memcpy(item.data, data, item.length);
     from_host.push(item);
@@ -89,25 +124,28 @@ void log(const char* level, const std::string& text) {
   post_log(level, text);
 }
 
+/// Section 3.2: the service data with the uid first, then as much of the
+/// name as fits.
 void set_scan_response() {
-  const std::string_view shown = osc::cut_utf8(name, osc::ble::kMaxAdvertisedName);
-  scan_response[0] = static_cast<uint8_t>(shown.size() + 1);
-  scan_response[1] = shown.size() == name.size() ? BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME
-                                                 : BLUETOOTH_DATA_TYPE_SHORTENED_LOCAL_NAME;
-  std::memcpy(scan_response + 2, shown.data(), shown.size());
-  gap_scan_response_set_data(static_cast<uint8_t>(shown.size() + 2), scan_response);
+  const std::vector<uint8_t> response = osc::ble::scan_response(device_uid, name);
+  const std::size_t size = std::min(response.size(), sizeof scan_data);
+  std::memcpy(scan_data, response.data(), size);
+  gap_scan_response_set_data(static_cast<uint8_t>(size), scan_data);
 }
 
 // --- BTstack callbacks (core 0, the CYW43 interrupt) -------------------
 
-uint16_t on_read(hci_con_handle_t, uint16_t handle, uint16_t offset, uint8_t* buffer,
+uint16_t on_read(hci_con_handle_t handle, uint16_t attribute, uint16_t offset, uint8_t* buffer,
                  uint16_t size) {
-  if (handle == name_handle) {
+  if (attribute == name_handle) {
     return att_read_callback_handle_blob(reinterpret_cast<const uint8_t*>(name.data()),
                                          static_cast<uint16_t>(name.size()), offset, buffer, size);
   }
-  if (handle == from_device_handle + 1) {
-    const uint16_t value = subscribed ? GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION : 0;
+  if (attribute == from_device_handle + 1) {
+    const Link* link = link_of(handle);
+    const uint16_t value = link != nullptr && link->subscribed
+                               ? GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION
+                               : 0;
     return att_read_callback_handle_little_endian_16(value, offset, buffer, size);
   }
   return 0;
@@ -115,44 +153,63 @@ uint16_t on_read(hci_con_handle_t, uint16_t handle, uint16_t offset, uint8_t* bu
 
 int on_write(hci_con_handle_t handle, uint16_t attribute, uint16_t mode, uint16_t,
              uint8_t* buffer, uint16_t size) {
-  if (handle != connection || mode != ATT_TRANSACTION_MODE_NONE) return 0;
+  Link* link = link_of(handle);
+  if (link == nullptr || mode != ATT_TRANSACTION_MODE_NONE) return 0;
   if (attribute == from_device_handle + 1) {
     // The CCCD: BTstack checked the encrypted link before.
     const bool notify = size >= 2 && (little_endian_read_16(buffer, 0) &
                                       GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION) != 0;
-    if (notify && !subscribed && gap_encryption_key_size(handle) > 0) {
-      subscribed = true;
-      link_id = new_conn_id();
-      // A new connection: it takes over only with HELLO.
-      push(FromHost::Kind::Opened);
-    } else if (!notify && subscribed) {
-      subscribed = false;
-      push(FromHost::Kind::Closed);
+    if (notify && !link->subscribed && gap_encryption_key_size(handle) > 0) {
+      link->subscribed = true;
+      link->conn = new_conn_id();
+      // A new connection: it becomes active only with HELLO.
+      push(FromHost::Kind::Opened, *link);
+    } else if (!notify && link->subscribed) {
+      push(FromHost::Kind::Closed, *link);
+      link->subscribed = false;
+      link->conn = 0;
     }
     return 0;
   }
   // Before the host subscribed, nothing it writes could be answered.
-  if (attribute == to_device_handle && subscribed) push(FromHost::Kind::Data, buffer, size);
+  if (attribute == to_device_handle && link->subscribed) {
+    push(FromHost::Kind::Data, *link, buffer, size);
+  }
   return 0;
 }
 
 void on_att_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
   if (type != HCI_EVENT_PACKET) return;
   switch (hci_event_packet_get_type(packet)) {
-    case ATT_EVENT_CONNECTED:
-      connection = att_event_connected_get_handle(packet);
-      subscribed = false;
-      mtu = osc::ble::kMinMtu;
-      connected_at = millis();
+    case ATT_EVENT_CONNECTED: {
+      const hci_con_handle_t handle = att_event_connected_get_handle(packet);
+      Link* link = nullptr;
+      for (Link& free : links) {
+        if (free.handle == HCI_CON_HANDLE_INVALID) {
+          link = &free;
+          break;
+        }
+      }
+      if (link == nullptr) {
+        gap_disconnect(handle);
+        break;
+      }
+      const osc::Micros now = time_us_64();
+      *link = Link{};
+      link->handle = handle;
+      link->subscribe_by = now + pairing.subscribe_within(now);
       break;
-    case ATT_EVENT_DISCONNECTED:
-      if (subscribed) push(FromHost::Kind::Closed);
-      subscribed = false;
-      connection = HCI_CON_HANDLE_INVALID;
+    }
+    case ATT_EVENT_DISCONNECTED: {
+      Link* link = link_of(att_event_disconnected_get_handle(packet));
+      if (link == nullptr) break;
+      if (link->subscribed) push(FromHost::Kind::Closed, *link);
+      *link = Link{};
       break;
+    }
     case ATT_EVENT_MTU_EXCHANGE_COMPLETE:
-      if (att_event_mtu_exchange_complete_get_handle(packet) == connection) {
-        mtu = att_event_mtu_exchange_complete_get_MTU(packet);
+      if (Link* link = link_of(att_event_mtu_exchange_complete_get_handle(packet))) {
+        link->mtu = att_event_mtu_exchange_complete_get_MTU(packet);
       }
       break;
     default:
@@ -170,6 +227,9 @@ void on_sm_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
         sm_just_works_confirm(handle);
       } else {
         sm_bonding_decline(handle);
+        // A stranger cannot keep a link busy (section 3.2); the loop
+        // disconnects it, after the refusal has gone out.
+        if (Link* link = link_of(handle)) link->refused = true;
       }
       break;
     }
@@ -186,23 +246,71 @@ void on_sm_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
 void take_from_host() {
   FromHost item;
   while (from_host.pop(item)) {
+    if (item.slot >= kLinks) continue;
+    Stream& stream = streams[item.slot];
     switch (item.kind) {
       case FromHost::Kind::Opened:
-        lines.clear();
+        stream.conn = item.conn;
+        stream.lines.clear();
+        stream.outbox.clear();
         post(HostMessage::Kind::Opened, Source::Ble, item.conn);
         break;
       case FromHost::Kind::Closed:
         post(HostMessage::Kind::Closed, Source::Ble, item.conn);
+        if (stream.conn == item.conn) {
+          stream.conn = 0;
+          stream.outbox.clear();
+        }
         break;
       case FromHost::Kind::Data: {
+        if (stream.conn != item.conn) break;
         const osc::ConnId conn = item.conn;
-        lines.feed(item.data, item.length, [conn](std::string_view line) {
+        stream.lines.feed(item.data, item.length, [conn](std::string_view line) {
           post(HostMessage::Kind::Line, Source::Ble, conn, line);
         });
         break;
       }
     }
   }
+}
+
+void take_output() {
+  std::string chunk;
+  osc::ConnId conn = 0;
+  while (take_ble_output(conn, chunk)) {
+    for (Stream& stream : streams) {
+      if (stream.conn != 0 && stream.conn == conn) stream.outbox.add(chunk);
+    }
+  }
+}
+
+/// Under the lock: notifications for each subscribed link, as far as
+/// BTstack takes them.
+void send(Stream& stream, Link& link) {
+  if (stream.conn == 0) return;
+  if (!link.subscribed || link.conn != stream.conn) {
+    // Gone meanwhile; its Closed is on the way.
+    stream.outbox.clear();
+    return;
+  }
+  char piece[kMaxPiece];
+  const std::size_t size = std::min(kMaxPiece, osc::ble::piece_size(link.mtu));
+  while (att_server_can_send_packet_now(link.handle)) {
+    const std::size_t n = stream.outbox.peek(piece, size);
+    if (n == 0) break;
+    if (att_server_notify(link.handle, from_device_handle, reinterpret_cast<uint8_t*>(piece),
+                          static_cast<uint16_t>(n)) != ERROR_CODE_SUCCESS) {
+      break;
+    }
+    stream.outbox.drop(n);
+  }
+}
+
+void disconnect(Link& link) {
+  gap_disconnect(link.handle);
+  link.refused = false;
+  // Not again at once, should the disconnection take a while.
+  link.subscribe_by = time_us_64() + osc::ble::Pairing::kSubscribe;
 }
 
 }  // namespace
@@ -227,6 +335,8 @@ void start_ble() {
   // Secure Connections, so it is legacy pairing.)
   sm_set_io_capabilities(IO_CAPABILITY_NO_INPUT_NO_OUTPUT);
   sm_set_authentication_requirements(SM_AUTHREQ_BONDING);
+  // Section 3.2: ask for security as soon as a link is made.
+  sm_set_request_security(true);
   sm_events.callback = on_sm_event;
   sm_add_event_handler(&sm_events);
 
@@ -249,7 +359,7 @@ void start_ble() {
   att_server_register_packet_handler(on_att_event);
 
   // The service in the advertisement, so hosts find OSRP devices by it;
-  // the name in the scan response, where it has room.
+  // the uid and the name in the scan response.
   advertisement[0] = 2;
   advertisement[1] = BLUETOOTH_DATA_TYPE_FLAGS;
   advertisement[2] = 0x06;  // LE General Discoverable, no BR/EDR
@@ -257,7 +367,8 @@ void start_ble() {
   advertisement[4] = BLUETOOTH_DATA_TYPE_COMPLETE_LIST_OF_128_BIT_SERVICE_CLASS_UUIDS;
   reverse_128(service.data(), advertisement + 5);
   bd_addr_t nobody = {};
-  gap_set_max_number_peripheral_connections(1);
+  // BTstack advertises on while fewer links are connected.
+  gap_set_max_number_peripheral_connections(kLinks);
   gap_advertisements_set_params(kAdvertiseMin, kAdvertiseMax, 0, 0, nobody, 0x07, 0x00);
   gap_advertisements_set_data(sizeof advertisement, advertisement);
   set_scan_response();
@@ -268,33 +379,19 @@ void start_ble() {
 void ble_step() {
   if (!started) return;
   take_from_host();
+  take_output();
   bool newly_paired = false;
   {
     StackLock lock;
-    std::string chunk;
-    osc::ConnId conn = 0;
-    while (take_ble_output(conn, chunk)) {
-      if (subscribed && conn == link_id) outbox.add(chunk);
-    }
-    if (!subscribed) {
-      outbox.clear();
-      if (connection != HCI_CON_HANDLE_INVALID && millis() - connected_at > kSubscribeTimeoutMs) {
-        // A stranger cannot keep the one connection.
-        gap_disconnect(connection);
-        connected_at = millis();
+    const osc::Micros now = time_us_64();
+    for (int i = 0; i < kLinks; ++i) {
+      Link& link = links[i];
+      if (link.handle == HCI_CON_HANDLE_INVALID) continue;
+      if (link.refused || (!link.subscribed && now >= link.subscribe_by)) {
+        disconnect(link);
+        continue;
       }
-    } else {
-      char piece[kMaxPiece];
-      const std::size_t size = std::min(kMaxPiece, osc::ble::piece_size(mtu));
-      while (att_server_can_send_packet_now(connection)) {
-        const std::size_t n = outbox.peek(piece, size);
-        if (n == 0) break;
-        if (att_server_notify(connection, from_device_handle, reinterpret_cast<uint8_t*>(piece),
-                              static_cast<uint16_t>(n)) != ERROR_CODE_SUCCESS) {
-          break;
-        }
-        outbox.drop(n);
-      }
+      send(streams[i], link);
     }
     newly_paired = paired;
     paired = false;
@@ -305,15 +402,16 @@ void ble_step() {
 void ble_close(osc::ConnId conn) {
   if (!started) return;
   StackLock lock;
-  if (subscribed && link_id == conn && connection != HCI_CON_HANDLE_INVALID) {
-    gap_disconnect(connection);
+  for (Link& link : links) {
+    if (link.subscribed && link.conn == conn) gap_disconnect(link.handle);
   }
 }
 
 bool ble_connected() {
   if (!started) return false;
   StackLock lock;
-  return subscribed;
+  return std::any_of(std::begin(links), std::end(links),
+                     [](const Link& link) { return link.subscribed; });
 }
 
 void ble_set_name(const std::string& device_name) {
@@ -338,7 +436,9 @@ void ble_forget_bonds() {
     return;
   }
   StackLock lock;
-  if (connection != HCI_CON_HANDLE_INVALID) gap_disconnect(connection);
+  for (Link& link : links) {
+    if (link.handle != HCI_CON_HANDLE_INVALID) gap_disconnect(link.handle);
+  }
   for (int i = 0; i < le_device_db_max_count(); ++i) {
     int type = BD_ADDR_TYPE_UNKNOWN;
     le_device_db_info(i, &type, nullptr, nullptr);
