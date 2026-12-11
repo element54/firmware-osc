@@ -88,6 +88,9 @@ struct Core {
   /// When to restart after `RESTART`; 0 for not.
   osc::Micros restart_at = 0;
 #if OSC_WIFI
+  /// The radios the setting `radios` allows, and those on now.
+  osc::Radios allowed;
+  osc::RadioPlan plan;
   /// The connections open on core 0, and what they run over.
   std::map<osc::ConnId, Source> links;
   /// The name core 0 announces by mDNS.
@@ -131,7 +134,8 @@ struct Core {
     device.begin(now());
 #if OSC_WIFI
     move_old_network();
-    const osc::Radios allowed = osc::allowed_radios(*device.setting(osc::kRadios));
+    allowed = osc::allowed_radios(*device.setting(osc::kRadios));
+    want_radios(plan.update(allowed, device.holder(), now()));
     RadioStart start;
     start.wifi = allowed.wifi;
     start.ble = allowed.ble;
@@ -260,6 +264,9 @@ struct Core {
     }
     if (restart_at != 0 && now() >= restart_at) reboot();
 #if OSC_WIFI
+    // HW-15: while a host holds a session, the radios it does not use are
+    // off, and back 30 s after it ends.
+    want_radios(plan.update(allowed, device.holder(), now()));
     if ((!name_posted || device.name() != announced_name) && post_name(device.name())) {
       announced_name = device.name();
       name_posted = true;

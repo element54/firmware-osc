@@ -77,6 +77,8 @@ struct Stream {
 
 /// Whether the setting `radios` has Bluetooth on: else nothing here runs.
 bool started = false;
+/// Switched on by ble_switch.
+bool switched_on = true;
 
 // Under the CYW43 lock.
 std::string device_uid;
@@ -405,6 +407,21 @@ void ble_close(osc::ConnId conn) {
   for (Link& link : links) {
     if (link.subscribed && link.conn == conn) gap_disconnect(link.handle);
   }
+}
+
+void ble_switch(bool on) {
+  if (!started || on == switched_on) return;
+  switched_on = on;
+  {
+    StackLock lock;
+    gap_advertisements_enable(on ? 1 : 0);
+    if (!on) {
+      for (Link& link : links) {
+        if (link.handle != HCI_CON_HANDLE_INVALID) gap_disconnect(link.handle);
+      }
+    }
+  }
+  log("info", on ? "Bluetooth LE on again" : "Bluetooth LE off while a host holds the device");
 }
 
 bool ble_connected() {

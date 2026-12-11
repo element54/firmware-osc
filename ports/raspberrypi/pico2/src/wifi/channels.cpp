@@ -38,6 +38,8 @@ osc::Ring<Chunk, 16> to_ble;
 osc::Ring<Close, 16> closes;
 osc::Ring<Name, 4> names;
 std::atomic<uint32_t> next_conn{0};
+std::atomic<bool> wifi_wanted{true};
+std::atomic<bool> ble_wanted{true};
 
 RadioStart radio_start;
 std::atomic<bool> started{false};
@@ -178,6 +180,15 @@ bool take_action(Action& action, std::string& ssid, std::string& password) {
 
 void action_done(bool done) {
   state.store(done ? kDone : kFailed, std::memory_order_release);
+}
+
+osc::Radios wanted_radios() {
+  return osc::Radios{wifi_wanted.load(), ble_wanted.load()};
+}
+
+void want_radios(osc::Radios radios) {
+  wifi_wanted.store(radios.wifi);
+  ble_wanted.store(radios.ble);
 }
 
 bool post_name(const std::string& name) {

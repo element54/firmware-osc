@@ -39,6 +39,9 @@ constexpr uint32_t kRestartAfterMs = 1500;
 osc::Identity me;
 /// Whether the setting `radios` has Wi-Fi on.
 bool wifi_enabled = false;
+/// Whether it is on now (osc::RadioPlan: off while a host holds the
+/// device over USB or Bluetooth LE).
+bool wifi_on = true;
 std::string host_name;
 std::string ssid;
 std::string password;
@@ -208,6 +211,30 @@ void wifi_step(uint32_t now) {
   }
 }
 
+/// Off: no station, no access point, no TCP, no mDNS, so nobody reaches
+/// the device over Wi-Fi. On again: as at start, the join tried from
+/// wifi_step (not while a Bluetooth host is connected).
+void wifi_switch(bool on, uint32_t now) {
+  if (on == wifi_on) return;
+  wifi_on = on;
+  if (on) {
+    log("info", "Wi-Fi on again");
+    trying_since = now;
+    last_attempt = now - kRetryMs;
+    if (ssid.empty()) open_access_point();
+    return;
+  }
+  log("info", "Wi-Fi off while a host holds the device");
+  tcp_close_all();
+  if (service != nullptr) {
+    MDNS.end();
+    service = nullptr;
+  }
+  close_access_point();
+  WiFi.disconnect();
+  joined = false;
+}
+
 bool bootsel_pressed() {
   // Reading it makes the flash unreadable for a moment.
   FlashLock lock;
@@ -267,7 +294,12 @@ void start_network(const RadioStart& start) {
 
 void network_step() {
   const uint32_t now = millis();
-  if (wifi_enabled) wifi_step(now);
+  const osc::Radios wanted = wanted_radios();
+  if (wifi_enabled) wifi_switch(wanted.wifi, now);
+#if OSC_BLE
+  ble_switch(wanted.ble);
+#endif
+  if (wifi_enabled && wifi_on) wifi_step(now);
   if (take_name(device_name)) {
     name_known = true;
     announce_name();
@@ -284,7 +316,7 @@ void network_step() {
     if (source == Source::Ble) ble_close(conn);
 #endif
   }
-  if (wifi_enabled) {
+  if (wifi_enabled && wifi_on) {
     if (joined) announce();
     if (service != nullptr) MDNS.update();
     if (access_point) setup_server.handleClient();

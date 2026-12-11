@@ -46,6 +46,10 @@ void ble_step();
 /// it).
 void ble_close(osc::ConnId conn);
 
+/// Switches Bluetooth LE on or off while it runs (osc::RadioPlan): off,
+/// it stops advertising and disconnects every link.
+void ble_switch(bool on);
+
 /// Whether a host is connected and subscribed.
 bool ble_connected();
 

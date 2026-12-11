@@ -10,7 +10,9 @@
 // - to core 1: lines and connection changes from TCP and Bluetooth LE, and
 //   log messages;
 // - to core 0: what the device sends on each TCP connection and Bluetooth
-//   LE link, the connections to close, its name and the radios to keep on.
+//   LE link, the connections to close, its name and the radios to keep on
+//   (osc::RadioPlan: while a host holds a session, the radios it does not
+//   use are off).
 //
 // Core 0 numbers its connections (`new_conn_id`, never the same twice in a
 // row), so a request to close one never hits a newer connection in its
@@ -31,6 +33,7 @@
 
 #include "osc/device.hpp"
 #include "osc/line.hpp"
+#include "osc/radios.hpp"
 
 namespace osc {
 
@@ -100,6 +103,10 @@ bool take_close(Source& source, osc::ConnId& conn);
 /// The device's name, if it changed since the last call.
 bool take_name(std::string& name);
 
+/// The radios to have on now (osc::RadioPlan on core 1); all until core 1
+/// says otherwise.
+osc::Radios wanted_radios();
+
 // --- From core 1 -----------------------------------------------------------
 
 /// The radio settings in force, once the device has started.
@@ -119,6 +126,9 @@ void send(Source source, osc::ConnId conn, std::string_view text);
 /// Asks core 0 to close the TCP connection or disconnect the Bluetooth LE
 /// link `conn` (the device ended it).
 void close_link(Source source, osc::ConnId conn);
+
+/// Tells core 0 the radios to have on now.
+void want_radios(osc::Radios radios);
 
 /// Tells core 0 the device's name, to announce it by mDNS; `false` if
 /// core 0 has not taken the earlier ones yet (try again later).
