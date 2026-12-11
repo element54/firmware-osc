@@ -3,6 +3,7 @@
 #include "channels.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 
 #include "osc/ring.hpp"
@@ -27,6 +28,8 @@ osc::Ring<Chunk, 32> to_tcp;
 /// 4 KB, as much as core 0 keeps for a Bluetooth LE host besides.
 osc::Ring<Chunk, 16> to_ble;
 osc::Ring<Name, 4> names;
+std::atomic<bool> tcp_close_asked{false};
+std::atomic<bool> ble_close_asked{false};
 
 }  // namespace
 
@@ -89,6 +92,22 @@ void tcp_send(std::string_view text) {
 
 void ble_send(std::string_view text) {
   send_to(to_ble, text);
+}
+
+void close_tcp() {
+  tcp_close_asked = true;
+}
+
+void close_ble() {
+  ble_close_asked = true;
+}
+
+bool take_tcp_close() {
+  return tcp_close_asked.exchange(false);
+}
+
+bool take_ble_close() {
+  return ble_close_asked.exchange(false);
 }
 
 bool post_name(const std::string& name) {

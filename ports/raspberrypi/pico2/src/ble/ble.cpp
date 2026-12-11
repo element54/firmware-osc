@@ -263,6 +263,8 @@ void ble_step() {
     while (take_ble_output(chunk)) {
       if (subscribed) outbox.add(chunk);
     }
+    // The device ended the connection: another host took over.
+    if (take_ble_close() && connection != HCI_CON_HANDLE_INVALID) gap_disconnect(connection);
     if (!subscribed) {
       outbox.clear();
       if (connection != HCI_CON_HANDLE_INVALID && millis() - connected_at > kSubscribeTimeoutMs) {

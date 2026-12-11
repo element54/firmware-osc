@@ -93,6 +93,7 @@ void tcp_step() {
     receive();
     if (!client.connected()) drop();
   }
+  if (take_tcp_close()) drop();
   send();
 }
 

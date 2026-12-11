@@ -12,7 +12,6 @@
 #include "board.hpp"
 #include "flash_storage.hpp"
 #include "osc/device.hpp"
-#include "osc/links.hpp"
 #include "osc/paged_storage.hpp"
 #include "usb_link.hpp"
 #if OSC_WIFI
@@ -33,12 +32,13 @@ namespace {
 /// the loop otherwise comes round within milliseconds.
 constexpr uint32_t kWatchdogMs = 1000;
 
-constexpr osc::Links::Link kUsb = 1;
+/// The device's connections.
+constexpr osc::ConnId kUsb = 1;
 #if OSC_WIFI
-constexpr osc::Links::Link kTcp = 2;
+constexpr osc::ConnId kTcp = 2;
 #endif
 #if OSC_BLE
-constexpr osc::Links::Link kBle = 3;
+constexpr osc::ConnId kBle = 3;
 #endif
 
 osc::Micros now() {
@@ -51,9 +51,9 @@ struct Core {
   PicoFlash flash{0, 3};
   osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}}};
   osc::Device device;
-  /// Without Wi-Fi one link only, but the same rules as with more.
-  osc::Links links{device};
   UsbLines lines;
+  /// Whether the core knows the USB link as open.
+  bool usb_open = false;
   std::string line;
 #if OSC_WIFI
   /// The name core 0 announces by mDNS.
@@ -61,17 +61,33 @@ struct Core {
   bool name_posted = false;
 #endif
 
-  Core() : device(identity(), track_pins(), hardware, &storage) {}
+  Core() : device(identity(), track_pins(), hardware, storage, features()) {}
+
+  static osc::Features features() {
+    osc::Features features;
+    features.persist = true;
+    return features;
+  }
 
   void flush() {
-    const std::string output = device.take_output();
-    if (output.empty()) return;
-    if (links.active() == kUsb) usb_send(output);
 #if OSC_WIFI
-    if (links.active() == kTcp) tcp_send(output);
+    // Connections the device ended: another host took over.
+    for (osc::ConnId ended : device.take_ended()) {
+      if (ended == kTcp) close_tcp();
+#if OSC_BLE
+      if (ended == kBle) close_ble();
+#endif
+    }
+#endif
+    std::string output = device.take_output(kUsb);
+    if (!output.empty()) usb_send(output);
+#if OSC_WIFI
+    output = device.take_output(kTcp);
+    if (!output.empty()) tcp_send(output);
 #endif
 #if OSC_BLE
-    if (links.active() == kBle) ble_send(output);
+    output = device.take_output(kBle);
+    if (!output.empty()) ble_send(output);
 #endif
   }
 
@@ -80,7 +96,7 @@ struct Core {
   }
 
 #if OSC_WIFI
-  static osc::Links::Link link_of(Source source) {
+  static osc::ConnId id_of(Source source) {
 #if OSC_BLE
     if (source == Source::Ble) return kBle;
 #endif
@@ -90,18 +106,19 @@ struct Core {
 
   void handle(const HostMessage& message) {
     const std::string_view text(message.text, message.length);
-    const osc::Links::Link link = link_of(message.source);
+    const osc::ConnId id = id_of(message.source);
     switch (message.kind) {
       case HostMessage::Kind::Opened:
-        // A new TCP connection, or a Bluetooth LE host that subscribed,
-        // replaces whatever host was there.
-        links.opened(link, now());
+        // A new TCP connection, or a Bluetooth LE host that subscribed:
+        // it takes over only with HELLO.
+        device.opened(id, message.source == Source::Tcp ? osc::Transport::Tcp : osc::Transport::Ble,
+                      now());
         break;
       case HostMessage::Kind::Closed:
-        links.closed(link, now());
+        device.closed(id, now());
         break;
       case HostMessage::Kind::Line:
-        links.receive(link, text, now());
+        device.receive(id, text, now());
         break;
       case HostMessage::Kind::Log:
         device.log(message.level, std::string(text));
@@ -115,8 +132,17 @@ struct Core {
     while (take_edge(edge)) {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low, edge.at);
     }
+    // The USB link is open while TinyUSB is ready.
+    if (usb_connected() != usb_open) {
+      usb_open = !usb_open;
+      if (usb_open) {
+        device.opened(kUsb, osc::Transport::Serial, now());
+      } else {
+        device.closed(kUsb, now());
+      }
+    }
     while (lines.next(line)) {
-      links.receive(kUsb, line, now());
+      device.receive(kUsb, line, now());
       flush();
     }
 #if OSC_WIFI
@@ -126,7 +152,6 @@ struct Core {
       flush();
     }
 #endif
-    if (!usb_connected()) links.closed(kUsb, now());
     device.edges_lost(take_dropped_edges());
     device.poll(now());
     flush();

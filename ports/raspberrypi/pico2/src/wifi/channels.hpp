@@ -56,6 +56,13 @@ bool take_ble_output(std::string& text);
 /// The device's name, if it changed since the last call.
 bool take_name(std::string& name);
 
+/// Whether core 1 asked to end the TCP connection (another host took
+/// over); asks once.
+bool take_tcp_close();
+
+/// The same for the Bluetooth LE link.
+bool take_ble_close();
+
 // --- From core 1 -----------------------------------------------------------
 
 /// The oldest message from core 0; `false` if there is none.
@@ -66,6 +73,12 @@ void tcp_send(std::string_view text);
 
 /// Sends `text` to the Bluetooth LE host, if one is connected.
 void ble_send(std::string_view text);
+
+/// Asks core 0 to close the TCP connection (the device ended it).
+void close_tcp();
+
+/// Asks core 0 to disconnect the Bluetooth LE link.
+void close_ble();
 
 /// Tells core 0 the device's name, to announce it by mDNS; `false` if
 /// core 0 has not taken the earlier ones yet (try again later).

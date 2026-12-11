@@ -46,6 +46,8 @@ class PinHardware : public osc::Hardware {
   void release(uint8_t pin) override;
   void write(uint8_t pin, osc::Level level) override;
   osc::Level read(uint8_t pin) override;
+  /// The RP2350's true random number generator (pico_rand).
+  void random(uint8_t* bytes, std::size_t size) override;
 };
 
 }  // namespace osc
