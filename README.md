@@ -116,7 +116,8 @@ gone. Holding the BOOT button (GPIO 9 on the C3, GPIO 0 on the S3) for 5 seconds
 forgets the network, and the Bluetooth bonds with it (see below).
 
 Once joined, it is `osrp-<uid>.local`, listens on TCP port 7350 and
-announces itself by mDNS (`_osrp._tcp`), so SlotPilot finds it by its uid.
+announces itself by mDNS (`_osrp._tcp`) as `OSRP <name>`, or `OSRP <uid>`
+while it has no name, so SlotPilot finds it by its uid.
 A host on USB and one on TCP do not share the device: a new TCP connection
 takes over, and so does a host on USB that says `HELLO`; while no host is
 there, any line takes the device.

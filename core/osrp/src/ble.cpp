@@ -34,17 +34,5 @@ bool parse_uuid(std::string_view text, Uuid& out) {
   return byte == out.size();
 }
 
-std::string device_name(const std::string& uid, const std::string& name) {
-  return "OSRP " + (name.empty() ? uid : name);
-}
-
-std::string_view cut(std::string_view text, std::size_t max) {
-  if (text.size() <= max) return text;
-  std::size_t end = max;
-  // Back to the first byte of the character the cut falls into.
-  while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0) == 0x80) --end;
-  return text.substr(0, end);
-}
-
 }  // namespace ble
 }  // namespace osrp

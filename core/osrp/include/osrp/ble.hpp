@@ -5,9 +5,9 @@
 // characteristic to the device (write without response) and one from it
 // (notify), both carrying a byte stream; lines are split into pieces of the
 // negotiated MTU (osrp/outbox.hpp) and joined again at `\n`
-// (osrp/line_reader.hpp); the device name starts with `OSRP`; the
-// characteristics require an encrypted link, the device paired (bonded)
-// once.
+// (osrp/line_reader.hpp); the device name is the advertised name
+// (osrp/name.hpp); the characteristics require an encrypted link, the
+// device paired (bonded) once.
 //
 // Which host may pair is left to the firmware: Just Works pairing (no
 // display, no keys) cannot tell the owner from a stranger, so a port lets a
@@ -23,6 +23,7 @@
 #include <string_view>
 
 #include "osrp/device.hpp"
+#include "osrp/name.hpp"
 
 namespace osrp {
 namespace ble {
@@ -52,15 +53,6 @@ constexpr uint16_t kPreferredMtu = 247;
 constexpr std::size_t piece_size(uint16_t mtu) {
   return (mtu < kMinMtu ? kMinMtu : mtu) - 3u;
 }
-
-/// The device name: "OSRP " and the name people gave it, else "OSRP " and
-/// the uid, as the mDNS instance name (section 3.1) but always starting
-/// with `OSRP`.
-std::string device_name(const std::string& uid, const std::string& name);
-
-/// `text` cut to at most `max` bytes, not inside a UTF-8 character (e.g. a
-/// name in an advertisement, which has room for 29 bytes).
-std::string_view cut(std::string_view text, std::size_t max);
 
 /// Bytes of a name in an advertising packet or a scan response: 31 less
 /// its length and type.

@@ -12,6 +12,7 @@
 #include "flash_storage.hpp"
 #include "osrp/button.hpp"
 #include "osrp/device.hpp"
+#include "osrp/name.hpp"
 #include "osrp/paged_storage.hpp"
 #include "tcp_link.hpp"
 #if OSC_BLE
@@ -68,16 +69,13 @@ std::string lower(std::string text) {
   return text;
 }
 
-std::string instance_name(const std::string& name) {
-  return name.empty() ? "OSRP " + me.uid : name;
-}
-
 // --- mDNS ------------------------------------------------------------------
 
 void announce() {
   if (service != nullptr || !name_known) return;
   MDNS.begin(host_name.c_str());
-  service = MDNS.addService(instance_name(device_name).c_str(), "osrp", "tcp", kOsrpPort);
+  service = MDNS.addService(osrp::instance_name(me.uid, device_name).c_str(), "osrp", "tcp",
+                            kOsrpPort);
   MDNS.addServiceTxt(service, "proto", osrp::Device::kProto);
   MDNS.addServiceTxt(service, "uid", me.uid.c_str());
   MDNS.addServiceTxt(service, "board", me.board.c_str());
@@ -87,7 +85,7 @@ void announce() {
 
 void announce_name() {
   if (service == nullptr) return;
-  MDNS.setServiceName(service, instance_name(device_name).c_str());
+  MDNS.setServiceName(service, osrp::instance_name(me.uid, device_name).c_str());
   MDNS.removeServiceTxt(service, "name");
   if (!device_name.empty()) MDNS.addServiceTxt(service, "name", device_name.c_str());
   MDNS.announce();

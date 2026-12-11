@@ -83,7 +83,7 @@ void log(const char* level, const std::string& text) {
 }
 
 void set_scan_response() {
-  const std::string_view shown = osrp::ble::cut(name, osrp::ble::kMaxAdvertisedName);
+  const std::string_view shown = osrp::cut_utf8(name, osrp::ble::kMaxAdvertisedName);
   scan_response[0] = static_cast<uint8_t>(shown.size() + 1);
   scan_response[1] = shown.size() == name.size() ? BLUETOOTH_DATA_TYPE_COMPLETE_LOCAL_NAME
                                                  : BLUETOOTH_DATA_TYPE_SHORTENED_LOCAL_NAME;
@@ -199,7 +199,7 @@ void take_from_host() {
 
 void start_ble() {
   device_uid = uid();
-  name = osrp::ble::device_name(device_uid, "");
+  name = osrp::advertised_name(device_uid, "");
   osrp::ble::Uuid service{};
   osrp::ble::Uuid to_device{};
   osrp::ble::Uuid from_device{};
@@ -296,7 +296,7 @@ bool ble_connected() {
 
 void ble_set_name(const std::string& device_name) {
   StackLock lock;
-  const std::string full = osrp::ble::device_name(device_uid, device_name);
+  const std::string full = osrp::advertised_name(device_uid, device_name);
   if (full == name) return;
   name = full;
   set_scan_response();

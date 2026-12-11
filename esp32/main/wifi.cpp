@@ -18,6 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "mdns.h"
+#include "osrp/name.hpp"
 #include "storage.hpp"
 
 namespace osc {
@@ -46,10 +47,6 @@ std::string lower(std::string text) {
   return text;
 }
 
-std::string instance_name(const std::string& name) {
-  return name.empty() ? "OSRP " + me.uid : name;
-}
-
 // --- mDNS ------------------------------------------------------------------
 
 void announce() {
@@ -61,7 +58,7 @@ void announce() {
   }
   mdns_init();
   mdns_hostname_set(("osrp-" + lower(me.uid)).c_str());
-  const std::string instance = instance_name(name);
+  const std::string instance = osrp::instance_name(me.uid, name);
   mdns_instance_name_set(instance.c_str());
   mdns_txt_item_t txt[] = {
       {"proto", osrp::Device::kProto},
@@ -301,7 +298,7 @@ void announce_name(const std::string& name) {
     device_name = name;
   }
   if (!announced) return;
-  const std::string instance = instance_name(name);
+  const std::string instance = osrp::instance_name(me.uid, name);
   mdns_instance_name_set(instance.c_str());
   mdns_service_instance_name_set("_osrp", "_tcp", instance.c_str());
   if (name.empty()) {

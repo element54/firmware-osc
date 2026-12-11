@@ -3,7 +3,7 @@
 # a plain library elsewhere: on the host for the tests (see ..) and in
 # ports without ESP-IDF.
 set(OSRP_SOURCES src/line.cpp src/line_reader.cpp src/device.cpp src/links.cpp src/paged_storage.cpp
-                 src/ble.cpp)
+                 src/ble.cpp src/name.cpp)
 
 if(ESP_PLATFORM)
   idf_component_register(SRCS ${OSRP_SOURCES} INCLUDE_DIRS include)

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // What every port's Bluetooth LE link shares: the service as section 3 of
-// the OSRP specification gives it, the size of a piece, the name it
-// advertises and when it lets a host pair.
+// the OSRP specification gives it, the size of a piece and when it
+// lets a host pair (the name it advertises is in name_test.cpp).
 
 #include <cstdint>
 #include <string>
@@ -61,24 +61,6 @@ TEST(ble_piece_is_the_mtu_without_the_att_header) {
   // An MTU below the least Bluetooth allows counts as that least.
   CHECK_EQ(osrp::ble::piece_size(0), 20u);
   CHECK_EQ(osrp::ble::piece_size(5), 20u);
-}
-
-TEST(ble_name_starts_with_osrp) {
-  // As the mDNS instance name: the name people gave it, else the uid.
-  CHECK_EQ(osrp::ble::device_name("7C1F0A93D2E4", ""), std::string("OSRP 7C1F0A93D2E4"));
-  CHECK_EQ(osrp::ble::device_name("7C1F0A93D2E4", "Basement"), std::string("OSRP Basement"));
-}
-
-TEST(ble_name_is_cut_to_fit_without_tearing_a_character) {
-  CHECK_EQ(std::string(osrp::ble::cut("OSRP Basement", 29)), std::string("OSRP Basement"));
-  CHECK_EQ(std::string(osrp::ble::cut("OSRP Basement", 8)), std::string("OSRP Bas"));
-  // "Bühne": the ü is two bytes, and half of it is no character.
-  CHECK_EQ(std::string(osrp::ble::cut("OSRP B\xc3\xbchne", 7)), std::string("OSRP B"));
-  CHECK_EQ(std::string(osrp::ble::cut("OSRP B\xc3\xbchne", 8)), std::string("OSRP B\xc3\xbc"));
-  // A three-byte character (the euro sign) cut after one or two bytes.
-  CHECK_EQ(std::string(osrp::ble::cut("OSRP \xe2\x82\xac", 6)), std::string("OSRP "));
-  CHECK_EQ(std::string(osrp::ble::cut("OSRP \xe2\x82\xac", 7)), std::string("OSRP "));
-  CHECK_EQ(std::string(osrp::ble::cut("OSRP \xe2\x82\xac", 8)), std::string("OSRP \xe2\x82\xac"));
 }
 
 TEST(ble_pairing_is_open_while_no_host_is_bonded) {

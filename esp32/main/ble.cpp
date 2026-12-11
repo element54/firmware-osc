@@ -125,7 +125,7 @@ void advertise() {
   fields.uuids128_is_complete = 1;
   int rc = ble_gap_adv_set_fields(&fields);
   ble_hs_adv_fields response = {};
-  const std::string_view shown = osrp::ble::cut(name, osrp::ble::kMaxAdvertisedName);
+  const std::string_view shown = osrp::cut_utf8(name, osrp::ble::kMaxAdvertisedName);
   response.name = reinterpret_cast<const uint8_t*>(shown.data());
   response.name_len = static_cast<uint8_t>(shown.size());
   response.name_is_complete = shown.size() == name.size() ? 1 : 0;
@@ -246,7 +246,7 @@ void host_task(void*) {
 }
 
 void set_gap_name(const std::string& name) {
-  const std::string_view gap_name = osrp::ble::cut(name, CONFIG_BT_NIMBLE_GAP_DEVICE_NAME_MAX_LEN);
+  const std::string_view gap_name = osrp::cut_utf8(name, CONFIG_BT_NIMBLE_GAP_DEVICE_NAME_MAX_LEN);
   ble_svc_gap_device_name_set(std::string(gap_name).c_str());
 }
 
@@ -254,7 +254,7 @@ void set_gap_name(const std::string& name) {
 
 void start_ble(const osrp::Identity& identity, const std::string& name) {
   me = identity;
-  device_name = osrp::ble::device_name(me.uid, name);
+  device_name = osrp::advertised_name(me.uid, name);
   if (nimble_port_init() != ESP_OK) {
     ESP_LOGE(kTag, "cannot start Bluetooth");
     return;
@@ -309,7 +309,7 @@ void start_ble(const osrp::Identity& identity, const std::string& name) {
 }
 
 void ble_set_name(const std::string& name) {
-  const std::string full = osrp::ble::device_name(me.uid, name);
+  const std::string full = osrp::advertised_name(me.uid, name);
   {
     std::lock_guard<std::mutex> guard(name_lock);
     if (full == device_name) return;
