@@ -74,7 +74,7 @@ int forward_log(const char* format, va_list args) {
 /// The task that owns the device.
 struct Core {
   GpioHardware hardware;
-  NvsStorage storage{"osrp"};
+  NvsStorage storage{"osc"};
   osc::Device device;
   osc::Links links{device};
   std::string announced_name;
