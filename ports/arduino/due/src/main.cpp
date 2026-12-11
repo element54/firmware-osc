@@ -27,6 +27,19 @@ constexpr uint32_t kWatchdogMs = 1000;
 /// The one connection, over the native USB port.
 constexpr osc::ConnId kUsb = 1;
 
+/// How long a restart waits for the host to take the response.
+constexpr uint32_t kDrainUs = 50'000;
+
+/// Starts again as after power-up. Resetting the peripherals detaches the
+/// USB port, so the host sees it go and come back.
+[[noreturn]] void restart() {
+  usb_drain(kDrainUs);
+  USBDevice.detach();
+  rstc_start_software_reset(RSTC);
+  while (true) {
+  }
+}
+
 /// micros() as 64 bits: it wraps after about 71 minutes, and the loop
 /// looks far more often.
 class Clock {
@@ -52,6 +65,8 @@ class Clock {
 struct Core {
   PinHardware hardware;
   DueFlash flash;
+  // No `key` or `settings` yet: the port offers neither settings nor
+  // update, so the core never stores them (`save` of an unknown key fails).
   osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", DueFlash::kPages - 1}}};
   osc::Device device;
   UsbLines lines;
@@ -65,12 +80,19 @@ struct Core {
   static osc::Features features() {
     osc::Features features;
     features.persist = true;
+    // The least OSRP allows: each event's text lives on the heap, and a
+    // resent buffer is built as one string, so 512 would take a good part
+    // of the 96 KB of RAM.
+    features.buffer = osc::Device::kMinBuffer;
     return features;
   }
 
   void flush() {
     const std::string output = device.take_output(kUsb);
     if (!output.empty()) usb_send(output);
+    // Only `Restart` can come (RESTART is unsupported without settings;
+    // it comes when event numbers run out); no update or bootloader yet.
+    if (device.take_request() != osc::Request::None) restart();
   }
 
   void begin() {
@@ -83,10 +105,15 @@ struct Core {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low,
                   clock.of(edge.at));
     }
-    // The link is open while the host has the USB port configured.
+    // The link is open while the host has the USB port configured (a bus
+    // reset ends it; without VBUS sensing, an unplugged Due on its own
+    // power keeps it open). It becomes active only with a valid HELLO, and
+    // its end leaves the outputs as they are: the watchdog makes them
+    // safe.
     if (usb_configured() != usb_open) {
       usb_open = !usb_open;
       if (usb_open) {
+        lines.clear();
         device.opened(kUsb, osc::Transport::Serial, clock.now());
       } else {
         device.closed(kUsb, clock.now());

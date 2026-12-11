@@ -69,9 +69,16 @@ std::string unique_id() {
   return hex(words, 4);
 }
 
+/// A fresh 32-bit word from the chip's true random number generator, which
+/// makes one every 84 clock cycles once it runs; reading TRNG_ISR clears
+/// DATRDY, so no word is handed out twice.
 uint32_t random_number() {
-  pmc_enable_periph_clk(ID_TRNG);
-  trng_enable(TRNG);
+  static bool started = false;
+  if (!started) {
+    pmc_enable_periph_clk(ID_TRNG);
+    trng_enable(TRNG);
+    started = true;
+  }
   while ((trng_get_interrupt_status(TRNG) & TRNG_ISR_DATRDY) == 0) {
   }
   return trng_read_output_data(TRNG);
@@ -139,7 +146,9 @@ osc::Level PinHardware::read(uint8_t pin) {
 void PinHardware::random(uint8_t* bytes, std::size_t size) {
   for (std::size_t i = 0; i < size; i += 4) {
     const uint32_t word = random_number();
-    for (std::size_t k = 0; k < 4 && i + k < size; ++k) bytes[i + k] = static_cast<uint8_t>(word >> (8 * k));
+    for (std::size_t k = 0; k < 4 && i + k < size; ++k) {
+      bytes[i + k] = static_cast<uint8_t>(word >> (8 * k));
+    }
   }
 }
 

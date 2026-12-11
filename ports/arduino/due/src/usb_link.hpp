@@ -8,6 +8,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <string>
 #include <string_view>
 
@@ -22,12 +23,18 @@ bool usb_configured();
 /// dropped, and the host asks for events again.
 void usb_send(std::string_view text);
 
+/// Waits up to `wait_us` for the host to take what was sent, e.g. before
+/// a restart.
+void usb_drain(uint32_t wait_us);
+
 /// Collects the bytes received into lines.
 class UsbLines {
  public:
   /// The next complete line, without its line end; `false` if there is
   /// none yet.
   bool next(std::string& line);
+  /// Forgets a line begun, when the link comes up again.
+  void clear() { reader_.clear(); }
 
  private:
   osc::LineReader reader_;

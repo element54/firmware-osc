@@ -42,6 +42,14 @@ void usb_send(std::string_view text) {
   }
 }
 
+void usb_drain(uint32_t wait_us) {
+  if (!usb_configured()) return;
+  const uint32_t start = micros();
+  while ((UOTGHS->UOTGHS_DEVEPTISR[kEndpoint] & UOTGHS_DEVEPTISR_NBUSYBK_Msk) != 0) {
+    if (micros() - start > wait_us) return;
+  }
+}
+
 bool UsbLines::next(std::string& line) {
   while (SerialUSB.available() > 0) {
     const int c = SerialUSB.read();
