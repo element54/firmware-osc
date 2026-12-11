@@ -13,7 +13,7 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 | Part | State |
 | --- | --- |
-| OSRP core (`core/osrp`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
+| OSRP core (`lib/osrp-core`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
 | Simulator on the host (`osc_sim`, OSRP over TCP) | done |
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Arduino Due firmware (`arduino-due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
@@ -32,7 +32,7 @@ ESP32 chips and other microcontrollers (a port sits beside `esp32/`,
 
 ## Layout
 
-- `core/osrp/`: the OSRP core in C++17 without hardware, shared by every
+- `lib/osrp-core/`: the OSRP core in C++17 without hardware, shared by every
   port; an ESP-IDF component in `esp32/`, a plain library elsewhere. The
   firmware hands it the host's lines, the input edges and the time
   (`osrp::Device`) and reaches the pins and the flash through
@@ -41,16 +41,16 @@ ESP32 chips and other microcontrollers (a port sits beside `esp32/`,
   several links a host talks over (`osrp::Links`), storage in pages of raw
   flash (`osrp::PagedStorage`) and a lock-free ring for input edges from
   an interrupt (`osrp::Ring`), lost edges told to the host.
-- `core/`: the tests of the core on the host, against the language-neutral
+  What every Bluetooth LE link shares is in the core too: the service,
+  pieces of the MTU, the advertised name and when a host may pair.
+- `host/`: the tests of the core on the host, against the language-neutral
   [test vectors](https://github.com/element54/osrp/tree/main/test-vectors) of the
   OSRP specification (the `osrp/` submodule): the lines, and whole
   conversations with a host played line by line. Also the simulator.
-  What every Bluetooth LE link shares is in the core too: the service,
-  pieces of the MTU, the advertised name and when a host may pair.
 - `esp32/`: the ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`main/`).
 - `arduino-due/`: the firmware for the Arduino Due, built with PlatformIO
   on the Arduino core; the OSRP core is a library to it
-  (`core/osrp/library.json`).
+  (`lib/osrp-core/library.json`).
 - `pico2/`: the firmware for the Raspberry Pi Pico 2 and Pico 2 W, built
   with PlatformIO on the Arduino-Pico core, the OSRP core again a library;
   the Wi-Fi parts (`src/wifi/`) only in the Pico 2 W's build.
@@ -63,7 +63,7 @@ Needs CMake and a C++17 compiler. The test vectors come from the
 `git submodule update --init` in a clone made without.
 
 ```sh
-cmake -S core -B build/osc-host
+cmake -S host -B build/osc-host
 cmake --build build/osc-host
 ctest --test-dir build/osc-host --output-on-failure
 ```

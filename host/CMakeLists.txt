@@ -1,9 +1,9 @@
-# The firmware's OSRP core, shared by every port (esp32/ and those to come),
-# built on the host: its tests against the language-neutral test vectors in
+# The firmware's OSRP core (lib/osrp-core), shared by every port, built on
+# the host: its tests against the language-neutral test vectors in
 # the osrp/ submodule, and a simulator that speaks OSRP over TCP for trying a
 # host without a board.
 #
-#   cmake -S core -B build/osc-host
+#   cmake -S host -B build/osc-host
 #   cmake --build build/osc-host
 #   ctest --test-dir build/osc-host --output-on-failure
 cmake_minimum_required(VERSION 3.16)
@@ -15,7 +15,7 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Werror)
 endif()
 
-add_subdirectory(osrp)
+add_subdirectory(../lib/osrp-core osrp-core)
 
 # Pins and storage without hardware, for the tests and the simulator.
 add_library(osrp_fakes INTERFACE)
