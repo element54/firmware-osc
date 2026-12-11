@@ -4,10 +4,11 @@ The ESP32-C3, the ESP32-S3 and the Raspberry Pi Pico 2 W speak OSRP over
 Bluetooth LE as well, with [Wi-Fi](wifi.md) on at the same time. The
 controller advertises the OSRP service
 (`e851b854-500b-458e-b8c2-f2f49bc8574d`) under the name `OSRP <name>`, or
-`OSRP <uid>` while it has no name. On the ESP32 the scan response begins
-with the service data OSRP section 3.2 asks for (the uid), and two hosts
-can be connected at once, so that one can ask `INFO` while the other holds
-the controller; one host holds it at a time.
+`OSRP <uid>` while it has no name. The scan response begins with the
+service data OSRP section 3.2 asks for (the uid), so a host tells
+controllers apart before connecting, and two hosts can be connected at
+once, so that one can ask `INFO` while the other holds the controller; one
+host holds it at a time.
 
 ## Pairing
 
@@ -23,10 +24,10 @@ lets a host pair only
   the ESP32, BOOTSEL on the Pico 2 W): for a second host, or one that lost
   its bond.
 
-Otherwise a pairing request is refused (the ESP32 then disconnects the
-link). The ESP32 asks for security as soon as a host connects; most
-systems ask to pair then, or when the host first subscribes to the
-controller's characteristic.
+Otherwise a pairing request is refused and the link disconnected. The
+controller asks for security as soon as a host connects; most systems ask
+to pair then, or when the host first subscribes to the controller's
+characteristic.
 
 On the Pico 2 W pairing is LE legacy pairing (the Bluetooth stack of the
 Arduino-Pico core is built without LE Secure Connections): whoever records
@@ -36,8 +37,9 @@ window keeps that to the moments you choose.
 ## Forgetting the bonds
 
 Holding the button for 5 seconds forgets every bonded host together with
-the Wi-Fi network (on the ESP32 also the key, and every radio is switched
-back on), and restarts; the next host then pairs freely. Remove
+the Wi-Fi network, switches every radio back on (the setting `radios`),
+clears the controller's key and restarts; the next host then pairs freely.
+Remove
 the controller from the host's Bluetooth devices too, or it keeps trying
 its old keys.
 
@@ -50,12 +52,11 @@ response); both are byte streams, lines split into pieces of the negotiated
 MTU less 3 bytes (the controller asks for an MTU of 247) and joined at the
 line end. Subscribing counts as a new connection, which takes the device
 from a host on USB or TCP only with `HELLO`, as every connection does
-([Wi-Fi](wifi.md)). What a host writes before it subscribed is dropped.
-On the ESP32 a link that has not subscribed on an encrypted link within
-5 seconds (30 seconds while the pairing window is open) is disconnected;
-on the Pico 2 W, one that has not subscribed within 30 seconds.
+([Wi-Fi](wifi.md)). What a host writes before it subscribed is dropped,
+and a link that has not subscribed on an encrypted link within 5 seconds
+(30 seconds while the pairing window is open) is disconnected.
 
-While a host holds a session over USB or TCP, the ESP32 switches
+While a host holds a session over USB or TCP, the controller switches
 Bluetooth LE off (no advertising, no links) until 30 seconds after the
 session ends ([Wi-Fi](wifi.md)); the setting `radios` can leave it off for
 good.

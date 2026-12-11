@@ -31,12 +31,44 @@ OSRP runs on the USB port (a CDC serial port; the baud rate is ignored).
 Do not open it at 1200 baud: that is the signal to restart into the boot
 loader for an upload.
 
-The configuration and name live in a 32 KB area of flash that the firmware
-never reaches; flashing new firmware, by upload or UF2 file, leaves them
-(and the Wi-Fi settings and Bluetooth bonds) alone.
+The configuration, name, settings and key live in a 32 KB area of flash
+that the firmware never reaches; flashing new firmware, by upload or UF2
+file, leaves them (and the Bluetooth bonds) alone. Its eight 4 KB sectors:
+0 the name, 1–2 the configuration, 3 the settings, 4 the key, 5–6 the
+Bluetooth bonds (Pico 2 W), 7 free. Firmware before the settings kept the
+Wi-Fi network in sectors 3 and 4: the Pico 2 W moves it into the settings
+at its first start and restarts once; a password of 1 to 7 characters,
+which a network cannot have, is dropped, and the setup access point opens.
 
-The BOOTSEL button (Pico 2 W): a short press lets a Bluetooth host pair,
-holding it 5 seconds forgets the Wi-Fi network and the Bluetooth bonds.
+## Settings and key (Pico 2 W)
+
+The Pico 2 W offers OSRP's `settings` with OSC's radio settings, all
+`auth=1` and taking effect after a restart (`RESTART`): `radios` (`wifi`,
+`ble`; USB always works), `wifi_ssid` and `wifi_password` (a secret: set
+it over USB or Bluetooth LE, never over TCP). Changing them over OSRP needs
+a key, set with `KEY set` over USB only. The Pico 2 has no settings and no
+key.
+
+At the device itself no proof is needed:
+
+- the [setup page](../../../docs/wifi.md) sets the Wi-Fi network and
+  password;
+- the BOOTSEL button: a short press lets a Bluetooth host pair for two
+  minutes; holding it 5 seconds forgets the Wi-Fi network, switches every
+  radio on again (`radios`), clears the key (a forgotten key, section 7.2
+  of OSRP), forgets the Bluetooth bonds and restarts.
+
+## Radios during a session (Pico 2 W)
+
+While a host holds a session, the radios it does not use are off, so
+nobody else reaches the controller to stop a race: over USB Wi-Fi and
+Bluetooth LE are off, over TCP Bluetooth LE, over Bluetooth LE Wi-Fi.
+30 seconds after the session ends (`BYE`, the connection broke) they come
+back, so the same host can return; joining the network again then takes a
+few seconds. Radios left out of `radios` stay off. TCP takes two
+connections at once (a third closes the oldest one that is not active),
+Bluetooth LE two links, so a host can ask `INFO` while another holds the
+controller.
 
 ## Pins
 
