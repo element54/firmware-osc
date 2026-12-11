@@ -20,5 +20,8 @@ void usb_send(std::string_view text);
 /// the old.
 void start_tcp();
 void tcp_send(std::string_view text);
+/// Closes the connection there is now, if any (the core ended it: another
+/// host took over).
+void tcp_close();
 
 }  // namespace osc

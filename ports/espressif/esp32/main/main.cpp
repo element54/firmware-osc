@@ -18,7 +18,6 @@
 #include "links.hpp"
 #include "messages.hpp"
 #include "osc/device.hpp"
-#include "osc/links.hpp"
 #include "storage.hpp"
 #include "wifi.hpp"
 
@@ -76,31 +75,42 @@ struct Core {
   GpioHardware hardware;
   NvsStorage storage{"osc"};
   osc::Device device;
-  osc::Links links{device};
   std::string announced_name;
+  /// Whether the core knows the USB link as open.
+  bool usb_open = false;
 
   explicit Core(const osc::Identity& identity)
-      : device(identity, track_pins(), hardware, &storage) {}
+      : device(identity, track_pins(), hardware, storage, features()) {}
+
+  static osc::Features features() {
+    osc::Features features;
+    features.persist = true;
+    return features;
+  }
 
   static osc::Micros now() { return static_cast<osc::Micros>(esp_timer_get_time()); }
 
-  static osc::Links::Link link_of(Source source) {
-    return static_cast<osc::Links::Link>(source);
+  static osc::ConnId id_of(Source source) { return static_cast<osc::ConnId>(source); }
+
+  static osc::Transport transport_of(Source source) {
+    return source == Source::Tcp   ? osc::Transport::Tcp
+           : source == Source::Ble ? osc::Transport::Ble
+                                   : osc::Transport::Serial;
   }
 
   void handle(const HostMessage& message) {
     const std::string_view text(message.text, message.length);
     switch (message.kind) {
       case HostMessage::Kind::Opened:
-        // A new TCP connection, or a Bluetooth LE host that subscribed,
-        // replaces whatever host was there.
-        links.opened(link_of(message.source), now());
+        // A new TCP connection, or a Bluetooth LE host that subscribed:
+        // it takes over only with HELLO.
+        device.opened(id_of(message.source), transport_of(message.source), now());
         break;
       case HostMessage::Kind::Closed:
-        links.closed(link_of(message.source), now());
+        device.closed(id_of(message.source), now());
         break;
       case HostMessage::Kind::Line:
-        links.receive(link_of(message.source), text, now());
+        device.receive(id_of(message.source), text, now());
         break;
       case HostMessage::Kind::Log:
         device.log(level_name(message.level), std::string(text));
@@ -109,11 +119,22 @@ struct Core {
   }
 
   void flush() {
-    const std::string output = device.take_output();
-    if (output.empty()) return;
-    if (links.active() == link_of(Source::Usb)) usb_send(output);
-    if (links.active() == link_of(Source::Tcp)) tcp_send(output);
-    if (links.active() == link_of(Source::Ble)) ble_send(output);
+    // Connections the core ended: another host took over.
+    for (osc::ConnId ended : device.take_ended()) {
+      if (ended == id_of(Source::Tcp)) tcp_close();
+      if (ended == id_of(Source::Ble)) ble_disconnect();
+    }
+    std::string output = device.take_output(id_of(Source::Usb));
+    if (!output.empty()) usb_send(output);
+    output = device.take_output(id_of(Source::Tcp));
+    if (!output.empty()) tcp_send(output);
+    output = device.take_output(id_of(Source::Ble));
+    if (!output.empty()) ble_send(output);
+    if (device.take_request() == osc::Request::Restart) {
+      // Time for the response to go out first.
+      vTaskDelay(pdMS_TO_TICKS(200));
+      esp_restart();
+    }
   }
 
   void run() {
@@ -134,12 +155,20 @@ struct Core {
                     static_cast<osc::Micros>(edge.at));
       }
       device.edges_lost(take_dropped_edges());
+      // The USB link is open while a host polls the port.
+      if (usb_connected() != usb_open) {
+        usb_open = !usb_open;
+        if (usb_open) {
+          device.opened(id_of(Source::Usb), osc::Transport::Serial, now());
+        } else {
+          device.closed(id_of(Source::Usb), now());
+        }
+      }
       HostMessage message;
       while (xQueueReceive(channels.hosts, &message, 0) == pdTRUE) {
         handle(message);
         flush();
       }
-      if (!usb_connected()) links.closed(link_of(Source::Usb), now());
       device.poll(now());
       flush();
       ble_pump();

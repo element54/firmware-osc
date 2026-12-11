@@ -349,6 +349,11 @@ void ble_open_pairing() {
   pairing.open(now());
 }
 
+void ble_disconnect() {
+  const uint16_t handle = connection.load();
+  if (handle != kNoConnection) ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);
+}
+
 void ble_forget_bonds() {
   const uint16_t handle = connection.load();
   if (handle != kNoConnection) ble_gap_terminate(handle, BLE_ERR_REM_USER_CONN_TERM);

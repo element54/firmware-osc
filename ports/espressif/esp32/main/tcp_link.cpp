@@ -3,6 +3,7 @@
 #include <sys/socket.h>
 
 #include <algorithm>
+#include <atomic>
 
 #include "esp_log.h"
 #include "freertos/stream_buffer.h"
@@ -19,6 +20,8 @@ constexpr uint16_t kPort = 7350;
 
 /// What the core sends, picked up by the TCP task.
 StreamBufferHandle_t outgoing;
+/// Set by the core task: close the connection.
+std::atomic<bool> close_asked{false};
 
 bool send_all(int fd, const char* data, std::size_t size) {
   while (size > 0) {
@@ -94,6 +97,7 @@ void tcp_task(void*) {
     while ((n = xStreamBufferReceive(outgoing, buffer, sizeof buffer, 0)) > 0) {
       if (client >= 0 && !send_all(client, buffer, n)) drop();
     }
+    if (close_asked.exchange(false)) drop();
   }
 }
 
@@ -102,6 +106,10 @@ void tcp_task(void*) {
 void start_tcp() {
   outgoing = xStreamBufferCreate(8192, 1);
   xTaskCreate(tcp_task, "osc-tcp", 4096, nullptr, 5, nullptr);
+}
+
+void tcp_close() {
+  close_asked = true;
 }
 
 void tcp_send(std::string_view text) {

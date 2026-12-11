@@ -177,4 +177,8 @@ osc::Level GpioHardware::read(uint8_t pin) {
   return gpio_get_level(static_cast<gpio_num_t>(pin)) != 0 ? osc::Level::High : osc::Level::Low;
 }
 
+void GpioHardware::random(uint8_t* bytes, std::size_t size) {
+  esp_fill_random(bytes, size);
+}
+
 }  // namespace osc

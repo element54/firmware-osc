@@ -37,6 +37,9 @@ class GpioHardware : public osc::Hardware {
   void release(uint8_t pin) override;
   void write(uint8_t pin, osc::Level level) override;
   osc::Level read(uint8_t pin) override;
+  /// The chip's random number generator (true random while the radio
+  /// runs; seeded from noise at boot otherwise).
+  void random(uint8_t* bytes, std::size_t size) override;
 };
 
 }  // namespace osc

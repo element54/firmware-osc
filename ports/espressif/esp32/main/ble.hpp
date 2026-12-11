@@ -46,4 +46,8 @@ void ble_open_pairing();
 /// Forgets every bonded host.
 void ble_forget_bonds();
 
+/// Ends the link of the host connected now, if any (the core ended its
+/// connection: another host took over).
+void ble_disconnect();
+
 }  // namespace osc
