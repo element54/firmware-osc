@@ -4,4 +4,4 @@ idf_component_register(
        ble.cpp
   INCLUDE_DIRS .
   REQUIRES osc-core esp_driver_gpio esp_driver_i2c esp_driver_usb_serial_jtag esp_timer esp_wifi
-           esp_netif esp_event nvs_flash esp_http_server esp_app_format log bt)
+           esp_netif esp_event nvs_flash esp_http_server esp_app_format log bt bootloader_support)

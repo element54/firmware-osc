@@ -3,10 +3,10 @@
 #include <sys/socket.h>
 
 #include <algorithm>
-#include <atomic>
+#include <cstring>
 
 #include "esp_log.h"
-#include "freertos/stream_buffer.h"
+#include "freertos/message_buffer.h"
 #include "links.hpp"
 #include "lwip/sockets.h"
 #include "messages.hpp"
@@ -17,11 +17,24 @@ namespace {
 
 constexpr const char* kTag = "osc-tcp";
 constexpr uint16_t kPort = 7350;
+/// One more than the core keeps (links.hpp).
+constexpr int kSlots = kTcpConnections + 1;
+/// Bytes of text in one message to the TCP task.
+constexpr std::size_t kPiece = 256;
+/// A close request for every connection.
+constexpr osc::ConnId kAll = 0;
 
-/// What the core sends, picked up by the TCP task.
-StreamBufferHandle_t outgoing;
-/// Set by the core task: close the connection.
-std::atomic<bool> close_asked{false};
+/// What the core sends: messages of a connection number (2 bytes) and up
+/// to `kPiece` bytes of text, picked up by the TCP task.
+MessageBufferHandle_t outgoing;
+/// Connection numbers to close, from the core; after `outgoing`.
+QueueHandle_t closing;
+
+struct Client {
+  int fd = -1;
+  osc::ConnId id = 0;
+  LineSplitter lines;
+};
 
 bool send_all(int fd, const char* data, std::size_t size) {
   while (size > 0) {
@@ -42,7 +55,7 @@ int listen_on(uint16_t port) {
   address.sin_port = htons(port);
   address.sin_addr.s_addr = htonl(INADDR_ANY);
   if (bind(fd, reinterpret_cast<sockaddr*>(&address), sizeof address) != 0 ||
-      listen(fd, 1) != 0) {
+      listen(fd, 2) != 0) {
     ESP_LOGE(kTag, "cannot listen on port %u", port);
     close(fd);
     return -1;
@@ -53,68 +66,110 @@ int listen_on(uint16_t port) {
 void tcp_task(void*) {
   const int server = listen_on(kPort);
   if (server < 0) vTaskDelete(nullptr);
-  int client = -1;
-  LineSplitter lines(Source::Tcp);
-  char buffer[256];
-  auto drop = [&]() {
-    if (client < 0) return;
-    close(client);
-    client = -1;
-    post(HostMessage::Kind::Closed, Source::Tcp);
+  Client clients[kSlots];
+  osc::ConnId next = 0;
+  char buffer[kPiece + 2];
+
+  auto drop = [](Client& client) {
+    if (client.fd < 0) return;
+    close(client.fd);
+    client.fd = -1;
+    // The core ignores it for a connection it closed itself.
+    post(HostMessage::Kind::Closed, client.id);
   };
+
   for (;;) {
     fd_set readable;
     FD_ZERO(&readable);
-    FD_SET(server, &readable);
-    if (client >= 0) FD_SET(client, &readable);
-    // Short, so what the core sends goes out soon.
-    timeval wait = {0, 4000};
-    const int ready = select(std::max(server, client) + 1, &readable, nullptr, nullptr, &wait);
-    if (ready > 0 && FD_ISSET(server, &readable)) {
-      const int accepted = accept(server, nullptr, nullptr);
-      if (accepted >= 0) {
-        drop();
-        client = accepted;
-        const int yes = 1;
-        setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
-        timeval timeout = {1, 0};
-        setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
-        // Bytes the core still sends to the old host may reach the new one;
-        // a torn line fails its checksum and is dropped there.
-        lines.clear();
-        post(HostMessage::Kind::Opened, Source::Tcp);
+    int highest = -1;
+    Client* free_slot = nullptr;
+    for (Client& client : clients) {
+      if (client.fd >= 0) {
+        FD_SET(client.fd, &readable);
+        highest = std::max(highest, client.fd);
+      } else if (free_slot == nullptr) {
+        free_slot = &client;
       }
     }
-    if (ready > 0 && client >= 0 && FD_ISSET(client, &readable)) {
-      const int n = recv(client, buffer, sizeof buffer, 0);
+    // Without a free slot, a new connection waits in the backlog until the
+    // core has closed one.
+    if (free_slot != nullptr) {
+      FD_SET(server, &readable);
+      highest = std::max(highest, server);
+    }
+    // Short, so what the core sends goes out soon.
+    timeval wait = {0, 4000};
+    const int ready = select(highest + 1, &readable, nullptr, nullptr, &wait);
+    if (ready > 0 && free_slot != nullptr && FD_ISSET(server, &readable)) {
+      const int accepted = accept(server, nullptr, nullptr);
+      if (accepted >= 0) {
+        const int yes = 1;
+        setsockopt(accepted, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
+        timeval timeout = {1, 0};
+        setsockopt(accepted, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
+        free_slot->fd = accepted;
+        free_slot->id = static_cast<osc::ConnId>(kTcpConns + next);
+        next = static_cast<osc::ConnId>((next + 1) % kConnsPerRange);
+        free_slot->lines.reset(free_slot->id);
+        post(HostMessage::Kind::Opened, free_slot->id);
+      }
+    }
+    for (Client& client : clients) {
+      if (ready <= 0 || client.fd < 0 || !FD_ISSET(client.fd, &readable)) continue;
+      const int n = recv(client.fd, buffer, sizeof buffer, 0);
       if (n <= 0) {
-        drop();
+        drop(client);
       } else {
-        lines.feed(buffer, static_cast<std::size_t>(n));
+        client.lines.feed(buffer, static_cast<std::size_t>(n));
       }
     }
     std::size_t n;
-    while ((n = xStreamBufferReceive(outgoing, buffer, sizeof buffer, 0)) > 0) {
-      if (client >= 0 && !send_all(client, buffer, n)) drop();
+    while ((n = xMessageBufferReceive(outgoing, buffer, sizeof buffer, 0)) > 2) {
+      osc::ConnId id;
+      std::memcpy(&id, buffer, sizeof id);
+      for (Client& client : clients) {
+        if (client.fd >= 0 && client.id == id && !send_all(client.fd, buffer + 2, n - 2)) {
+          drop(client);
+        }
+      }
     }
-    if (close_asked.exchange(false)) drop();
+    osc::ConnId id;
+    while (xQueueReceive(closing, &id, 0) == pdTRUE) {
+      for (Client& client : clients) {
+        if (client.fd >= 0 && (id == kAll || client.id == id)) drop(client);
+      }
+    }
   }
 }
 
 }  // namespace
 
 void start_tcp() {
-  outgoing = xStreamBufferCreate(8192, 1);
+  outgoing = xMessageBufferCreate(8192);
+  closing = xQueueCreate(8, sizeof(osc::ConnId));
   xTaskCreate(tcp_task, "osc-tcp", 4096, nullptr, 5, nullptr);
 }
 
-void tcp_close() {
-  close_asked = true;
+void tcp_close(osc::ConnId conn) {
+  if (closing != nullptr) xQueueSend(closing, &conn, pdMS_TO_TICKS(20));
 }
 
-void tcp_send(std::string_view text) {
-  // A host that does not read loses what does not fit; it asks again.
-  xStreamBufferSend(outgoing, text.data(), text.size(), 0);
+void tcp_close_all() {
+  tcp_close(kAll);
+}
+
+void tcp_send(osc::ConnId conn, std::string_view text) {
+  if (outgoing == nullptr) return;
+  char message[kPiece + 2];
+  std::memcpy(message, &conn, sizeof conn);
+  while (!text.empty()) {
+    const std::size_t n = std::min(text.size(), kPiece);
+    std::memcpy(message + 2, text.data(), n);
+    // A host that does not read loses what does not fit; a torn line fails
+    // its checksum, and the host asks again.
+    xMessageBufferSend(outgoing, message, n + 2, 0);
+    text.remove_prefix(n);
+  }
 }
 
 }  // namespace osc

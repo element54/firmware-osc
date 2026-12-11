@@ -17,7 +17,9 @@
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "links.hpp"
 #include "mdns.h"
+#include "messages.hpp"
 #include "osc/name.hpp"
 #include "storage.hpp"
 
@@ -29,7 +31,6 @@ constexpr const char* kTag = "osc-wifi";
 constexpr int64_t kJoinTimeout = 20'000'000;
 constexpr uint16_t kOsrpPort = 7350;
 
-NvsStorage settings("wifi");
 osc::Identity me;
 std::string ssid;
 std::string password;
@@ -40,6 +41,9 @@ esp_timer_handle_t join_timer;
 httpd_handle_t setup_server;
 std::atomic<bool> access_point{false};
 std::atomic<bool> announced{false};
+std::atomic<bool> started{false};
+/// Off while osc::RadioPlan wants Wi-Fi off.
+std::atomic<bool> powered{false};
 
 std::string lower(std::string text) {
   std::transform(text.begin(), text.end(), text.begin(),
@@ -105,7 +109,8 @@ esp_err_t show_form(httpd_req_t* request) {
       "<input id=\"s\" name=\"ssid\" maxlength=\"32\" required value=\"" +
       escape(ssid) +
       "\"><label for=\"p\">Password</label>"
-      "<input id=\"p\" name=\"password\" type=\"password\" maxlength=\"63\">"
+      "<input id=\"p\" name=\"password\" type=\"password\" minlength=\"8\" maxlength=\"63\">"
+      "<small>Empty for an open network, else 8 to 63 characters.</small>"
       "<button type=\"submit\">Save and connect</button></form>");
   httpd_resp_set_type(request, "text/html");
   return httpd_resp_send(request, html.c_str(), static_cast<ssize_t>(html.size()));
@@ -159,14 +164,22 @@ esp_err_t save_form(httpd_req_t* request) {
     if (n <= 0) break;
     body.append(buffer, static_cast<std::size_t>(n));
   }
-  const std::string new_ssid = form_value(body, "ssid");
-  const std::string new_password = form_value(body, "password");
-  if (new_ssid.empty() || new_ssid.size() > 32 || new_password.size() > 63) {
-    httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "SSID or password not valid");
+  // A change at the device itself, as the BOOT button's: no proof, so
+  // whoever joins the setup access point can choose the network.
+  DeviceRequest change;
+  change.kind = DeviceRequest::Kind::WifiNetwork;
+  change.ssid = form_value(body, "ssid");
+  change.password = form_value(body, "password");
+  if (change.ssid.empty()) {
+    httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "No network given");
     return ESP_FAIL;
   }
-  settings.save("ssid", new_ssid);
-  settings.save("password", new_password);
+  if (!ask_core(change) || !change.ok) {
+    const std::string why = change.why.empty() ? "Not saved" : change.why;
+    httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, why.c_str());
+    return ESP_FAIL;
+  }
+  const std::string new_ssid = change.ssid;
   const std::string html = page("<p>Saved. The controller restarts and joins <b>" +
                                 escape(new_ssid) +
                                 "</b>. If it cannot, this network comes back in a minute.</p>");
@@ -185,6 +198,8 @@ esp_err_t save_form(httpd_req_t* request) {
 void start_setup_page() {
   if (setup_server != nullptr) return;
   httpd_config_t config = HTTPD_DEFAULT_CONFIG();
+  // Few people at a time; the sockets are shared with TCP (sdkconfig).
+  config.max_open_sockets = 3;
   if (httpd_start(&setup_server, &config) != ESP_OK) return;
   httpd_uri_t form = {};
   form.uri = "/";
@@ -228,10 +243,12 @@ void close_access_point() {
 }
 
 void join_timed_out(void*) {
-  open_access_point();
+  if (powered.load()) open_access_point();
 }
 
 void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
+  // Stopping on purpose (osc::RadioPlan): no joining, no access point.
+  if (!powered.load()) return;
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
     esp_wifi_connect();
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
@@ -248,11 +265,12 @@ void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
 
 }  // namespace
 
-void start_wifi(const osc::Identity& identity, const std::string& name) {
+void start_wifi(const osc::Identity& identity, const std::string& name, const std::string& network,
+                const std::string& secret) {
   me = identity;
   device_name = name;
-  settings.load("ssid", ssid);
-  settings.load("password", password);
+  ssid = network;
+  password = secret;
 
   esp_netif_init();
   esp_event_loop_create_default();
@@ -268,7 +286,20 @@ void start_wifi(const osc::Identity& identity, const std::string& name) {
   timer.callback = join_timed_out;
   timer.name = "osc-join";
   esp_timer_create(&timer, &join_timer);
+  started = true;
+  wifi_power(true);
+}
 
+void wifi_power(bool on) {
+  if (!started.load() || powered.exchange(on) == on) return;
+  if (!on) {
+    ESP_LOGI(kTag, "Wi-Fi off");
+    esp_timer_stop(join_timer);
+    tcp_close_all();
+    close_access_point();
+    esp_wifi_stop();
+    return;
+  }
   if (ssid.empty()) {
     esp_wifi_set_mode(WIFI_MODE_AP);
     esp_wifi_start();
@@ -280,16 +311,31 @@ void start_wifi(const osc::Identity& identity, const std::string& name) {
                 std::min(password.size(), sizeof config.sta.password - 1));
     esp_wifi_set_mode(WIFI_MODE_STA);
     esp_wifi_set_config(WIFI_IF_STA, &config);
+    // Joins at WIFI_EVENT_STA_START; mDNS announces again once joined.
     esp_wifi_start();
+    esp_timer_stop(join_timer);
     esp_timer_start_once(join_timer, kJoinTimeout);
   }
   // Passes must not wait for the radio to wake up.
   esp_wifi_set_ps(WIFI_PS_NONE);
+  ESP_LOGI(kTag, "Wi-Fi on");
 }
 
-void forget_wifi() {
-  settings.erase("ssid");
-  settings.erase("password");
+bool wifi_running() {
+  return started.load() && powered.load();
+}
+
+bool old_network(std::string& old_ssid, std::string& old_password) {
+  NvsStorage old("wifi");
+  if (!old.load("ssid", old_ssid)) return false;
+  if (!old.load("password", old_password)) old_password.clear();
+  return true;
+}
+
+void forget_old_network() {
+  NvsStorage old("wifi");
+  old.erase("ssid");
+  old.erase("password");
 }
 
 void announce_name(const std::string& name) {

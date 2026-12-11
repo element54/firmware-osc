@@ -4,6 +4,8 @@
 
 #include <cstdio>
 
+#include "ble.hpp"
+#include "bootloader_random.h"
 #include "driver/gpio.h"
 #include "esp_app_desc.h"
 #include "esp_mac.h"
@@ -13,6 +15,7 @@
 #include "messages.hpp"
 #include "osc/drop_counter.hpp"
 #include "sdkconfig.h"
+#include "wifi.hpp"
 
 namespace osc {
 
@@ -178,7 +181,19 @@ osc::Level GpioHardware::read(uint8_t pin) {
 }
 
 void GpioHardware::random(uint8_t* bytes, std::size_t size) {
+  // True random numbers need an entropy source: the RF subsystem while
+  // Wi-Fi runs or the Bluetooth controller is enabled (it stays enabled
+  // while Bluetooth LE is switched off, osc::RadioPlan), else the SAR ADC
+  // for the moment (ESP-IDF, "Random Number Generation"). Only the core
+  // task switches the radios, and it is the one here, so neither starts
+  // meanwhile; no ADC is in use.
+  if (wifi_running() || ble_running()) {
+    esp_fill_random(bytes, size);
+    return;
+  }
+  bootloader_random_enable();
   esp_fill_random(bytes, size);
+  bootloader_random_disable();
 }
 
 }  // namespace osc

@@ -4,8 +4,10 @@
 // its own (osc::Button):
 //
 // - a short press lets a Bluetooth LE host pair for two minutes;
-// - holding it for 5 s forgets the Wi-Fi network and every bonded
-//   Bluetooth host, and restarts.
+// - holding it for 5 s puts the radio settings back to their defaults
+//   (every radio on, no Wi-Fi network: the setup access point opens),
+//   clears the key (section 7.2 of the OSRP specification), forgets every
+//   bonded Bluetooth host, and restarts.
 
 #pragma once
 

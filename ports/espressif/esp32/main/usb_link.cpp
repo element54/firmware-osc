@@ -9,7 +9,7 @@ namespace osc {
 namespace {
 
 void usb_task(void*) {
-  LineSplitter lines(Source::Usb);
+  LineSplitter lines(kUsbConn);
   char buffer[128];
   for (;;) {
     const int n = usb_serial_jtag_read_bytes(buffer, sizeof buffer, pdMS_TO_TICKS(100));

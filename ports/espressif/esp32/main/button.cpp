@@ -6,12 +6,11 @@
 #include "board.hpp"
 #include "driver/gpio.h"
 #include "esp_log.h"
-#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "messages.hpp"
 #include "osc/button.hpp"
-#include "wifi.hpp"
 
 namespace osc {
 
@@ -42,13 +41,14 @@ void button_task(void*) {
         ble_open_pairing();
         ESP_LOGW(kTag, "BOOT pressed: Bluetooth pairing open for 2 minutes");
         break;
-      case osc::Button::Gesture::Long:
-        ESP_LOGW(kTag, "BOOT held: Wi-Fi settings and Bluetooth bonds forgotten");
-        forget_wifi();
-        ble_forget_bonds();
-        vTaskDelay(pdMS_TO_TICKS(200));
-        esp_restart();
+      case osc::Button::Gesture::Long: {
+        ESP_LOGW(kTag, "BOOT held: radio settings, key and Bluetooth bonds reset");
+        // The core task carries it out and restarts.
+        DeviceRequest reset;
+        reset.kind = DeviceRequest::Kind::Reset;
+        ask_core(reset);
         break;
+      }
       case osc::Button::Gesture::None:
         break;
     }
