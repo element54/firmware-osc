@@ -15,6 +15,7 @@
 #include "links.hpp"
 #include "messages.hpp"
 #include "osrp/device.hpp"
+#include "osrp/links.hpp"
 #include "storage.hpp"
 #include "wifi.hpp"
 
@@ -67,18 +68,12 @@ int forward_log(const char* format, va_list args) {
   return n;
 }
 
-bool is_hello(std::string_view line) {
-  const std::size_t space = line.find(' ');
-  return !line.empty() && line[0] == 'C' && space != std::string_view::npos &&
-         line.substr(space + 1, 5) == "HELLO";
-}
-
 /// The task that owns the device.
 struct Core {
   GpioHardware hardware;
   NvsStorage storage{"osrp"};
   osrp::Device device;
-  Source active = Source::None;
+  osrp::Links links{device};
   std::string announced_name;
 
   explicit Core(const osrp::Identity& identity)
@@ -86,11 +81,8 @@ struct Core {
 
   static osrp::Micros now() { return static_cast<osrp::Micros>(esp_timer_get_time()); }
 
-  void switch_to(Source source) {
-    if (active == source) return;
-    if (active != Source::None) device.closed(now());
-    active = source;
-    if (active != Source::None) device.opened(now());
+  static osrp::Links::Link link_of(Source source) {
+    return static_cast<osrp::Links::Link>(source);
   }
 
   void handle(const HostMessage& message) {
@@ -98,19 +90,13 @@ struct Core {
     switch (message.kind) {
       case HostMessage::Kind::Opened:
         // A new TCP connection replaces whatever host was there.
-        switch_to(message.source);
+        links.opened(link_of(message.source), now());
         break;
       case HostMessage::Kind::Closed:
-        if (active == message.source) switch_to(Source::None);
+        links.closed(link_of(message.source), now());
         break;
       case HostMessage::Kind::Line:
-        // A host on the other link takes over with HELLO; anything else
-        // from it is noise.
-        if (message.source != active) {
-          if (!is_hello(text)) break;
-          switch_to(message.source);
-        }
-        device.receive(text, now());
+        links.receive(link_of(message.source), text, now());
         break;
       case HostMessage::Kind::Log:
         device.log(level_name(message.level), std::string(text));
@@ -121,8 +107,8 @@ struct Core {
   void flush() {
     const std::string output = device.take_output();
     if (output.empty()) return;
-    if (active == Source::Usb) usb_send(output);
-    if (active == Source::Tcp) tcp_send(output);
+    if (links.active() == link_of(Source::Usb)) usb_send(output);
+    if (links.active() == link_of(Source::Tcp)) tcp_send(output);
   }
 
   void run() {
@@ -145,7 +131,7 @@ struct Core {
         handle(message);
         flush();
       }
-      if (active == Source::Usb && !usb_connected()) switch_to(Source::None);
+      if (!usb_connected()) links.closed(link_of(Source::Usb), now());
       device.poll(now());
       flush();
       if (device.name() != announced_name) {

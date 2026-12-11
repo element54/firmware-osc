@@ -8,6 +8,7 @@
 #include "board.hpp"
 #include "flash_storage.hpp"
 #include "osrp/device.hpp"
+#include "osrp/links.hpp"
 #include "usb_link.hpp"
 
 // Last: it defines min and max as macros, which the standard headers trip
@@ -23,6 +24,8 @@ namespace {
 /// Long enough for a flash write; the loop otherwise comes round within
 /// milliseconds.
 constexpr uint32_t kWatchdogMs = 1000;
+
+constexpr osrp::Links::Link kUsb = 1;
 
 /// micros() as 64 bits: it wraps after about 71 minutes, and the loop
 /// looks far more often.
@@ -50,16 +53,17 @@ struct Core {
   PinHardware hardware;
   FlashStorage storage;
   osrp::Device device;
+  /// One link only, but the same rules as boards with more.
+  osrp::Links links{device};
   UsbLines lines;
   Clock clock;
-  bool open = false;
   std::string line;
 
   Core() : device(identity(), track_pins(), hardware, &storage) {}
 
   void flush() {
     const std::string output = device.take_output();
-    if (!output.empty() && open) usb_send(output);
+    if (!output.empty() && links.active() == kUsb) usb_send(output);
   }
 
   void begin() {
@@ -73,17 +77,10 @@ struct Core {
                   clock.of(edge.at));
     }
     while (lines.next(line)) {
-      if (!open) {
-        device.opened(clock.now());
-        open = true;
-      }
-      device.receive(line, clock.now());
+      links.receive(kUsb, line, clock.now());
       flush();
     }
-    if (open && !usb_configured()) {
-      device.closed(clock.now());
-      open = false;
-    }
+    if (!usb_configured()) links.closed(kUsb, clock.now());
     device.edges_lost(take_dropped_edges());
     device.poll(clock.now());
     flush();

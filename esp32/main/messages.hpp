@@ -21,7 +21,7 @@
 
 namespace osc {
 
-/// Where a host talks to the device.
+/// Where a host talks to the device; also its number in osrp::Links.
 enum class Source : uint8_t { None, Usb, Tcp };
 
 struct EdgeMessage {

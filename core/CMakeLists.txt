@@ -29,7 +29,7 @@ set(OSRP_VECTORS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../osrp/test-vectors"
     CACHE PATH "The OSRP test vectors")
 
 add_executable(osrp_tests tests/main.cpp tests/line_test.cpp tests/line_reader_test.cpp tests/drop_counter_test.cpp
-                          tests/device_test.cpp
+                          tests/device_test.cpp tests/links_test.cpp
                           tests/session_test.cpp)
 target_link_libraries(osrp_tests PRIVATE osrp osrp_fakes)
 target_compile_definitions(osrp_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}")

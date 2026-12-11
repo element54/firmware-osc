@@ -2,7 +2,7 @@
 # without any hardware. Built as an ESP-IDF component on the device and as
 # a plain library elsewhere: on the host for the tests (see ..) and in
 # ports without ESP-IDF.
-set(OSRP_SOURCES src/line.cpp src/line_reader.cpp src/device.cpp)
+set(OSRP_SOURCES src/line.cpp src/line_reader.cpp src/device.cpp src/links.cpp)
 
 if(ESP_PLATFORM)
   idf_component_register(SRCS ${OSRP_SOURCES} INCLUDE_DIRS include)

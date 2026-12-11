@@ -31,6 +31,7 @@
 #include "osrp/device.hpp"
 #include "osrp/fakes.hpp"
 #include "osrp/line_reader.hpp"
+#include "osrp/links.hpp"
 
 using osrp::Level;
 using osrp::Micros;
@@ -110,6 +111,9 @@ int main(int argc, char** argv) {
   osrp::Device device({"0.1.0-sim", "host-sim", "05C0510A70", static_cast<uint32_t>(now_us() ^ 0x5EED)},
                       pins(), hardware, &storage);
   device.begin(now_us());
+  // One link, TCP, with the boards' rules.
+  constexpr osrp::Links::Link kTcp = 1;
+  osrp::Links links(device);
   std::cout << "osc_sim: OSRP on TCP port " << port << "; p/l/h <pin>, q to quit" << std::endl;
 
   int client = -1;
@@ -125,14 +129,11 @@ int main(int argc, char** argv) {
       const int accepted = ::accept(server, nullptr, nullptr);
       if (accepted >= 0) {
         // One connection at a time: a new one replaces the old.
-        if (client >= 0) {
-          ::close(client);
-          device.closed(now);
-        }
+        if (client >= 0) ::close(client);
         client = accepted;
         ::setsockopt(client, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
         reader.clear();
-        device.opened(now);
+        links.opened(kTcp, now);
         std::cout << "osc_sim: host connected" << std::endl;
       }
     }
@@ -159,11 +160,11 @@ int main(int argc, char** argv) {
       if (n <= 0) {
         ::close(client);
         client = -1;
-        device.closed(now);
+        links.closed(kTcp, now);
         std::cout << "osc_sim: host gone" << std::endl;
       } else {
         reader.feed(buffer, static_cast<std::size_t>(n),
-                    [&](std::string_view line) { device.receive(line, now); });
+                    [&](std::string_view line) { links.receive(kTcp, line, now); });
       }
     }
     for (auto it = releases.begin(); it != releases.end();) {
@@ -180,7 +181,7 @@ int main(int argc, char** argv) {
     if (client >= 0 && !output.empty() && !send_all(client, output)) {
       ::close(client);
       client = -1;
-      device.closed(now);
+      links.closed(kTcp, now);
     }
   }
   if (client >= 0) ::close(client);
