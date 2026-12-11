@@ -8,7 +8,6 @@
 #include "board.hpp"
 #include "flash_storage.hpp"
 #include "osc/device.hpp"
-#include "osc/links.hpp"
 #include "usb_link.hpp"
 
 // Last: it defines min and max as macros, which the standard headers trip
@@ -25,7 +24,8 @@ namespace {
 /// milliseconds.
 constexpr uint32_t kWatchdogMs = 1000;
 
-constexpr osc::Links::Link kUsb = 1;
+/// The one connection, over the native USB port.
+constexpr osc::ConnId kUsb = 1;
 
 /// micros() as 64 bits: it wraps after about 71 minutes, and the loop
 /// looks far more often.
@@ -54,17 +54,23 @@ struct Core {
   DueFlash flash;
   osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", DueFlash::kPages - 1}}};
   osc::Device device;
-  /// One link only, but the same rules as boards with more.
-  osc::Links links{device};
   UsbLines lines;
   Clock clock;
   std::string line;
+  /// Whether the core knows the USB link as open.
+  bool usb_open = false;
 
-  Core() : device(identity(), track_pins(), hardware, &storage) {}
+  Core() : device(identity(), track_pins(), hardware, storage, features()) {}
+
+  static osc::Features features() {
+    osc::Features features;
+    features.persist = true;
+    return features;
+  }
 
   void flush() {
-    const std::string output = device.take_output();
-    if (!output.empty() && links.active() == kUsb) usb_send(output);
+    const std::string output = device.take_output(kUsb);
+    if (!output.empty()) usb_send(output);
   }
 
   void begin() {
@@ -77,11 +83,19 @@ struct Core {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low,
                   clock.of(edge.at));
     }
+    // The link is open while the host has the USB port configured.
+    if (usb_configured() != usb_open) {
+      usb_open = !usb_open;
+      if (usb_open) {
+        device.opened(kUsb, osc::Transport::Serial, clock.now());
+      } else {
+        device.closed(kUsb, clock.now());
+      }
+    }
     while (lines.next(line)) {
-      links.receive(kUsb, line, clock.now());
+      device.receive(kUsb, line, clock.now());
       flush();
     }
-    if (!usb_configured()) links.closed(kUsb, clock.now());
     device.edges_lost(take_dropped_edges());
     device.poll(clock.now());
     flush();

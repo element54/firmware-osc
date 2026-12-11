@@ -136,4 +136,11 @@ osc::Level PinHardware::read(uint8_t pin) {
                                                                  : osc::Level::Low;
 }
 
+void PinHardware::random(uint8_t* bytes, std::size_t size) {
+  for (std::size_t i = 0; i < size; i += 4) {
+    const uint32_t word = random_number();
+    for (std::size_t k = 0; k < 4 && i + k < size; ++k) bytes[i + k] = static_cast<uint8_t>(word >> (8 * k));
+  }
+}
+
 }  // namespace osc
