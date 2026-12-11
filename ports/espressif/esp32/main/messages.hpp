@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// What the tasks around the OSRP core hand it. One task, the core task in
+// What the tasks around the OSC core hand it. One task, the core task in
 // main.cpp, owns the osrp::Device; everything else reaches it through two
 // queues and wakes it with a task notification:
 //

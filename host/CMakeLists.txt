@@ -1,4 +1,4 @@
-# The firmware's OSRP core (lib/osrp-core), shared by every port, built on
+# The firmware's OSC core (lib/osc-core), shared by every port, built on
 # the host: its tests against the language-neutral test vectors in
 # the osrp/ submodule, and a simulator that speaks OSRP over TCP for trying a
 # host without a board.
@@ -15,12 +15,12 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
   add_compile_options(-Wall -Wextra -Werror)
 endif()
 
-add_subdirectory(../lib/osrp-core osrp-core)
+add_subdirectory(../lib/osc-core osc-core)
 
 # Pins and storage without hardware, for the tests and the simulator.
 add_library(osrp_fakes INTERFACE)
 target_include_directories(osrp_fakes INTERFACE fakes)
-target_link_libraries(osrp_fakes INTERFACE osrp)
+target_link_libraries(osrp_fakes INTERFACE osc_core)
 
 enable_testing()
 # The specification's test vectors; another folder may be given, e.g. a
@@ -33,11 +33,11 @@ add_executable(osrp_tests tests/main.cpp tests/line_test.cpp tests/line_reader_t
                           tests/paged_storage_test.cpp tests/ring_test.cpp
                           tests/outbox_test.cpp tests/button_test.cpp tests/ble_test.cpp tests/name_test.cpp
                           tests/session_test.cpp)
-target_link_libraries(osrp_tests PRIVATE osrp osrp_fakes)
+target_link_libraries(osrp_tests PRIVATE osc_core osrp_fakes)
 target_compile_definitions(osrp_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}")
 add_test(NAME osrp_tests COMMAND osrp_tests)
 
 if(UNIX)
   add_executable(osc_sim sim/main.cpp)
-  target_link_libraries(osc_sim PRIVATE osrp osrp_fakes)
+  target_link_libraries(osc_sim PRIVATE osc_core osrp_fakes)
 endif()

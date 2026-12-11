@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// OSC on the Raspberry Pi Pico 2 and Pico 2 W: the OSRP core in an Arduino
+// OSC on the Raspberry Pi Pico 2 and Pico 2 W: the OSC core in an Arduino
 // loop, fed by the pin interrupts (edges stamped there) and the USB port.
 // On the Pico 2 it is the only loop. On the Pico 2 W it runs on core 1,
 // and core 0 runs Wi-Fi, TCP and mDNS (wifi/) and Bluetooth LE (ble/),

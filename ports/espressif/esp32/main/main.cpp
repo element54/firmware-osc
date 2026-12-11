@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// OSC on the ESP32-C3 and ESP32-S3: the OSRP core in one task, fed by the GPIO
+// OSC on the ESP32-C3 and ESP32-S3: the OSC core in one task, fed by the GPIO
 // interrupt, USB Serial/JTAG, TCP and Bluetooth LE (see messages.hpp).
 
 #include <cstdarg>

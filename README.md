@@ -13,7 +13,7 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 | Part | State |
 | --- | --- |
-| OSRP core (`lib/osrp-core`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
+| OSC core (`lib/osc-core`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
 | Simulator on the host (`osc_sim`, OSRP over TCP) | done |
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`ports/espressif/esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Arduino Due firmware (`ports/arduino/due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
@@ -32,7 +32,7 @@ folder of its maker) only need the glue.
 
 ## Layout
 
-- `lib/osrp-core/`: the OSRP core in C++17 without hardware, shared by every
+- `lib/osc-core/`: the OSC core in C++17 without hardware, shared by every
   port; an ESP-IDF component in `ports/espressif/esp32/`, a plain library elsewhere. The
   firmware hands it the host's lines, the input edges and the time
   (`osrp::Device`) and reaches the pins and the flash through
@@ -49,10 +49,10 @@ folder of its maker) only need the glue.
   conversations with a host played line by line. Also the simulator.
 - `ports/espressif/esp32/`: the ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`main/`).
 - `ports/arduino/due/`: the firmware for the Arduino Due, built with PlatformIO
-  on the Arduino core; the OSRP core is a library to it
-  (`lib/osrp-core/library.json`).
+  on the Arduino core; the OSC core is a library to it
+  (`lib/osc-core/library.json`).
 - `ports/raspberrypi/pico2/`: the firmware for the Raspberry Pi Pico 2 and Pico 2 W, built
-  with PlatformIO on the Arduino-Pico core, the OSRP core again a library;
+  with PlatformIO on the Arduino-Pico core, the OSC core again a library;
   the Wi-Fi parts (`src/wifi/`) only in the Pico 2 W's build.
 
 ## Tests and simulator on the host

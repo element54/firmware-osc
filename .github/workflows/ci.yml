@@ -6,17 +6,17 @@ on:
 
 jobs:
   host:
-    name: OSRP core (host)
+    name: OSC core (host)
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
           submodules: true
-      - name: Build the OSRP core, its tests and the simulator
+      - name: Build the OSC core, its tests and the simulator
         run: |
           cmake -S host -B build/osc-host
           cmake --build build/osc-host
-      - name: Test the OSRP core against the test vectors
+      - name: Test the OSC core against the test vectors
         run: ctest --test-dir build/osc-host --output-on-failure
 
   firmware-esp32c3:
