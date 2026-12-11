@@ -88,7 +88,7 @@ test vectors are what both sides must meet; this test is only a check.
 
 Needs [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 6.1 or
 newer. The mDNS component is fetched from the ESP Component Registry on the
-first build (`dependencies.lock` pins its version).
+first build (`dependencies.lock.<target>`, one per chip, pins its version).
 
 ```sh
 . $IDF_PATH/export.sh
