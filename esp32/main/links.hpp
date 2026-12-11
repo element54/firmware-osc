@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The two ways a host reaches the device: USB Serial/JTAG and TCP. Each
+// Two of the ways a host reaches the device: USB Serial/JTAG and TCP (the
+// third, Bluetooth LE, is in ble.hpp). Each
 // runs a task of its own that posts lines to the core; the core sends with
 // the functions here, only to the link whose host it talks to.
 

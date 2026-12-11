@@ -5,7 +5,8 @@
 // queues and wakes it with a task notification:
 //
 // - input edges, from the GPIO interrupt (small items, many of them);
-// - lines and connection changes, from USB and TCP, and log messages.
+// - lines and connection changes, from USB, TCP and Bluetooth LE, and log
+//   messages.
 
 #pragma once
 
@@ -22,7 +23,7 @@
 namespace osc {
 
 /// Where a host talks to the device; also its number in osrp::Links.
-enum class Source : uint8_t { None, Usb, Tcp };
+enum class Source : uint8_t { None, Usb, Tcp, Ble };
 
 struct EdgeMessage {
   int64_t at;  // esp_timer time, µs since boot

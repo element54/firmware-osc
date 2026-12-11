@@ -16,7 +16,7 @@ namespace osc {
 /// which and why the others are left out.
 std::vector<osrp::PinInfo> track_pins();
 
-/// The BOOT button, which held for 5 s forgets the Wi-Fi settings.
+/// The BOOT button (button.hpp).
 gpio_num_t boot_button();
 
 /// Firmware version, board, uid (the factory MAC address in hex) and a
