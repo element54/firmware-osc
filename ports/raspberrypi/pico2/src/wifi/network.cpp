@@ -13,7 +13,7 @@
 #include "osc/button.hpp"
 #include "osc/device.hpp"
 #include "osc/name.hpp"
-#include "osc/paged_storage.hpp"
+#include "osc/settings.hpp"
 #include "tcp_link.hpp"
 #if OSC_BLE
 #include "../ble/ble.hpp"
@@ -36,11 +36,9 @@ constexpr uint16_t kOsrpPort = 7350;
 constexpr uint32_t kButtonEveryMs = 50;
 constexpr uint32_t kRestartAfterMs = 1500;
 
-/// The two sectors after the device's in the reserved area.
-PicoFlash flash{3, 2};
-osc::PagedStorage settings{flash, {{"ssid", 1}, {"password", 1}}};
-
 osc::Identity me;
+/// Whether the setting `radios` has Wi-Fi on.
+bool wifi_enabled = false;
 std::string host_name;
 std::string ssid;
 std::string password;
@@ -129,18 +127,24 @@ void show_form() {
                       escape(ssid) +
                       "\"><label for=\"p\">Password</label>"
                       "<input id=\"p\" name=\"password\" type=\"password\" maxlength=\"63\">"
+                      "<small>Empty for an open network, else 8 to 63 characters.</small>"
                       "<button type=\"submit\">Save and connect</button></form>"));
 }
 
 void save_form() {
   const std::string new_ssid = setup_server.arg("ssid").c_str();
   const std::string new_password = setup_server.arg("password").c_str();
-  if (new_ssid.empty() || new_ssid.size() > 32 || new_password.size() > 63) {
-    send_page(400, page("<p>SSID or password not valid.</p>"));
+  const std::string why = osc::refuse_radio_settings({{osc::kWifiPassword, new_password}});
+  if (new_ssid.empty() || new_ssid.size() > 32 || new_password.size() > 63 || !why.empty()) {
+    send_page(400, page("<p>SSID or password not valid" +
+                        (why.empty() ? std::string() : ": " + escape(why)) + ".</p>"));
     return;
   }
-  settings.save("ssid", new_ssid);
-  settings.save("password", new_password);
+  // A change at the device itself: no proof, as with the button.
+  if (!ask_device(Action::SetNetwork, new_ssid, new_password)) {
+    send_page(500, page("<p>The network could not be saved.</p>"));
+    return;
+  }
   send_page(200, page("<p>Saved. The controller restarts and joins <b>" + escape(new_ssid) +
                       "</b>. If it cannot, this network comes back in a minute.</p>"));
   // After the answer has gone out.
@@ -211,7 +215,8 @@ bool bootsel_pressed() {
 }
 
 /// A short press lets a Bluetooth host pair for two minutes; holding it
-/// for 5 s forgets the network (and the Bluetooth bonds) and restarts.
+/// for 5 s forgets the network, switches every radio on again, clears the
+/// key, forgets the Bluetooth bonds and restarts.
 void button_step(uint32_t now) {
   if (now - last_button < kButtonEveryMs) return;
   last_button = now;
@@ -222,17 +227,18 @@ void button_step(uint32_t now) {
       log("warn", "BOOTSEL pressed: Bluetooth pairing open for 2 minutes");
 #endif
       break;
-    case osc::Button::Gesture::Long:
+    case osc::Button::Gesture::Long: {
+      const bool reset = ask_device(Action::Reset);
 #if OSC_BLE
-      log("warn", "BOOTSEL held: Wi-Fi settings and Bluetooth bonds forgotten");
       ble_forget_bonds();
-#else
-      log("warn", "BOOTSEL held: Wi-Fi settings forgotten");
 #endif
-      settings.erase("ssid");
-      settings.erase("password");
+      log(reset ? "warn" : "error",
+          reset ? "BOOTSEL held: Wi-Fi network, radios, key and Bluetooth bonds reset"
+                : "BOOTSEL held: the settings or the key could not be reset");
       restart_at = now + 200;
+      if (restart_at == 0) restart_at = 1;
       break;
+    }
     case osc::Button::Gesture::None:
       break;
   }
@@ -240,12 +246,14 @@ void button_step(uint32_t now) {
 
 }  // namespace
 
-void start_network() {
+void start_network(const RadioStart& start) {
   me = identity();
   button = osc::Button(bootsel_pressed());
   host_name = "osrp-" + lower(me.uid);
-  settings.load("ssid", ssid);
-  settings.load("password", password);
+  wifi_enabled = start.wifi;
+  if (!wifi_enabled) return;
+  ssid = start.ssid;
+  password = start.password;
   setup_server.on("/", HTTP_GET, show_form);
   setup_server.on("/", HTTP_POST, save_form);
   start_tcp();
@@ -259,7 +267,7 @@ void start_network() {
 
 void network_step() {
   const uint32_t now = millis();
-  wifi_step(now);
+  if (wifi_enabled) wifi_step(now);
   if (take_name(device_name)) {
     name_known = true;
     announce_name();
@@ -267,15 +275,17 @@ void network_step() {
     ble_set_name(device_name);
 #endif
   }
-  if (joined) announce();
-  if (service != nullptr) MDNS.update();
-  if (access_point) setup_server.handleClient();
-  tcp_step();
+  if (wifi_enabled) {
+    if (joined) announce();
+    if (service != nullptr) MDNS.update();
+    if (access_point) setup_server.handleClient();
+    tcp_step();
+  }
 #if OSC_BLE
   ble_step();
 #endif
   button_step(now);
-  if (restart_at != 0 && static_cast<int32_t>(millis() - restart_at) >= 0) rp2040.reboot();
+  if (restart_at != 0 && static_cast<int32_t>(millis() - restart_at) >= 0) reboot();
 }
 
 }  // namespace osc

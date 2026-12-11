@@ -7,12 +7,17 @@
 // which the Arduino-Pico core allows only there and which blocks for
 // seconds while joining a network.
 
+#include <map>
 #include <string>
+#include <utility>
+#include <vector>
 
 #include "board.hpp"
 #include "flash_storage.hpp"
 #include "osc/device.hpp"
 #include "osc/paged_storage.hpp"
+#include "osc/radios.hpp"
+#include "osc/settings.hpp"
 #include "usb_link.hpp"
 #if OSC_WIFI
 #include "wifi/channels.hpp"
@@ -48,11 +53,32 @@ osc::Micros now() {
   return time_us_64();
 }
 
+#if OSC_WIFI
+/// The Pico 2 W's settings: its radios and the Wi-Fi network.
+std::vector<osc::Setting> settings() {
+#if OSC_BLE
+  return osc::radio_settings(true, true);
+#else
+  return osc::radio_settings(true, false);
+#endif
+}
+
+class RadioSettings : public osc::SettingsPort {
+ public:
+  std::string refuse(const std::map<std::string, std::string>& after) override {
+    return osc::refuse_radio_settings(after);
+  }
+};
+#endif
+
 struct Core {
   PinHardware hardware;
-  /// The first three sectors of the reserved area.
-  PicoFlash flash{0, 3};
-  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}}};
+  /// The first five sectors of the reserved area (flash_storage.hpp).
+  PicoFlash flash{0, 5};
+  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}, {"settings", 1}, {"key", 1}}};
+#if OSC_WIFI
+  RadioSettings radio_settings;
+#endif
   osc::Device device;
   UsbLines lines;
   /// Whether the core knows the USB link as open.
@@ -68,9 +94,13 @@ struct Core {
 
   Core() : device(identity(), track_pins(), hardware, storage, features()) {}
 
-  static osc::Features features() {
+  osc::Features features() {
     osc::Features features;
     features.persist = true;
+#if OSC_WIFI
+    features.settings = settings();
+    features.settings_port = &radio_settings;
+#endif
     return features;
   }
 
@@ -98,7 +128,58 @@ struct Core {
 
   void begin() {
     device.begin(now());
+#if OSC_WIFI
+    move_old_network();
+    const osc::Radios allowed = osc::allowed_radios(*device.setting(osc::kRadios));
+    RadioStart start;
+    start.wifi = allowed.wifi;
+    start.ble = allowed.ble;
+    start.ssid = *device.setting(osc::kWifiSsid);
+    start.password = *device.setting(osc::kWifiPassword);
+    publish_start(start);
+#endif
   }
+
+#if OSC_WIFI
+  /// Firmware before the settings kept the Wi-Fi network in sectors 3
+  /// ("ssid") and 4 ("password") of the reserved area, where `settings`
+  /// and `key` are now. The key is always 64 hex digits, a password from
+  /// the old setup page at most 63 bytes: such a value there is the old
+  /// network, moved into the settings once, and the board restarts with
+  /// it. (The settings, unlike an old SSID, always end with a line end.)
+  void move_old_network() {
+    std::string password;
+    if (!storage.load("key", password) || password.size() == 64) return;
+    std::string ssid;
+    const bool old_ssid =
+        storage.load("settings", ssid) && ssid.find('\n') == std::string::npos;
+    bool moved = false;
+    if (old_ssid && !ssid.empty() &&
+        osc::refuse_radio_settings({{osc::kWifiPassword, password}}).empty()) {
+      moved = device.change({{osc::kWifiSsid, ssid}, {osc::kWifiPassword, password}}, now());
+    }
+    if (old_ssid && !moved) storage.erase("settings");
+    storage.erase("key");
+    if (moved) reboot();
+  }
+
+  /// What core 0 asked for the setup page or the BOOTSEL button.
+  bool carry_out(Action action, const std::string& ssid, const std::string& password) {
+    switch (action) {
+      case Action::SetNetwork:
+        return device.change({{osc::kWifiSsid, ssid}, {osc::kWifiPassword, password}}, now());
+      case Action::Reset: {
+        const bool changed = device.change({{osc::kRadios, settings().front().initial},
+                                            {osc::kWifiSsid, ""},
+                                            {osc::kWifiPassword, ""}},
+                                           now());
+        const bool cleared = device.clear_key();
+        return changed && cleared;
+      }
+    }
+    return false;
+  }
+#endif
 
 #if OSC_WIFI
   static osc::ConnId id_of(Source source) {
@@ -156,6 +237,10 @@ struct Core {
       handle(message);
       flush();
     }
+    Action action;
+    std::string ssid;
+    std::string password;
+    if (take_action(action, ssid, password)) action_done(carry_out(action, ssid, password));
 #endif
     device.edges_lost(take_dropped_edges());
     device.poll(now());
@@ -198,11 +283,13 @@ void step_core() {
 bool core1_separate_stack = true;
 
 void setup() {
+  // The radio settings live in the device, which core 1 starts.
+  const osc::RadioStart& start = osc::wait_for_start();
 #if OSC_BLE
   // First: joining a network blocks for up to 20 s.
-  osc::start_ble();
+  if (start.ble) osc::start_ble();
 #endif
-  osc::start_network();
+  osc::start_network(start);
 }
 
 void loop() {

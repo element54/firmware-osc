@@ -14,6 +14,11 @@
 //
 // What does not fit is dropped: a host asks for events again, a torn line
 // fails its checksum.
+//
+// Besides, the radio settings live in the device (osc::radio_settings,
+// stored by the core on core 1): core 1 hands core 0 those in force at
+// start (`publish_start`), and core 0 asks core 1 to change them for the
+// setup page and the BOOTSEL button (`ask_device`), waiting for the answer.
 
 #pragma once
 
@@ -40,7 +45,31 @@ struct HostMessage {
   char text[osc::kMaxLine + 1];
 };
 
+/// The radio settings in force at start.
+struct RadioStart {
+  bool wifi = false;
+  bool ble = false;
+  std::string ssid;
+  std::string password;
+};
+
+/// What core 0 asks of the device.
+enum class Action : uint8_t {
+  /// The setup page: join `ssid` with `password` from the next start.
+  SetNetwork,
+  /// BOOTSEL held 5 s: forget the Wi-Fi network, every radio on again,
+  /// the key cleared.
+  Reset,
+};
+
 // --- From core 0 -----------------------------------------------------------
+
+/// Waits until core 1 has started the device; the radio settings in force.
+const RadioStart& wait_for_start();
+
+/// Asks core 1 to carry out `action` and waits for it, up to 5 s: whether
+/// it was done. One at a time.
+bool ask_device(Action action, std::string_view ssid = {}, std::string_view password = {});
 
 /// Hands the device a line, a connection change or a log message.
 void post(HostMessage::Kind kind, Source source, std::string_view text = {},
@@ -64,6 +93,13 @@ bool take_tcp_close();
 bool take_ble_close();
 
 // --- From core 1 -----------------------------------------------------------
+
+/// The radio settings in force, once the device has started.
+void publish_start(const RadioStart& start);
+
+/// What core 0 asked, if anything; answer with `action_done`.
+bool take_action(Action& action, std::string& ssid, std::string& password);
+void action_done(bool done);
 
 /// The oldest message from core 0; `false` if there is none.
 bool take_host_message(HostMessage& message);

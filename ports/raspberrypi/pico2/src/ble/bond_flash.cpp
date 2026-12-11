@@ -4,9 +4,9 @@
 // Arduino-Pico puts them in an 8 KB array inside the program image, so
 // every firmware flashed would forget them (and the UF2 file carries its
 // zeros). This takes the place of its `pico_flash_bank_instance` and puts
-// them in sectors 5 and 6 of the reserved area instead (../flash_storage.hpp:
-// 0–2 the device, 3–4 the Wi-Fi settings), which flashing leaves alone like
-// the rest of what survives a restart.
+// them in sectors 5 and 6 of the reserved area instead (the layout is in
+// ../flash_storage.hpp), which flashing leaves alone like the rest of what
+// survives a restart.
 //
 // BTstack writes from the CYW43 interrupt on core 0, holding the CYW43
 // lock; the FlashLock it takes here is the one every other flash write and
@@ -17,6 +17,7 @@
 #include <cstring>
 
 #include "../flash_storage.hpp"
+#include "ble.hpp"
 
 #include <Arduino.h>
 #include <btstack.h>
@@ -103,6 +104,11 @@ void write(void*, int bank, uint32_t offset, const uint8_t* data, uint32_t size)
 const hal_flash_bank_t bonds = {get_size, get_alignment, erase, read, write};
 
 }  // namespace
+
+void osc::erase_bonds() {
+  erase(nullptr, 0);
+  erase(nullptr, 1);
+}
 
 extern "C" const hal_flash_bank_t* pico_flash_bank_instance(void) {
   return &bonds;

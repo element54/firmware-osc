@@ -46,6 +46,9 @@ struct FromHost {
 };
 osc::Ring<FromHost, 8> from_host;
 
+/// Whether the setting `radios` has Bluetooth on: else nothing here runs.
+bool started = false;
+
 // Under the CYW43 lock (the BTstack callbacks hold it anyway).
 std::string device_uid;
 std::string name;
@@ -198,6 +201,7 @@ void take_from_host() {
 }  // namespace
 
 void start_ble() {
+  started = true;
   device_uid = uid();
   name = osc::advertised_name(device_uid, "");
   osc::ble::Uuid service{};
@@ -255,6 +259,7 @@ void start_ble() {
 }
 
 void ble_step() {
+  if (!started) return;
   take_from_host();
   bool newly_paired = false;
   {
@@ -292,11 +297,13 @@ void ble_step() {
 }
 
 bool ble_connected() {
+  if (!started) return false;
   StackLock lock;
   return subscribed;
 }
 
 void ble_set_name(const std::string& device_name) {
+  if (!started) return;
   StackLock lock;
   const std::string full = osc::advertised_name(device_uid, device_name);
   if (full == name) return;
@@ -305,11 +312,17 @@ void ble_set_name(const std::string& device_name) {
 }
 
 void ble_open_pairing() {
+  if (!started) return;
   StackLock lock;
   pairing.open(time_us_64());
 }
 
 void ble_forget_bonds() {
+  if (!started) {
+    // BTstack does not run: its store goes with both banks.
+    erase_bonds();
+    return;
+  }
   StackLock lock;
   if (connection != HCI_CON_HANDLE_INVALID) gap_disconnect(connection);
   for (int i = 0; i < le_device_db_max_count(); ++i) {

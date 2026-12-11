@@ -27,7 +27,9 @@
 
 namespace osc {
 
-/// Sets up the GATT server and advertising; call on core 0 once.
+/// Sets up the GATT server and advertising; call on core 0 once, if the
+/// setting `radios` has Bluetooth on. Without, the other calls do nothing,
+/// but `ble_forget_bonds`.
 void start_ble();
 
 /// Hands the host's lines to core 1 and sends the device's output in
@@ -45,5 +47,9 @@ void ble_open_pairing();
 
 /// Forgets every bonded host.
 void ble_forget_bonds();
+
+/// Erases BTstack's store of bonds (bond_flash.cpp); only while BTstack
+/// does not use it, before a restart.
+void erase_bonds();
 
 }  // namespace osc

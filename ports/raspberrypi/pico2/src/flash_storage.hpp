@@ -6,6 +6,20 @@
 // The firmware cannot grow into it, and flashing new firmware (picotool or
 // a UF2 file) leaves it alone. The format is the core's
 // osc::PagedStorage; this is only the flash under it.
+//
+// The area's eight 4 KB sectors:
+//
+// | Sector | What |
+// | --- | --- |
+// | 0 | `name` |
+// | 1–2 | `cfg` |
+// | 3 | `settings` (the radio settings, with the Wi-Fi network) |
+// | 4 | `key` |
+// | 5–6 | BTstack's bonds (Pico 2 W, ble/bond_flash.cpp) |
+// | 7 | free |
+//
+// Firmware before the settings kept the Wi-Fi network in sectors 3 and 4;
+// the Pico 2 W moves it into the settings once (main.cpp).
 
 #pragma once
 

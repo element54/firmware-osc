@@ -8,6 +8,8 @@
 
 #include "osc/ring.hpp"
 
+#include <Arduino.h>
+
 namespace osc {
 
 namespace {
@@ -29,6 +31,18 @@ osc::Ring<Chunk, 32> to_tcp;
 osc::Ring<Chunk, 16> to_ble;
 osc::Ring<Name, 4> names;
 std::atomic<bool> tcp_close_asked{false};
+
+RadioStart radio_start;
+std::atomic<bool> started{false};
+
+/// The request from core 0: written by core 0 while idle, read by core 1
+/// once it has taken it.
+enum State : uint8_t { kIdle, kAsked, kTaken, kDone, kFailed };
+std::atomic<uint8_t> state{kIdle};
+Action asked_action = Action::SetNetwork;
+std::string asked_ssid;
+std::string asked_password;
+constexpr uint32_t kAskFor = 5000;
 std::atomic<bool> ble_close_asked{false};
 
 }  // namespace
@@ -108,6 +122,45 @@ bool take_tcp_close() {
 
 bool take_ble_close() {
   return ble_close_asked.exchange(false);
+}
+
+const RadioStart& wait_for_start() {
+  while (!started.load(std::memory_order_acquire)) delay(1);
+  return radio_start;
+}
+
+void publish_start(const RadioStart& start) {
+  radio_start = start;
+  started.store(true, std::memory_order_release);
+}
+
+bool ask_device(Action action, std::string_view ssid, std::string_view password) {
+  asked_action = action;
+  asked_ssid.assign(ssid.data(), ssid.size());
+  asked_password.assign(password.data(), password.size());
+  state.store(kAsked, std::memory_order_release);
+  const uint32_t since = millis();
+  while (state.load(std::memory_order_acquire) == kAsked && millis() - since < kAskFor) delay(1);
+  // Not taken in time: take it back, unless core 1 takes it just now.
+  uint8_t expected = kAsked;
+  if (state.compare_exchange_strong(expected, kIdle)) return false;
+  uint8_t now;
+  while ((now = state.load(std::memory_order_acquire)) == kTaken) delay(1);
+  state.store(kIdle, std::memory_order_release);
+  return now == kDone;
+}
+
+bool take_action(Action& action, std::string& ssid, std::string& password) {
+  uint8_t expected = kAsked;
+  if (!state.compare_exchange_strong(expected, kTaken)) return false;
+  action = asked_action;
+  ssid = asked_ssid;
+  password = asked_password;
+  return true;
+}
+
+void action_done(bool done) {
+  state.store(done ? kDone : kFailed, std::memory_order_release);
 }
 
 bool post_name(const std::string& name) {
