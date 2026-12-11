@@ -3,23 +3,27 @@
 // What survives a restart (capability `persist`), in the last pages of the
 // Due's second flash bank, which the firmware never reaches. Uploading new
 // firmware erases the whole flash, and with it what was stored: the host
-// sends the configuration again when it next connects.
+// sends the configuration again when it next connects. The format is the
+// core's osrp::PagedStorage; this is only the flash under it.
 
 #pragma once
 
-#include <string>
-#include <string_view>
+#include <cstddef>
+#include <cstdint>
 
-#include "osrp/device.hpp"
+#include "osrp/paged_storage.hpp"
 
 namespace osc {
 
-/// The values the core keeps, `name` and `cfg`, each in pages of its own.
-class FlashStorage : public osrp::Storage {
+/// The last 32 of the second bank's 1024 pages, numbered from 0.
+class DueFlash : public osrp::Flash {
  public:
-  bool save(std::string_view key, std::string_view value) override;
-  bool load(std::string_view key, std::string& value) override;
-  bool erase(std::string_view key) override;
+  static constexpr uint32_t kPages = 32;
+
+  std::size_t page_size() const override;
+  uint32_t pages() const override { return kPages; }
+  void read(uint32_t page, std::size_t offset, void* out, std::size_t size) override;
+  bool write(uint32_t page, const uint8_t* data) override;
 };
 
 }  // namespace osc

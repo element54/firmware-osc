@@ -51,7 +51,8 @@ class Clock {
 
 struct Core {
   PinHardware hardware;
-  FlashStorage storage;
+  DueFlash flash;
+  osrp::PagedStorage storage{flash, {{"name", 1}, {"cfg", DueFlash::kPages - 1}}};
   osrp::Device device;
   /// One link only, but the same rules as boards with more.
   osrp::Links links{device};
