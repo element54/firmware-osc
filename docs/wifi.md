@@ -22,7 +22,10 @@ Once joined, it is `osrp-<uid>.local`, listens on TCP port 7350 and
 announces itself by mDNS (`_osrp._tcp`) as `OSRP <name>`, or `OSRP <uid>`
 while it has no name, so SlotPilot finds it by its uid.
 
-The controller serves one host at a time, whatever the link: a new TCP
-connection takes over, and so does a host on USB that says `HELLO` or a
-[Bluetooth LE host](bluetooth.md) that subscribes; while no host is there,
-any line on USB takes the device.
+The controller serves one host at a time, whatever the link: the host
+whose `HELLO` came last, over USB, TCP or [Bluetooth LE](bluetooth.md).
+Every other connection is answered `INFO` only. A `HELLO` makes the
+outputs safe (the track power off) until that host switches them on, and
+the controller closes the TCP connection or Bluetooth LE link of the host
+before; a host that resumes its own session (`HELLO 1 resume=…`, e.g.
+after its TCP connection broke) keeps the track powered.

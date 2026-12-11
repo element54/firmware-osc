@@ -42,10 +42,10 @@ The host subscribes to the characteristic from the device
 to the device (`9c590e76-ae06-46bb-93cc-816239508219`, write without
 response); both are byte streams, lines split into pieces of the negotiated
 MTU less 3 bytes (the controller asks for an MTU of 247) and joined at the
-line end. Subscribing counts as a new connection: like a new TCP
-connection, it takes the device from a host on USB or TCP. What a host
-writes before it subscribed is dropped, and a connection that has not
-subscribed within 30 seconds is ended.
+line end. Subscribing counts as a new connection, which takes the device
+from a host on USB or TCP only with `HELLO`, as every connection does
+([Wi-Fi](wifi.md)). What a host writes before it subscribed is dropped,
+and a connection that has not subscribed within 30 seconds is ended.
 
 On the Pico 2 W, Bluetooth shares core 0 with Wi-Fi, and trying to join the
 stored network blocks that core for up to 20 seconds; so while a Bluetooth

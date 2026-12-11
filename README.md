@@ -13,13 +13,14 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 | Part | State |
 | --- | --- |
-| OSC core (`lib/osc-core`): lines, session, configuration, debouncing, events with acknowledgement and resending, outputs, safe state, links, stored configuration | done, tested on the host |
-| Simulator on the host (`osc_sim`, OSRP over TCP) | done |
+| OSC core (`lib/osc-core`): OSRP 1.0 as of the specification's commit in `osrp/` (every session vector for devices passes): lines with checksums, connections and takeover by `HELLO`, resuming a session, configuration (`cfg` as SHA-256), debouncing, events with acknowledgement and resending, outputs and links, the safe state, stored configuration and name, settings, keys and proofs (`AUTH hmac`, `KEY`), the protocol of firmware update and bootloader | done, tested on the host |
+| Simulator on the host (`osc_sim`, OSRP over TCP and a serial link on stdin) | done |
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`ports/espressif/esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Arduino Due firmware (`ports/arduino/due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
 | Raspberry Pi Pico 2 and Pico 2 W firmware (`ports/raspberrypi/pico2/`, PlatformIO with the Arduino-Pico core): pin edges stamped in the interrupt, USB, storage in flash; on the Pico 2 W also Wi-Fi with a setup access point, TCP on port 7350, mDNS | builds; not yet tried on a board |
 | Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W): the OSRP service, pairing with bonding, beside Wi-Fi | builds; not yet tried on a board |
-| Firmware update | later |
+| Settings (`radios`, Wi-Fi network and password), switching radios off during a session, more than one TCP connection | in the core; the ports do not use them yet |
+| Firmware update | protocol in the core; no port writes images yet |
 
 ## Boards
 
@@ -51,13 +52,17 @@ chip where it can, a new port into `ports/`, in a folder of its maker.
   port: an ESP-IDF component to the ESP32 port, a PlatformIO library to the
   others, a plain CMake library on the host. The firmware hands it the
   host's lines, the input edges and the time (`osc::Device`) and reaches
-  the pins and the flash through `osc::Hardware` and `osc::Storage`. What
+  the pins, the random source and the flash through `osc::Hardware` and
+  `osc::Storage`; the port opens and closes its connections (USB, TCP,
+  Bluetooth LE) on it, and the device says which one is active. What
   every port needs around it is there as well: bytes into lines
-  (`osc::LineReader`), which of several links a host talks over
-  (`osc::Links`), storage in pages of raw flash (`osc::PagedStorage`), a
-  lock-free ring for input edges from an interrupt (`osc::Ring`), the name
-  the device advertises, and what every Bluetooth LE link shares (the
-  service, pieces of the MTU, when a host may pair).
+  (`osc::LineReader`), storage in pages of raw flash
+  (`osc::PagedStorage`), a lock-free ring for input edges from an
+  interrupt (`osc::Ring`), the settings of the radios
+  (`osc::radio_settings`) and which radios to keep on during a session
+  (`osc::RadioPlan`), the name the device advertises, and what every
+  Bluetooth LE link shares (the service, the scan response, pieces of the
+  MTU, when a host may pair).
 - `host/`: the tests of the core on the host and the simulator `osc_sim`
   ([docs/host.md](docs/host.md)).
 - `ports/<maker>/<port>/`: the firmware for a chip or board, each with a
