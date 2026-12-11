@@ -167,9 +167,13 @@ int on_write(hci_con_handle_t handle, uint16_t attribute, uint16_t mode, uint16_
       // A new connection: it becomes active only with HELLO.
       push(FromHost::Kind::Opened, *link);
     } else if (!notify && link->subscribed) {
+      // The connection ends; the link has the time a new one has to
+      // subscribe again.
       push(FromHost::Kind::Closed, *link);
       link->subscribed = false;
       link->conn = 0;
+      const osc::Micros now = time_us_64();
+      link->subscribe_by = now + pairing.subscribe_within(now);
     }
     return 0;
   }
