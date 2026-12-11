@@ -109,3 +109,47 @@ jobs:
         with:
           name: osc-arduino-due
           path: arduino-due/.pio/build/due/firmware.bin
+
+  firmware-pico2:
+    name: Firmware (Raspberry Pi Pico 2)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install PlatformIO
+        run: pip install "platformio>=6.1,<7"
+      - name: Build the firmware
+        working-directory: pico2
+        run: pio run -e pico2
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-pico2
+          path: |
+            pico2/.pio/build/pico2/firmware.uf2
+            pico2/.pio/build/pico2/firmware.bin
+
+  firmware-pico2w:
+    name: Firmware (Raspberry Pi Pico 2 W)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          submodules: true
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Install PlatformIO
+        run: pip install "platformio>=6.1,<7"
+      - name: Build the firmware
+        working-directory: pico2
+        run: pio run -e pico2w
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-pico2w
+          path: |
+            pico2/.pio/build/pico2w/firmware.uf2
+            pico2/.pio/build/pico2w/firmware.bin
