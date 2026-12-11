@@ -3,8 +3,11 @@
 #include "board.hpp"
 
 #include <cstdio>
+#include <cstring>
 
+#include "flash_storage.hpp"
 #include "osc/ring.hpp"
+#include "osc/sha256.hpp"
 
 #include <Arduino.h>
 #include <hardware/gpio.h>
@@ -73,6 +76,14 @@ uint32_t take_dropped_edges() {
   return edges.take_dropped();
 }
 
+void reboot() {
+  // Held to the end: a write half done would spoil what it writes.
+  FlashLock lock;
+  rp2040.reboot();
+  for (;;) {
+  }
+}
+
 void PinHardware::make_input(uint8_t pin, osc::Pull pull) {
   gpio_set_dir(pin, GPIO_IN);
   gpio_set_pulls(pin, pull == osc::Pull::Up, pull == osc::Pull::Down);
@@ -108,9 +119,24 @@ osc::Level PinHardware::read(uint8_t pin) {
 }
 
 void PinHardware::random(uint8_t* bytes, std::size_t size) {
-  for (std::size_t i = 0; i < size; i += 4) {
-    const uint32_t word = get_rand_32();
-    for (std::size_t k = 0; k < 4 && i + k < size; ++k) bytes[i + k] = static_cast<uint8_t>(word >> (8 * k));
+  // pico_rand mixes 64 raw samples of the RP2350's TRNG (its ring
+  // oscillator, decorrelators bypassed) into every number it returns, so
+  // each 32 bytes here are the SHA-256 of 32 of them: 2048 raw TRNG bits
+  // for 256 bits, well above what the raw samples need to give full
+  // entropy, and no state of the generator shows in the output.
+  while (size > 0) {
+    osc::Sha256 sha;
+    for (int i = 0; i < 32; ++i) {
+      const uint64_t word = get_rand_64();
+      sha.add(&word, sizeof word);
+    }
+    const uint64_t at = time_us_64();
+    sha.add(&at, sizeof at);
+    const osc::Digest digest = sha.finish();
+    const std::size_t n = size < digest.size() ? size : digest.size();
+    std::memcpy(bytes, digest.data(), n);
+    bytes += n;
+    size -= n;
   }
 }
 

@@ -37,6 +37,10 @@ bool take_edge(Edge& edge);
 /// Edges dropped since the last call, because nobody took them in time.
 uint32_t take_dropped_edges();
 
+/// Restarts the board by the watchdog, as after power-up, once no flash
+/// write is under way (on either core).
+[[noreturn]] void reboot();
+
 /// Pins through the Pico SDK; an input's edges wait for `take_edge`. Only on
 /// the core that owns the device: the pin interrupts run there.
 class PinHardware : public osc::Hardware {
@@ -46,7 +50,9 @@ class PinHardware : public osc::Hardware {
   void release(uint8_t pin) override;
   void write(uint8_t pin, osc::Level level) override;
   osc::Level read(uint8_t pin) override;
-  /// The RP2350's true random number generator (pico_rand).
+  /// The RP2350's true random number generator, through pico_rand and
+  /// conditioned with SHA-256: cryptographic quality, for session ids and
+  /// nonces.
   void random(uint8_t* bytes, std::size_t size) override;
 };
 

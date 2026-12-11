@@ -31,6 +31,9 @@ namespace {
 /// Long enough for a flash write (the watchdog is fed before each erase);
 /// the loop otherwise comes round within milliseconds.
 constexpr uint32_t kWatchdogMs = 1000;
+/// After `RESTART`: time for the response to reach the host over every
+/// link (TCP and Bluetooth LE send it from core 0).
+constexpr osc::Micros kRestartAfter = 500'000;
 
 /// The device's connections.
 constexpr osc::ConnId kUsb = 1;
@@ -55,6 +58,8 @@ struct Core {
   /// Whether the core knows the USB link as open.
   bool usb_open = false;
   std::string line;
+  /// When to restart after `RESTART`; 0 for not.
+  osc::Micros restart_at = 0;
 #if OSC_WIFI
   /// The name core 0 announces by mDNS.
   std::string announced_name;
@@ -155,6 +160,11 @@ struct Core {
     device.edges_lost(take_dropped_edges());
     device.poll(now());
     flush();
+    // RESTART is the only request: no updater, no bootloader.
+    if (device.take_request() == osc::Request::Restart && restart_at == 0) {
+      restart_at = now() + kRestartAfter;
+    }
+    if (restart_at != 0 && now() >= restart_at) reboot();
 #if OSC_WIFI
     if ((!name_posted || device.name() != announced_name) && post_name(device.name())) {
       announced_name = device.name();
