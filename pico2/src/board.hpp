@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// The pins the Raspberry Pi Pico 2 and Pico 2 W offer OSRP, what the device
+// says about itself, and the input edges, stamped in the pin interrupt.
+
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "osrp/device.hpp"
+
+namespace osc {
+
+/// The pins a track may use, numbered by GPIO and named as printed on the
+/// board: GP1–GP22 and GP26–GP28.
+std::vector<osrp::PinInfo> track_pins();
+
+/// The chip's unique id in upper-case hex (16 digits).
+std::string uid();
+
+/// Firmware version, board, uid and a random boot number.
+osrp::Identity identity();
+
+/// An input edge as the interrupt saw it.
+struct Edge {
+  uint64_t at;  // time_us_64() when it happened
+  uint8_t pin;
+  uint8_t level;  // 0 or 1
+};
+
+/// Takes the oldest edge not taken yet; `false` if there is none. Only on
+/// the core that owns the device.
+bool take_edge(Edge& edge);
+
+/// Edges dropped since the last call, because nobody took them in time.
+uint32_t take_dropped_edges();
+
+/// Pins through the Pico SDK; an input's edges wait for `take_edge`. Only on
+/// the core that owns the device: the pin interrupts run there.
+class PinHardware : public osrp::Hardware {
+ public:
+  void make_input(uint8_t pin, osrp::Pull pull) override;
+  void make_output(uint8_t pin, osrp::Level level) override;
+  void release(uint8_t pin) override;
+  void write(uint8_t pin, osrp::Level level) override;
+  osrp::Level read(uint8_t pin) override;
+};
+
+}  // namespace osc
