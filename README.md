@@ -4,8 +4,8 @@ Open firmware for a slot-car track controller that speaks
 [OSRP, the Open Slot Racing Protocol](https://github.com/element54/osrp). It reports the sensors of
 an analog track with microsecond timestamps, switches the track power and
 other outputs, and cuts the power by itself when a chaos button is pressed
-(OSRP links). SlotPilot talks to it as the controller kind `osrp_serial`
-or `osrp_tcp`.
+(OSRP links). It speaks OSRP over USB, TCP and Bluetooth LE. SlotPilot
+talks to it as the controller kind `osrp_serial` or `osrp_tcp`.
 
 Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
@@ -18,7 +18,8 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Arduino Due firmware (`arduino-due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
 | Raspberry Pi Pico 2 and Pico 2 W firmware (`pico2/`, PlatformIO with the Arduino-Pico core): pin edges stamped in the interrupt, USB, storage in flash; on the Pico 2 W also Wi-Fi with a setup access point, TCP on port 7350, mDNS | builds; not yet tried on a board |
-| Firmware update, Bluetooth LE | later |
+| Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W): the OSRP service, pairing with bonding, beside Wi-Fi | builds; not yet tried on a board |
+| Firmware update | later |
 
 It runs on the ESP32-C3, the ESP32-S3, the Arduino Due and the Raspberry
 Pi Pico 2 and Pico 2 W; the first board is an ESP32-C3.
@@ -44,6 +45,8 @@ ESP32 chips and other microcontrollers (a port sits beside `esp32/`,
   [test vectors](https://github.com/element54/osrp/tree/main/test-vectors) of the
   OSRP specification (the `osrp/` submodule): the lines, and whole
   conversations with a host played line by line. Also the simulator.
+  What every Bluetooth LE link shares is in the core too: the service,
+  pieces of the MTU, the advertised name and when a host may pair.
 - `esp32/`: the ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`main/`).
 - `arduino-due/`: the firmware for the Arduino Due, built with PlatformIO
   on the Arduino core; the OSRP core is a library to it
@@ -110,13 +113,55 @@ opens an open access point of its own, `OSC-<last four digits of the uid>`.
 Join it and open http://192.168.4.1/ to enter the network's name and
 password; the controller restarts and joins it, and the access point is
 gone. Holding the BOOT button (GPIO 9 on the C3, GPIO 0 on the S3) for 5 seconds
-forgets the network.
+forgets the network, and the Bluetooth bonds with it (see below).
 
 Once joined, it is `osrp-<uid>.local`, listens on TCP port 7350 and
 announces itself by mDNS (`_osrp._tcp`), so SlotPilot finds it by its uid.
 A host on USB and one on TCP do not share the device: a new TCP connection
 takes over, and so does a host on USB that says `HELLO`; while no host is
 there, any line takes the device.
+
+## Bluetooth LE
+
+The ESP32-C3, the ESP32-S3 and the Pico 2 W speak OSRP over Bluetooth LE
+as well, with Wi-Fi on at the same time. The controller advertises the
+OSRP service (`e851b854-500b-458e-b8c2-f2f49bc8574d`) under the name
+`OSRP <name>`, or `OSRP <uid>` while it has no name; one host connects at
+a time.
+
+**Pairing.** The OSRP characteristics need an encrypted link, so a host
+pairs with the controller once and is bonded (the controller keeps the
+keys: in NVS on the ESP32, in the reserved flash area on the Pico 2 W,
+where flashing new firmware leaves them). The controller has no display
+or keys, so pairing is "Just Works" and cannot tell its owner from a
+stranger; it therefore lets a host pair only
+
+- while no host is bonded yet: the first host pairs without more ado;
+- for **two minutes after a short press** of the BOOT button (BOOTSEL on
+  the Pico 2 W): for a second host, or one that lost its bond.
+
+Otherwise a pairing request is refused. Most systems ask to pair when the
+host first subscribes to the controller's characteristic.
+
+**Forgetting the bonds.** Holding the button for 5 seconds forgets every
+bonded host together with the Wi-Fi network, and restarts; the next host
+then pairs freely. Remove the controller from the host's Bluetooth
+devices too, or it keeps trying its old keys.
+
+**The host's side.** The host subscribes to the characteristic from the
+device (`c8fb700f-9b9b-4979-a065-a26059653a9d`, notify) and writes lines to
+the one to the device (`9c590e76-ae06-46bb-93cc-816239508219`, write
+without response); both are byte streams, lines split into pieces of the
+negotiated MTU (the controller asks for 247) and joined at the line end.
+Subscribing counts as a new connection: like a new TCP connection, it
+takes the device from a host on USB or TCP. What a host writes before it
+subscribed is dropped, and a connection that has not subscribed within 30
+seconds is ended.
+
+On the Pico 2 W, Bluetooth shares core 0 with Wi-Fi, and trying to join
+the stored network blocks that core for up to 20 seconds; so while a
+Bluetooth host is connected, the controller does not try the network
+again.
 
 ## Pins
 
@@ -218,14 +263,15 @@ loader for an upload.
 
 The configuration and name live in a 32 KB area of flash that the firmware
 never reaches; flashing new firmware, by upload or UF2 file, leaves them
-(and the Wi-Fi settings) alone.
+(and the Wi-Fi settings and Bluetooth bonds) alone.
 
 **Wi-Fi (Pico 2 W):** the same as on the ESP32 (see Wi-Fi setup above):
 without a network stored, or when it cannot join for 20 s, it opens the
 open access point `OSC-<last four digits of the uid>` with the page at
 http://192.168.4.1/; it tries the stored network again every 30 s while
 nobody is on that page. Holding the **BOOTSEL** button for 5 seconds
-forgets the network. Once joined it is `osrp-<uid>.local`, listens on TCP
+forgets the network (and the Bluetooth bonds); a short press lets a
+Bluetooth host pair (see Bluetooth LE above). Once joined it is `osrp-<uid>.local`, listens on TCP
 port 7350 and announces itself by mDNS (`_osrp._tcp`). A host on USB and
 one on TCP do not share the device, as on the ESP32.
 
