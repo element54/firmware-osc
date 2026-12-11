@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// Between the two cores of the Pico 2 W. Wi-Fi in the Arduino-Pico core may
+// only run on core 0, and joining a network blocks it for seconds, so core
+// 1 owns the osrp::Device (with the pins and USB) and core 0 runs Wi-Fi,
+// TCP, mDNS and the setup page. Each direction is an osrp::Ring with one
+// writer and one reader, so neither core ever waits for the other:
+//
+// - to core 1: lines and connection changes from TCP, and log messages;
+// - to core 0: what the device sends to its TCP host, and its name.
+//
+// What does not fit is dropped: a host asks for events again, a torn line
+// fails its checksum.
+
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <string>
+#include <string_view>
+
+#include "osrp/device.hpp"
+#include "osrp/line.hpp"
+
+namespace osc {
+
+struct HostMessage {
+  enum class Kind : uint8_t { Line, Opened, Closed, Log };
+  Kind kind;
+  /// For `Log`: "error", "warn", "info" or "debug".
+  const char* level;
+  uint16_t length;
+  char text[osrp::kMaxLine + 1];
+};
+
+// --- From core 0 -----------------------------------------------------------
+
+/// Hands the device a TCP line, a connection change or a log message.
+void post(HostMessage::Kind kind, std::string_view text = {}, const char* level = "info");
+
+/// The next piece of the device's output for the TCP host; `false` if
+/// there is none.
+bool take_tcp_output(std::string& text);
+
+/// The device's name, if it changed since the last call.
+bool take_name(std::string& name);
+
+// --- From core 1 -----------------------------------------------------------
+
+/// The oldest message from core 0; `false` if there is none.
+bool take_host_message(HostMessage& message);
+
+/// Sends `text` to the TCP host, if one is connected.
+void tcp_send(std::string_view text);
+
+/// Tells core 0 the device's name, to announce it by mDNS; `false` if
+/// core 0 has not taken the earlier ones yet (try again later).
+bool post_name(const std::string& name);
+
+}  // namespace osc
