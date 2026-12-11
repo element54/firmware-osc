@@ -3,12 +3,11 @@
 #include "board.hpp"
 
 #include <array>
-#include <atomic>
 #include <cstdio>
 #include <string>
 #include <utility>
 
-#include "osrp/drop_counter.hpp"
+#include "osrp/ring.hpp"
 
 // Last: it defines min and max as macros, which the standard headers trip
 // over.
@@ -28,24 +27,13 @@ constexpr uint8_t kFirstAnalog = 54;  // A0
 constexpr uint8_t kAnalogs = 12;      // A0–A11
 constexpr uint8_t kLastPin = kFirstAnalog + kAnalogs - 1;
 
-// Edges from the interrupt to the loop: one writer, one reader.
-constexpr uint32_t kEdges = 256;
-Edge edges[kEdges];
-std::atomic<uint32_t> edges_written{0};
-std::atomic<uint32_t> edges_read{0};
-osrp::DropCounter edges_dropped;
+// Edges from the interrupt to the loop.
+osrp::Ring<Edge, 256> edges;
 
 void push_edge(uint8_t pin) {
   const PinDescription& description = g_APinDescription[pin];
   const uint8_t level = (description.pPort->PIO_PDSR & description.ulPin) != 0 ? 1 : 0;
-  const uint32_t at = micros();
-  const uint32_t written = edges_written.load(std::memory_order_relaxed);
-  if (written - edges_read.load(std::memory_order_acquire) >= kEdges) {
-    edges_dropped.add();
-    return;
-  }
-  edges[written % kEdges] = Edge{at, pin, level};
-  edges_written.store(written + 1, std::memory_order_release);
+  edges.push(Edge{micros(), pin, level});
 }
 
 // attachInterrupt takes no argument, so each pin gets a handler of its own.
@@ -109,15 +97,11 @@ osrp::Identity identity() {
 }
 
 bool take_edge(Edge& edge) {
-  const uint32_t read = edges_read.load(std::memory_order_relaxed);
-  if (read == edges_written.load(std::memory_order_acquire)) return false;
-  edge = edges[read % kEdges];
-  edges_read.store(read + 1, std::memory_order_release);
-  return true;
+  return edges.pop(edge);
 }
 
 uint32_t take_dropped_edges() {
-  return edges_dropped.take();
+  return edges.take_dropped();
 }
 
 void PinHardware::make_input(uint8_t pin, osrp::Pull pull) {
