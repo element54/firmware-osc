@@ -32,7 +32,7 @@ add_executable(osc_tests tests/main.cpp tests/line_test.cpp tests/line_reader_te
                           tests/device_test.cpp tests/links_test.cpp
                           tests/paged_storage_test.cpp tests/ring_test.cpp
                           tests/outbox_test.cpp tests/button_test.cpp tests/ble_test.cpp tests/name_test.cpp
-                          tests/session_test.cpp)
+                          tests/session_test.cpp tests/sha256_test.cpp)
 target_link_libraries(osc_tests PRIVATE osc_core osc_fakes)
 target_compile_definitions(osc_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}")
 add_test(NAME osc_tests COMMAND osc_tests)
