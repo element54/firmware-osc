@@ -196,6 +196,9 @@ struct Core {
   }
 
   void handle(const HostMessage& message) {
+    // The plan as of the message before (e.g. a HELLO over USB just
+    // taken): a connection over a radio it switches off is not served.
+    switch_radios();
     const std::string_view text(message.text, message.length);
     switch (message.kind) {
       case HostMessage::Kind::Opened: {
@@ -371,6 +374,10 @@ struct Core {
                     static_cast<osc::Micros>(edge.at));
       }
       device.edges_lost(take_dropped_edges());
+      // Links on these edges (a chaos button) switch in poll(): at once,
+      // before host lines and changes at the device, which may wait for
+      // the flash.
+      device.poll(now());
       // The USB link is open while a host polls the port.
       if (usb_connected() != usb_open) {
         usb_open = !usb_open;
