@@ -179,3 +179,22 @@ TEST(keep_rule_not_for_a_host_that_only_asks_info) {
   }
   CHECK(!t.device.held());  // Expired 60 s after the last PING.
 }
+
+TEST(keep_rule_keeps_within_60_s_of_a_line_every_second) {
+  // Section 8: a device keeps a firmware at the latest once a session with
+  // a line that counts at least every second and no watchdog strike has
+  // gone on 60 s on one connection.
+  Trial t;
+  t.say(1, "HELLO 1");
+  t.configure(1);
+  t.say(1, "OUT 5=H");
+  bool kept = false;
+  for (int second = 0; second < 60 && !kept; ++second) {
+    t.now += kSecond;
+    t.say(1, "PING");
+    t.device.poll(t.now);
+    kept = t.rule.update(t.device, t.now);
+  }
+  CHECK(kept);
+  CHECK_EQ(t.device.watchdog_strikes(), uint32_t(0));
+}

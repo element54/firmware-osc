@@ -34,6 +34,13 @@ class Updater {
   /// Makes the image, checked, the one to start next (after `Request::Apply`
   /// the port restarts); `false` if it cannot.
   virtual bool activate() = 0;
+  /// Whether the firmware running was started by `UPDATE APPLY` and is not
+  /// kept yet, so that a restart now would start the firmware before it
+  /// (`trial=1` in `HELLO` and `INFO`, section 8). It turns `false` the
+  /// moment the port keeps the image, and never back but by a restart
+  /// after `activate`. While it is `true` the device refuses
+  /// `UPDATE BEGIN` with `ERR busy`: the other slot holds the way back.
+  virtual bool on_trial() const = 0;
 };
 
 }  // namespace osc

@@ -335,6 +335,8 @@ class Device {
   void hello(Connection& conn, const Line& line, std::string_view content, Micros now);
   Answer hello_answer() const;
   Answer info_answer() const;
+  /// `trial=1|0` from the updater (capability `update`).
+  std::string trial_field() const;
   void end_active(Micros now);
   void begin_afresh();
   /// Ends the session at expiry: safe (no `SAFE` of its own), free.

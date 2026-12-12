@@ -370,6 +370,8 @@ Device::Answer Device::update(const std::vector<std::string>& words, Micros now)
     if (const char* problem = prove("UPDATE " + text::hex(sha.data(), sha.size()) + "\n", now)) {
       return err(problem);
     }
+    // The other slot holds the firmware before, the way back (section 8).
+    if (updater.on_trial()) return err("busy");
     if (size > updater.max_size()) return err("too_long");
     drop_update();
     if (!updater.begin(static_cast<uint32_t>(size))) return err("storage");

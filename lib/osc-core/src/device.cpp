@@ -347,10 +347,16 @@ Device::Answer Device::hello_answer() const {
                      "boot=" + text::hex(identity_.boot, 8), "cfg=" + config_.cfg,
                      "last=" + std::to_string(last_seq_), "conn=" + std::to_string(conn_count_),
                      "session=" + session_, outputs_safe_ ? "safe=1" : "safe=0"});
+  // Capability `update`: always, as it is now (section 8).
+  if (features_.updater != nullptr) final.fields.push_back(trial_field());
   if (auth_offered()) final.fields.push_back("auth=hmac");
   final.quoted.assign(final.fields.size(), false);
   final.quoted[5] = true;  // name
   return Answer{{}, std::move(final)};
+}
+
+std::string Device::trial_field() const {
+  return features_.updater->on_trial() ? "trial=1" : "trial=0";
 }
 
 Device::Answer Device::info_answer() const {
@@ -358,6 +364,7 @@ Device::Answer Device::info_answer() const {
                      "board=" + identity_.board, "uid=" + identity_.uid, "name=" + name_,
                      "boot=" + text::hex(identity_.boot, 8), "conn=" + std::to_string(conn_count_),
                      outputs_safe_ ? "safe=1" : "safe=0", held() ? "held=1" : "held=0"});
+  if (features_.updater != nullptr) final.fields.push_back(trial_field());
   final.quoted.assign(final.fields.size(), false);
   final.quoted[5] = true;
   return Answer{{}, std::move(final)};

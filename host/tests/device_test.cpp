@@ -1066,3 +1066,54 @@ TEST(a_refused_hello_keeps_the_kept_id) {
   CHECK_EQ(bench.ask(2, "HELLO 2").rfind("ERR unsupported", 0), std::size_t(0));
   CHECK(bench.ask(4, "HELLO 1 resume=" + first).rfind("OK ", 0) == 0);
 }
+
+// ---------------------------------------------------------------------------
+// Trial (section 8).
+
+TEST(trial_is_reported_as_it_is_now_and_begin_is_busy_meanwhile) {
+  osc::fakes::MemoryUpdater updater(4096, 128);
+  updater.trial = true;
+  osc::Features features;
+  features.updater = &updater;
+  Bench bench(features);
+  osc::Device& device = *bench.device;
+  device.opened(1, Transport::Serial, bench.now);
+  device.receive(1, "C1 HELLO 1", bench.now);
+  const auto hello = bench.lines(1).back().fields;
+  CHECK(hello.size() >= 2 && hello[hello.size() - 2] == "trial=1" && hello.back() == "auth=hmac");
+  CHECK(bench.ask(1, "INFO").find("held=1 trial=1") != std::string::npos);
+  const std::string sha = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+  const std::string nonce = bench.nonce(1);
+  // After the proof (which it uses up), before anything is written.
+  CHECK_EQ(bench.ask(1, "UPDATE BEGIN size=3 sha256=" + sha + " proof=" +
+                            bench.proof(nonce, "UPDATE " + sha + "\n")),
+           std::string("ERR busy"));
+  CHECK(updater.image.empty());
+  // Kept: from that moment on.
+  updater.trial = false;
+  CHECK(bench.ask(1, "INFO").find("held=1 trial=0") != std::string::npos);
+}
+
+TEST(a_hello_sent_again_reports_trial_as_it_is_now) {
+  osc::fakes::MemoryUpdater updater(4096, 128);
+  updater.trial = true;
+  osc::Features features;
+  features.updater = &updater;
+  Bench bench(features);
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.device->receive(1, "C1 HELLO 1", bench.now);
+  const std::string first = texts(bench.lines(1)).back();
+  updater.trial = false;
+  bench.device->receive(1, "C1 HELLO 1", bench.now);
+  const std::string again = texts(bench.lines(1)).back();
+  CHECK(first.find("trial=1") != std::string::npos);
+  CHECK(again.find("trial=0") != std::string::npos);
+  CHECK_EQ(session_of(first), session_of(again));
+}
+
+TEST(no_trial_field_without_update) {
+  Bench bench;
+  bench.device->opened(1, Transport::Serial, bench.now);
+  CHECK(bench.ask(1, "HELLO 1").find("trial") == std::string::npos);
+  CHECK(bench.ask(1, "INFO").find("trial") == std::string::npos);
+}

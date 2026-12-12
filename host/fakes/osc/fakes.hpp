@@ -107,9 +107,12 @@ class MemoryUpdater : public Updater {
     activated = true;
     return true;
   }
+  bool on_trial() const override { return trial; }
 
   std::vector<uint8_t> image;
   bool activated = false;
+  /// The firmware running is on trial (`trial=1`).
+  bool trial = false;
 
  private:
   uint32_t max_;

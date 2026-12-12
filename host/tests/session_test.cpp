@@ -293,6 +293,12 @@ class Player {
       ended_.clear();
       // Session ids are the same or new within one start of the device.
       sessions_.clear();
+      // A firmware applied runs on trial; any other start (a fall-back
+      // included) runs one kept or never applied (section 8).
+      if (updater_) {
+        updater_->trial = updater_->activated;
+        updater_->activated = false;
+      }
       power_on();
     } else if (what == "connect") {
       osc::Transport transport = osc::Transport::Serial;
@@ -340,6 +346,10 @@ class Player {
       auto found = hardware_.outputs.find(pin);
       if (found == hardware_.outputs.end()) return fail("pin " + w[1] + " is not an output");
       if (found->second != level_of(w[2])) return fail("output " + w[1] + " is not " + w[2]);
+    } else if (what == "keep") {
+      // As the port does when its keep rule says so.
+      if (!updater_ || !updater_->trial) return fail("no firmware on trial to keep");
+      updater_->trial = false;
     } else if (what == "corrupt-image") {
       if (!updater_ || updater_->image.empty()) return fail("no image to corrupt");
       updater_->image[0] ^= 0x01;
