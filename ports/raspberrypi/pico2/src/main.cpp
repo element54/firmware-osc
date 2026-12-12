@@ -8,6 +8,7 @@
 // seconds while joining a network.
 
 #include <cstddef>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -56,6 +57,13 @@ constexpr osc::ConnId kUsb = 1;
 #if OSC_WIFI
 /// TCP connections the device keeps (section 3: at least two).
 constexpr std::size_t kTcpKept = 2;
+/// Bluetooth LE links at once (MAX_NR_HCI_CONNECTIONS of Arduino-Pico's
+/// BTstack, built into its library: no third link to make room with).
+constexpr std::size_t kBleLinks = 2;
+/// While both links are taken, the oldest one that is not active goes
+/// this long after it opened, so that a host whose link broke unnoticed
+/// can always come back and resume its session (section 3).
+constexpr osc::Micros kBleCrowdedFor = 10'000'000;
 #endif
 
 osc::Micros now() {
@@ -116,6 +124,8 @@ struct Core {
   osc::Radios on;
   /// The connections open on core 0, and what they run over.
   std::map<osc::ConnId, Source> links;
+  /// When each Bluetooth LE link opened.
+  std::map<osc::ConnId, osc::Micros> ble_opened;
   /// The name core 0 announces by mDNS.
   std::string announced_name;
   bool name_posted = false;
@@ -261,6 +271,25 @@ struct Core {
     close_link(Source::Tcp, *oldest);
   }
 
+  /// Both Bluetooth LE links taken: the oldest that is not active (a
+  /// stranger, or a host only asking INFO) goes kBleCrowdedFor after it
+  /// opened, so a slot comes free for the session's host. TCP does this
+  /// at once with a slot more (make_room); BTstack has none.
+  void make_ble_room() {
+    for (auto it = ble_opened.begin(); it != ble_opened.end();) {
+      it = links.count(it->first) != 0 ? std::next(it) : ble_opened.erase(it);
+    }
+    if (ble_opened.size() < kBleLinks) return;
+    const std::optional<osc::ConnId> oldest = device.oldest_inactive(osc::Transport::Ble);
+    if (!oldest) return;
+    const auto opened = ble_opened.find(*oldest);
+    if (opened == ble_opened.end() || now() - opened->second < kBleCrowdedFor) return;
+    device.closed(*oldest, now());
+    links.erase(*oldest);
+    ble_opened.erase(opened);
+    close_link(Source::Ble, *oldest);
+  }
+
   static bool radio_on(const osc::Radios& radios, Source source) {
     return source == Source::Tcp ? radios.wifi : radios.ble;
   }
@@ -303,6 +332,7 @@ struct Core {
                       now());
         links[id] = message.source;
         if (message.source == Source::Tcp) make_room();
+        if (message.source == Source::Ble) ble_opened[id] = now();
         break;
       case HostMessage::Kind::Closed:
         device.closed(id, now());
@@ -369,6 +399,7 @@ struct Core {
 #endif
 #if OSC_WIFI
     follow_plan();
+    make_ble_room();
     if ((!name_posted || device.name() != announced_name) && post_name(device.name())) {
       announced_name = device.name();
       name_posted = true;
