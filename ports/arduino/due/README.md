@@ -74,8 +74,9 @@ serial line), DAC0 and DAC1, CANRX and CANTX.
 The SAM3X8E has 512 KB of flash in two banks of 256 KB (1024 pages of
 256 bytes each): bank 0 at `0x80000`, bank 1 at `0xC0000`. The last 32
 pages of bank 1 (`0xFE000`–`0xFFFFF`, 8 KB) hold what the Due stores:
-`name` 1 page, `key` 1, `boot` 1 (the trial after an update), `cfg` 29.
-No image ever reaches them.
+`name` 1 page and `cfg` 31 in the default build; `name` 1, `key` 1,
+`boot` and `boot2` 1 each (the trial after an update, kept twice) and
+`cfg` 28 in the build `due_update`. No image ever reaches them.
 
 ## Firmware update (build `due_update`)
 
@@ -97,13 +98,16 @@ pio run -e due_update -t upload --upload-port /dev/ttyACM0  # flash once, throug
   build (linked for `0x80000`) is refused as an update.
 - An update writes the bank the Due does not run from, in blocks of 128
   bytes, checks the SHA-256, sets GPNVM2 to that bank and resets. The new
-  firmware is on trial until a host reaches it with a valid `HELLO` over
-  USB; its fourth start without one boots the old firmware again. See
-  [docs/update.md](../../../docs/update.md).
+  firmware is on trial until it is kept: a host holds a session over USB
+  for 30 s after a valid `HELLO` without a watchdog strike, or ends it
+  with `BYE`. Its fourth start on trial boots the old firmware again.
+  While on trial, `UPDATE BEGIN` answers `ERR storage`: send `HELLO`
+  first and keep the session. See [docs/update.md](../../../docs/update.md).
 - **The key** (`KEY set`, only over the native USB port) is needed for
   every update. To clear a forgotten key, press RESET twice: the second
   press within 3 s of the start after the first. (Opening the programming
   port resets the Due too, and counts as a press.) The firmware stays.
+  On trial after an update, the two presses are two of its starts.
 
 ### Getting a Due back
 
@@ -112,17 +116,20 @@ An image that fails before it can count its starts leaves the Due
 stuck in it, and so does an erased bank that GPNVM2 points at.
 
 - **Programming port**: `pio run -e due_update -t upload` (or `pio run -t
-  upload` for the default build). Opening the port at 1200 baud makes the
-  16U2 press the chip's ERASE, which erases both banks and clears GPNVM1;
-  bossac then writes bank 0 and sets GPNVM1. Whether ERASE also clears
-  GPNVM2 is not proven yet. If the Due stays dark after flashing, GPNVM2
-  still names bank 1, which ERASE emptied. Two ways out: write the update
-  build's image into bank 1 as well (it runs from either bank), with a
-  bossac that knows `--offset` (BOSSA 1.9 or later; the Arduino core's
-  bossac 1.6 does not) and without `--erase`:
-  `bossac --port=<port> -U false --offset=0x40000 -w -v -b .pio/build/due_update/firmware.bin -R`;
-  or clear the bit with an SWD debugger, e.g. OpenOCD's
-  `at91sam3 gpnvm clr 2`.
+  upload` for the default build). PlatformIO opens the port at 1200 baud,
+  which makes the 16U2 press the chip's ERASE: that erases both banks and
+  clears GPNVM1 (perhaps every GPNVM bit, not confirmed); bossac
+  (PlatformIO's `tool-bossac`, BOSSA 1.7) then writes bank 0 and sets
+  GPNVM1. Whether ERASE also clears GPNVM2 is not proven yet. If the Due
+  stays dark after flashing, GPNVM2 still names bank 1, which ERASE
+  emptied, and no firmware runs to help. The dependable way out is an SWD
+  debugger clearing the bit, e.g. OpenOCD's `at91sam3 gpnvm clr 2`.
+  Without one, the update build's image would have to go into both banks
+  in the same SAM-BA session, since every 1200-baud touch presses ERASE
+  again and empties bank 0 too: the usual upload without its reset
+  (`-R`), then, without a new touch, `bossac --port=<port> -U false
+  --offset=0x40000 -w -v -b .pio/build/due_update/firmware.bin -R` with a
+  bossac that knows `--offset` (see `bossac --help`). Untried.
 - **Native port at 1200 baud** (the Arduino core's way into SAM-BA): the
   update build clears GPNVM2 as well as GPNVM1 before resetting into
   SAM-BA, so bossac's image in bank 0 is the one booted. It looks for

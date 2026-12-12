@@ -167,7 +167,7 @@ for flashing it the first time and for getting a Due back with bossac.
   update build is linked. So one image runs from either bank.
 - `CAP update max=253952`: an image takes at most 992 pages (248 KB);
   the last 8 KB of each bank are no image's, and those of the second bank
-  hold what the Due stores (`persist`: name, key, trial record,
+  hold what the Due stores (`persist`: name, key, the trial record twice,
   configuration). An update leaves them alone.
 - Blocks of 128 bytes (`chunk=128`), two to a flash page; they may come
   in any order and again. Writing the other bank does not stop the
@@ -177,14 +177,22 @@ for flashing it the first time and for getting a Due back with bossac.
   plain Arduino build, linked for 0x80000, is refused with
   `ERR update_failed`.
 - Then the Due sets GPNVM2 to the new bank and resets. The new firmware
-  is on trial: it stays once a host reaches it over USB with a valid
-  `HELLO`. Until then each start counts, and the fourth start without one
-  boots the old firmware again, which is still in the other bank. While on
-  trial, `UPDATE BEGIN` is refused (`ERR storage`): it would overwrite the
-  way back.
+  is on trial until it is kept: a host opens a session over USB with a
+  valid `HELLO` and holds it for 30 s (a valid line at least every 2 s)
+  without the watchdog striking, or ends it with `BYE`. A gap, a strike
+  or a new `HELLO` starts the 30 s afresh. Until then each start counts,
+  and the fourth start on trial boots the old firmware again, which is
+  still in the other bank. While on trial, `UPDATE BEGIN` is refused
+  (`ERR storage`): it would overwrite the way back. So after an update,
+  send `HELLO` first and keep the session for 30 s (or end it with `BYE`)
+  before the next update.
+- The trial record is stored twice, so a power cut while it is written
+  leaves the one before or after; a start that cannot count itself boots
+  the old firmware at once.
 - The chip itself has no fallback: an image that fails before it gets to
   count its starts (it hangs or crashes at once) leaves the Due stuck in
   it. The SHA-256 and the check of the vector table make that unlikely;
   the way out is bossac through the programming port (the port's README).
 - The key: set over the native USB port; pressing RESET twice, the second
-  time within 3 s of the first start, clears it.
+  time within 3 s of the first start, clears it. On trial, those two
+  presses are two of its starts.
