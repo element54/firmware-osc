@@ -63,36 +63,71 @@ bool looks_like_image(int bank, uint32_t size) {
 // ---------------------------------------------------------------------------
 // BootTrial
 
+bool BootTrial::load(std::string& text) {
+  return storage_.load("boot", text) || storage_.load("boot2", text);
+}
+
+bool BootTrial::save(const std::string& text) {
+  const bool first = storage_.save("boot", text);
+  return storage_.save("boot2", text) && first;
+}
+
+bool BootTrial::erase() {
+  const bool first = storage_.erase("boot");
+  return storage_.erase("boot2") && first;
+}
+
 void BootTrial::at_start() {
   std::string text;
-  if (!storage_.load("boot", text)) return;
+  if (!load(text)) return;
   int bank = 0;
   uint32_t starts = 0;
   if (!parse_record(text, bank, starts) || bank != running_) {
-    storage_.erase("boot");
+    erase();
     return;
   }
-  if (starts >= kStarts) {
-    // Given up: back to the old firmware, if it is still there. The record
-    // stays; the old firmware forgets it, since it names the other bank.
+  // Given up, or the start cannot be counted (then the trial would never
+  // end): back to the old firmware, if it is still there. The record
+  // stays; the old firmware forgets it, since it names the other bank.
+  if (starts >= kStarts || !save(record(bank, starts + 1))) {
     if (looks_like_image(1 - running_, kImagePages * eefc::kPageSize)) eefc::boot_from(1 - running_);
-    storage_.erase("boot");
+    erase();
     return;
   }
-  // Counted before anything else can fail; if it cannot be stored, the
-  // trial goes on all the same.
-  storage_.save("boot", record(bank, starts + 1));
   on_trial_ = true;
 }
 
 void BootTrial::confirm() {
-  if (!on_trial_) return;
-  // If the record cannot be erased, the next start asks again.
-  if (storage_.erase("boot")) on_trial_ = false;
+  if (!on_trial_ || confirm_failed_) return;
+  if (erase()) {
+    on_trial_ = false;
+  } else {
+    confirm_failed_ = true;
+  }
 }
 
 bool BootTrial::begin(int bank) {
-  return storage_.save("boot", record(bank, 0));
+  return save(record(bank, 0));
+}
+
+// ---------------------------------------------------------------------------
+// KeepRule
+
+bool KeepRule::check(bool active, bool held, bool safe, bool after_line, osc::Micros now) {
+  const bool struck = safe && !was_safe_;
+  was_safe_ = safe;
+  if (!active) {
+    // BYE after HELLO keeps it; the link closing does not.
+    const bool bye = counting_ && after_line;
+    counting_ = false;
+    return bye;
+  }
+  if (!counting_ || !held || struck) {
+    counting_ = true;
+    since_ = now;
+    return false;
+  }
+  return now - since_ >= kKeepAfter;
 }
 
 // ---------------------------------------------------------------------------
@@ -115,16 +150,16 @@ bool DueUpdater::begin(uint32_t size) {
   return true;
 }
 
-DueUpdater::Slot& DueUpdater::take_slot() {
+DueUpdater::Slot* DueUpdater::take_slot() {
   Slot* oldest = &slots_[0];
   for (Slot& slot : slots_) {
-    if (!slot.used) return slot;
+    if (!slot.used) return &slot;
     if (slot.age < oldest->age) oldest = &slot;
   }
   // Every slot holds a page still missing blocks: the oldest is written
   // as it is, and taken up again from flash when its blocks come.
-  flush(*oldest);
-  return *oldest;
+  if (!flush(*oldest)) return nullptr;
+  return oldest;
 }
 
 bool DueUpdater::flush(Slot& slot) {
@@ -158,7 +193,8 @@ bool DueUpdater::write(uint32_t offset, const uint8_t* data, std::size_t size) {
     if (candidate.used && candidate.page == page) slot = &candidate;
   }
   if (slot == nullptr) {
-    slot = &take_slot();
+    slot = take_slot();
+    if (slot == nullptr) return false;
     slot->used = true;
     slot->page = page;
     if (written_.test(page)) {

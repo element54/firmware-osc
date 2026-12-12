@@ -10,8 +10,9 @@
 //
 // The chip has no fallback of its own: it boots whatever bank GPNVM2
 // names. So the new firmware is on trial (the `boot` record in `persist`)
-// until a host reaches it with a valid HELLO; each start counts, and the
-// fourth start without one boots the old bank again.
+// until it is kept (KeepRule): a host held a session for 30 s after a
+// valid HELLO, or ended it with BYE. Each start counts, and the fourth
+// start on trial boots the old bank again.
 
 #pragma once
 
@@ -19,6 +20,7 @@
 #include <bitset>
 #include <cstddef>
 #include <cstdint>
+#include <string>
 
 #include "eefc.hpp"
 #include "osc/device.hpp"
@@ -34,10 +36,14 @@ constexpr uint32_t kImagePages = eefc::kBankPages - 32;
 /// fault handlers inside the image (Thumb code).
 bool looks_like_image(int bank, uint32_t size);
 
-/// The new firmware's trial after an update.
+/// The new firmware's trial after an update. Its record is kept twice
+/// (`boot`, then `boot2`; erased in the same order), so a power cut while
+/// one page is written leaves the other: the record before or after, never
+/// none where there was one. A start that cannot count itself boots the old
+/// firmware.
 class BootTrial {
  public:
-  /// Starts before this firmware's own reach a host: the fourth boots the
+  /// Starts on trial before the firmware is kept: the fourth boots the
   /// old bank again.
   static constexpr uint32_t kStarts = 3;
 
@@ -49,16 +55,47 @@ class BootTrial {
   /// trial given up (this is the old firmware again).
   void at_start();
   bool on_trial() const { return on_trial_; }
-  /// A host reached this firmware: it stays.
+  /// The firmware is kept (KeepRule). If the record cannot be erased, it
+  /// is not tried again until the next start, which asks again.
   void confirm();
   /// Before booting `bank`: its trial begins; `false` if the record cannot
   /// be stored (then the update is refused).
   bool begin(int bank);
 
  private:
+  bool load(std::string& text);
+  bool save(const std::string& text);
+  bool erase();
+
   osc::Storage& storage_;
   int running_;
   bool on_trial_ = false;
+  bool confirm_failed_ = false;
+};
+
+/// When a new firmware is kept: after a valid HELLO, the session held for
+/// 30 s on end (`Device::held`, a valid line at least every 2 s) without a
+/// watchdog strike, or a clean BYE. A strike, a gap or a new HELLO starts
+/// the 30 s afresh; a session that ends otherwise (the link closed) keeps
+/// nothing.
+class KeepRule {
+ public:
+  static constexpr osc::Micros kKeepAfter = 30'000'000;
+
+  /// Called after each host line (`after_line`) and each round, with what
+  /// the device says; `true` once the firmware is to be kept. On the Due
+  /// the one USB link is the only connection, so a session that ends while
+  /// a line is taken was ended by BYE (a HELLO elsewhere cannot take it
+  /// over), and one that ends otherwise by the link closing. A watchdog
+  /// strike is the outputs going safe within the session: only HELLO, BYE
+  /// and the watchdog make them safe on the Due (it has no settings, and
+  /// no update runs on trial).
+  bool check(bool active, bool held, bool safe, bool after_line, osc::Micros now);
+
+ private:
+  bool counting_ = false;
+  osc::Micros since_ = 0;
+  bool was_safe_ = true;
 };
 
 class DueUpdater : public osc::Updater {
@@ -92,7 +129,8 @@ class DueUpdater : public osc::Updater {
   };
 
   int target() const { return 1 - running_; }
-  Slot& take_slot();
+  /// A free slot; null if a page could not be written to free one.
+  Slot* take_slot();
   /// Writes the slot's page with what it has and frees it.
   bool flush(Slot& slot);
   bool flush_all();

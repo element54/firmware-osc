@@ -73,6 +73,11 @@ bool reset_twice() {
 /// baud with DTR low. The core would only clear GPNVM1 (its `banzai`), and
 /// bossac would then flash the first bank while the chip still boots the
 /// second; so GPNVM2 is cleared too, before the core gets to it (250 ms).
+/// Broader than the core, which reacts only to the host setting the
+/// control lines (DTR low) while at 1200 baud: this looks at the state, so
+/// it also reacts when the host sets 1200 baud while DTR is low already,
+/// and does not wait the core's 250 ms in which the host may change its
+/// mind. Either way a host must not use 1200 baud (README).
 bool bootloader_touch() {
   return SerialUSB.baud() == 1200 && !SerialUSB.dtr();
 }
@@ -103,16 +108,25 @@ class Clock {
 struct Core {
   PinHardware hardware;
   DueFlash flash;
-  // `key` and `boot` (the trial after an update) for the update build; no
-  // `settings`: the port has none, so the core never stores them (`save`
-  // of an unknown key fails).
-  osc::PagedStorage storage{
-      flash, {{"name", 1}, {"key", 1}, {"boot", 1}, {"cfg", DueFlash::kPages - 3}}};
+  // No `settings`: the port has none, so the core never stores them
+  // (`save` of an unknown key fails). The update build adds `key` and the
+  // trial after an update, `boot` and its second copy `boot2`.
+#if OSC_UPDATE
+  osc::PagedStorage storage{flash,
+                            {{"name", 1},
+                             {"key", 1},
+                             {"boot", 1},
+                             {"boot2", 1},
+                             {"cfg", DueFlash::kPages - 4}}};
+#else
+  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", DueFlash::kPages - 1}}};
+#endif
 #if OSC_UPDATE
   /// The bank the firmware runs from, through the boot alias.
   int running = eefc::boot_bank();
   BootTrial trial{storage, running};
   DueUpdater updater{trial, running};
+  KeepRule keep_rule;
   uint32_t armed_until = 0;
 #endif
   osc::Device device;
@@ -137,14 +151,22 @@ struct Core {
     return features;
   }
 
-  void flush() {
+  /// `after_line` right after a host line.
+  void flush(bool after_line) {
     const std::string output = device.take_output(kUsb);
     if (!output.empty()) usb_send(output);
 #if OSC_UPDATE
-    // A host reached this firmware over USB with a valid HELLO: after an
-    // update it stays. Checked after each line, before an UPDATE BEGIN
-    // that may follow at once (refused while on trial).
-    if (trial.on_trial() && device.active()) trial.confirm();
+    // After an update: kept once a host held a session for 30 s or ended
+    // it with BYE (KeepRule). Until then UPDATE BEGIN is refused.
+    if (trial.on_trial()) {
+      const osc::Micros now = clock.now();
+      if (keep_rule.check(device.active().has_value(), device.held(now), device.in_safe_state(),
+                          after_line, now)) {
+        trial.confirm();
+      }
+    }
+#else
+    (void)after_line;
 #endif
     // `Restart` comes when event numbers run out (RESTART is unsupported
     // without settings); `Apply` after UPDATE APPLY, with the outputs in
@@ -202,11 +224,11 @@ struct Core {
     }
     while (lines.next(line)) {
       device.receive(kUsb, line, clock.now());
-      flush();
+      flush(true);
     }
     device.edges_lost(take_dropped_edges());
     device.poll(clock.now());
-    flush();
+    flush(false);
 #if OSC_UPDATE
     if (bootloader_touch()) eefc::rom_bootloader();
     if (armed_until != 0 && static_cast<int32_t>(millis() - armed_until) >= 0) {
