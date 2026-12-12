@@ -71,8 +71,11 @@ struct Link {
 /// How long a link has to encrypt with its bond after the security
 /// request. NimBLE refuses a pairing request without an event while
 /// pairing is not allowed (`sm_sec_lvl` 1), so a stranger is found out
-/// only by this.
-constexpr osc::Micros kEncryptWithin = 2'000'000;
+/// only by this. 5 s, not less: some bonded centrals encrypt only after
+/// service discovery, on a slow connection interval. Outside the pairing
+/// window it ends with the subscribe deadline; it matters for a link made
+/// in the window once the window has closed.
+constexpr osc::Micros kEncryptWithin = 5'000'000;
 /// A deadline that has passed and been acted on.
 constexpr osc::Micros kDone = UINT64_MAX;
 std::mutex links_lock;
