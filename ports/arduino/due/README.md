@@ -16,7 +16,9 @@ pio run                                       # build
 pio run -t upload --upload-port /dev/ttyACM0  # flash
 ```
 
-That is the default build, `due`. A second build, `due_update`, adds
+That is the default build, `due`, unchanged by the update work: linked
+for `0x80000`, storage written through the ROM's IAP in the original
+layout. A second build, `due_update`, adds
 firmware update over OSRP; it is not yet tried on a board (see
 [below](#firmware-update-build-due_update)).
 
@@ -99,8 +101,10 @@ pio run -e due_update -t upload --upload-port /dev/ttyACM0  # flash once, throug
 - An update writes the bank the Due does not run from, in blocks of 128
   bytes, checks the SHA-256, sets GPNVM2 to that bank and resets. The new
   firmware is on trial until it is kept: a host holds a session over USB
-  for 30 s after a valid `HELLO` without a watchdog strike, or ends it
-  with `BYE`. Its fourth start on trial boots the old firmware again.
+  for 30 s after a valid `HELLO` without a break and without a watchdog
+  strike, or ends it with `BYE` (the rule of every port; the Due checks
+  it itself, since it has one connection). Its fourth start on trial
+  without being kept boots the old firmware again.
   While on trial, `UPDATE BEGIN` answers `ERR storage`: send `HELLO`
   first and keep the session. See [docs/update.md](../../../docs/update.md).
 - **The key** (`KEY set`, only over the native USB port) is needed for

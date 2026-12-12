@@ -20,7 +20,7 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 | Raspberry Pi Pico 2 and Pico 2 W firmware (`ports/raspberrypi/pico2/`, PlatformIO with the Arduino-Pico core): pin edges stamped in the interrupt, USB, storage in flash; on the Pico 2 W also Wi-Fi with a setup access point, TCP on port 7350, mDNS | builds; not yet tried on a board |
 | Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W): the OSRP service with its scan response, pairing with bonding, two links, beside Wi-Fi | builds; not yet tried on a board |
 | Settings (`radios`, Wi-Fi network and password) and a key, switching radios off during a session, more than one TCP connection and Bluetooth LE link | in the core, used by the ESP32 and the Pico 2 W; builds, not yet tried on a board (the Due and the Pico 2 have no radio, so no settings; the Pico 2 and the Due's build `due_update` have a key for the update) |
-| Firmware update | protocol in the core; ESP32-C3 and ESP32-S3: over USB, TCP and Bluetooth LE with rollback; Raspberry Pi Pico 2 and Pico 2 W: A/B partitions with "try before you buy"; Arduino Due: in its build `due_update`, through the second flash bank ([docs/update.md](docs/update.md)); builds, not yet tried on a board |
+| Firmware update | protocol in the core; ESP32-C3 and ESP32-S3: over USB, TCP and Bluetooth LE with rollback; Raspberry Pi Pico 2 and Pico 2 W: A/B partitions with "try before you buy"; Arduino Due: in its build `due_update`, through the second flash bank (the default build `due` unchanged); a new firmware is kept only after a valid `HELLO` and a session held 30 s without a watchdog strike, or a clean `BYE`, and refuses `UPDATE BEGIN` until then ([docs/update.md](docs/update.md)); builds, not yet tried on a board |
 
 ## Boards
 
@@ -62,7 +62,8 @@ chip where it can, a new port into `ports/`, in a folder of its maker.
   (`osc::PagedStorage`), a lock-free ring for input edges from an
   interrupt (`osc::Ring`), the settings of the radios
   (`osc::radio_settings`) and which radios to keep on during a session
-  (`osc::RadioPlan`), the name the device advertises, and what every
+  (`osc::RadioPlan`), when a new firmware is kept (`osc::KeepRule`),
+  the name the device advertises, and what every
   Bluetooth LE link shares (the service, the scan response, pieces of the
   MTU, when a host may pair).
 - `host/`: the tests of the core on the host and the simulator `osc_sim`

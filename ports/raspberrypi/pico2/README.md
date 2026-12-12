@@ -27,8 +27,8 @@ CI keeps them as artifacts):
 | File | What for |
 | --- | --- |
 | `install.uf2` | Once per board: the partition table and the firmware. |
-| `update.bin` | The update image a host sends over OSRP (`UPDATE`): `firmware.bin` flagged "try before you buy". Not for flashing by hand. |
-| `firmware.uf2`, `firmware.bin` | The firmware to flash by hand (BOOTSEL drive, `pio run -t upload`), with or without the table. |
+| `update.bin` | The update image a host sends over OSRP (`UPDATE`): `firmware.bin` flagged "try before you buy", the only file with the flag. Not for flashing by hand. |
+| `firmware.uf2`, `firmware.bin` | The firmware to flash by hand (BOOTSEL drive, `pio run -t upload`), with or without the table; not flagged. |
 
 The flash holds two partitions, A and B, for two firmware images, and the
 area for what survives a restart outside both (below). A board flashed
@@ -88,7 +88,8 @@ USB with `KEY set`.
   host has worked with it: held a session (a valid `HELLO`, over any
   link) for 30 seconds without a break (a line at least every 2 seconds)
   and without a watchdog strike, or ended a session cleanly with `BYE`.
-  A strike or a break starts the 30 seconds again. Then it logs `new
+  A strike or a break starts the 30 seconds again (the core's
+  `osc::KeepRule`, as on the ESP32). Then it logs `new
   firmware kept` (on the session, if one is still open). A restart before
   that (power, a crash, the watchdog, `RESTART`, the button) starts the
   firmware from before again, which stays in its partition until the new

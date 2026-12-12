@@ -43,20 +43,22 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
    and take a few seconds on a large one. After `APPLY` the controller
    enters the safe state, lets go of its outputs and restarts into the new
    firmware, which reports its new `fw` and `boot` in `HELLO`.
-4. Open a session with it at once (`HELLO`) and hold it 30 seconds (any
-   lines that keep the watchdog fed, e.g. `PING`), or end it with `BYE`:
-   only then does the controller keep the new firmware.
+4. Open a session with it at once (a valid `HELLO`) and hold it 30
+   seconds (any lines that keep the watchdog fed, e.g. `PING`), or end it
+   with `BYE`: only then does the controller keep the new firmware.
 
 ## Keeping the new firmware
 
-A new firmware starts on trial. Every port keeps it by the same rule
-(`osc::KeepRule` in the core): once a host has held a session with it for
-30 seconds without a break and without a watchdog strike, or has ended a
-session cleanly with `BYE`. Not at `HELLO` already, so that a firmware
-that fails shortly after (a crash, a hang, a link that breaks) still falls
-back. Until it is kept, a restart may start the old firmware again (each
-port says when), and `UPDATE BEGIN` answers `ERR storage`: the place the
-new image would go holds the firmware to fall back on.
+A new firmware starts on trial. Every port keeps it by the same rule:
+once a host has opened a session with it by a valid `HELLO` and held it
+for 30 seconds without a break and without a watchdog strike, or has
+ended a session cleanly with `BYE`. The ESP32 and the Pico ask the core's
+`osc::KeepRule`; the Due, which has a single connection, tells the same
+by itself. Not at `HELLO` already, so that a firmware that fails shortly
+after (a crash, a hang, a link that breaks) still falls back. Until it is
+kept, a restart may start the old firmware again (each port says when),
+and `UPDATE BEGIN` answers `ERR storage`: the place the new image would
+go holds the firmware to fall back on.
 
 Never update a controller while a race runs: it cannot know.
 
@@ -77,8 +79,9 @@ another chip, an image that is no OSC firmware and one for another board
 (segments, checksum, SHA-256, chip revision).
 
 **Rollback.** A new firmware starts on trial and keeps itself by the rule
-above (a session over USB, TCP or Bluetooth LE held 30 seconds, or a
-`BYE`), marking itself valid for ESP-IDF's bootloader. Until then every reset (power off and on, a crash, the
+above (`osc::KeepRule`: a session over USB, TCP or Bluetooth LE held 30
+seconds after a valid `HELLO`, or a `BYE`), marking itself valid for
+ESP-IDF's bootloader. Until then every reset (power off and on, a crash, the
 button, the setup page) starts the old firmware again, and `UPDATE BEGIN`
 is refused (`ERR storage`: the other slot holds the old firmware). So a
 firmware that no host can talk to, or that fails soon after, is gone after
@@ -127,7 +130,9 @@ partitions and its boot ROM's "try before you buy":
 - **The image to send** is `update.bin` of the board's build
   (`.pio/build/pico2/` or `.pio/build/pico2w/`, or the CI artifacts
   `osc-pico2` and `osc-pico2w`): `firmware.bin` with its IMAGE_DEF
-  flagged "try before you buy". `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
+  flagged "try before you buy". It is the only file of the build that
+  carries the flag; `firmware.bin`, `firmware.uf2`, the ELF and
+  `install.uf2` do not. `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
   flag, for another RP2350 board build (`pico2` and `pico2w` are not
   interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
   images up to 2024 KB.
@@ -137,7 +142,8 @@ partitions and its boot ROM's "try before you buy":
   `DATA`).
 - After `UPDATE APPLY` the board restarts into the new image by a flash
   update boot, and the boot ROM starts it on trial. The new firmware
-  keeps itself (the boot ROM's explicit buy) once a host has held a
+  keeps itself (the boot ROM's explicit buy) once the core's
+  `osc::KeepRule` says so: a host has held a
   session with it (a valid `HELLO` over any link) for 30 seconds without
   a break (a line at least every 2 seconds) and without a watchdog
   strike, or has ended a session cleanly with `BYE`, and logs `L info "new
@@ -166,7 +172,9 @@ partitions and its boot ROM's "try before you buy":
 ## Arduino Due
 
 **Only in the build `due_update`, and not yet tried on a board.** The
-default build `due` has no update. See the
+default build `due` has no update and is unchanged by it: linked for
+`0x80000` like any Arduino build, its storage written through the ROM's
+IAP in the original layout. See the
 [port's README](../ports/arduino/due/README.md#firmware-update-build-due_update)
 for flashing it the first time and for getting a Due back with bossac.
 
@@ -186,7 +194,9 @@ for flashing it the first time and for getting a Due back with bossac.
   plain Arduino build, linked for 0x80000, is refused with
   `ERR update_failed`.
 - Then the Due sets GPNVM2 to the new bank and resets. The new firmware
-  is on trial until it is kept: a host opens a session over USB with a
+  is on trial until it is kept by the rule above, which the Due checks
+  itself (its one USB connection makes a session that ends while a line
+  is taken a `BYE`): a host opens a session over USB with a
   valid `HELLO` and holds it for 30 s (a valid line at least every 2 s)
   without the watchdog striking, or ends it with `BYE`. A gap, a strike
   or a new `HELLO` starts the 30 s afresh. Until then each start counts,
