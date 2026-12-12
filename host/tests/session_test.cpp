@@ -249,7 +249,15 @@ class Player {
       }
       hardware_.nonces.push_back(bytes);
     } else if (what == "level") {
-      hardware_.levels[static_cast<uint8_t>(std::stoi(w[1]))] = level_of(w[2]);
+      // As if it changed at the clock's time: an edge for a configured
+      // input (sessions/README.md); the device acts at the next clock move.
+      const auto pin = static_cast<uint8_t>(std::stoi(w[1]));
+      const Level level = level_of(w[2]);
+      const auto before = hardware_.levels.find(pin);
+      const Level was = before == hardware_.levels.end() ? Level::High : before->second;
+      hardware_.levels[pin] = level;
+      if (device_ && was != level) device_->edge(pin, level, now_);
+      collect();
     } else if (what == "at") {
       advance(std::stoull(w[1]));
       if (device_) device_->poll(now_);
@@ -274,6 +282,8 @@ class Player {
       hardware_.mode.clear();
       connections_.clear();
       ended_.clear();
+      // Session ids are the same or new within one start of the device.
+      sessions_.clear();
       power_on();
     } else if (what == "connect") {
       osc::Transport transport = osc::Transport::Serial;

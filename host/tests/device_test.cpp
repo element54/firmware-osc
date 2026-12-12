@@ -481,3 +481,372 @@ TEST(a_session_id_is_random_and_shown_only_to_its_hello) {
   CHECK(session(first) != session(second));
   CHECK(bench.ask(1, "INFO").find("session") == std::string::npos);
 }
+
+// ---------------------------------------------------------------------------
+// Found by review: lines that feed nothing, limits, ordering, number wrap,
+// unknown fields, the order of errors, long checks done in steps.
+
+namespace osc {
+struct DeviceTestAccess {
+  /// As if the device had given `last` events, all acknowledged.
+  static void numbered_up_to(Device& device, uint32_t last) {
+    device.last_seq_ = last;
+    device.acked_ = last;
+    device.sent_upto_ = last;
+    device.highest_sent_ = last;
+    device.buffer_.clear();
+  }
+};
+}  // namespace osc
+
+namespace {
+
+std::vector<std::string> texts(const std::vector<osc::Line>& lines) {
+  std::vector<std::string> result;
+  for (const osc::Line& line : lines) {
+    std::string text = line.kind == osc::Kind::Event ? "E" + std::to_string(line.number)
+                                                     : "R" + std::to_string(line.number);
+    for (const std::string& field : line.fields) text += " " + field;
+    result.push_back(text);
+  }
+  return result;
+}
+
+/// A bench with a host on serial link 1, a session started, and `lines`
+/// configured.
+void configure(Bench& bench, const std::vector<std::string>& lines) {
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  bench.ask(1, "CFG BEGIN");
+  for (const std::string& line : lines) CHECK_EQ(bench.ask(1, "CFG " + line), std::string("OK"));
+  CHECK(bench.ask(1, "CFG END").rfind("OK", 0) == 0);
+}
+
+std::string base64(const std::vector<uint8_t>& bytes) {
+  static const char kDigits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  std::string text;
+  for (std::size_t i = 0; i < bytes.size(); i += 3) {
+    const uint32_t group = static_cast<uint32_t>(bytes[i]) << 16 |
+                           (i + 1 < bytes.size() ? static_cast<uint32_t>(bytes[i + 1]) << 8 : 0) |
+                           (i + 2 < bytes.size() ? bytes[i + 2] : 0);
+    text.push_back(kDigits[group >> 18 & 63]);
+    text.push_back(kDigits[group >> 12 & 63]);
+    text.push_back(i + 1 < bytes.size() ? kDigits[group >> 6 & 63] : '=');
+    text.push_back(i + 2 < bytes.size() ? kDigits[group & 63] : '=');
+  }
+  return text;
+}
+
+}  // namespace
+
+TEST(lines_of_the_device_s_own_kinds_feed_neither_watchdog_nor_held) {
+  // A terminal echoing the device's lines back is no host.
+  Bench bench;
+  configure(bench, {"OUT 5 init=L safe=L"});
+  CHECK_EQ(bench.ask(1, "OUT 5=H"), std::string("OK"));
+  for (int i = 0; i < 4; ++i) {
+    bench.now += kSecond;
+    for (const char* echo : {"T 5", "R1 OK", "E1 IN 4 L 1", "L info \"x\""}) {
+      bench.device->receive(1, echo, bench.now);
+    }
+    bench.device->poll(bench.now);
+  }
+  CHECK(bench.device->in_safe_state());
+  CHECK(!bench.device->held(bench.now));
+  // Acknowledgements are the host's: they feed it.
+  Bench acked;
+  configure(acked, {"OUT 5 init=L safe=L"});
+  acked.ask(1, "OUT 5=H");
+  for (int i = 0; i < 4; ++i) {
+    acked.now += kSecond;
+    acked.device->receive(1, "A1", acked.now);
+    acked.device->poll(acked.now);
+  }
+  CHECK(!acked.device->in_safe_state());
+}
+
+TEST(a_configuration_takes_a_limited_number_of_links) {
+  Bench bench;
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  bench.ask(1, "CFG BEGIN");
+  bench.ask(1, "CFG IN 4");
+  bench.ask(1, "CFG OUT 5");
+  for (std::size_t i = 0; i < osc::Device::kMaxLinks; ++i) {
+    CHECK_EQ(bench.ask(1, "CFG LINK 4 5 when=L set=L"), std::string("OK"));
+  }
+  CHECK_EQ(bench.ask(1, "CFG LINK 4 5 when=L set=L"), std::string("ERR too_long"));
+  CHECK_EQ(bench.ask(1, "CFG END"), std::string("ERR too_long"));
+}
+
+TEST(changes_at_the_same_instant_go_by_pin_and_after_events_sent_again) {
+  Bench bench;
+  configure(bench, {"IN 4", "IN 5"});
+  bench.ask(1, "START from=1");
+  bench.now += 10;
+  bench.device->edge(5, osc::Level::Low, bench.now);
+  bench.device->edge(4, osc::Level::Low, bench.now);
+  bench.device->poll(bench.now);
+  CHECK(texts(bench.lines(1)) == (std::vector<std::string>{"E1 IN 4 L 1000010", "E2 IN 5 L 1000010"}));
+  bench.device->receive(1, "A2", bench.now);
+  // E3 waits a second; a change then comes after it is sent again.
+  bench.device->edge(4, osc::Level::High, bench.now);
+  bench.device->poll(bench.now);
+  CHECK_EQ(bench.lines(1).size(), std::size_t(1));
+  bench.now += kSecond;
+  bench.device->receive(1, "C90 PING", bench.now);
+  bench.lines(1);
+  bench.device->edge(5, osc::Level::High, bench.now);
+  bench.device->poll(bench.now);
+  CHECK(texts(bench.lines(1)) ==
+        (std::vector<std::string>{"E3 IN 4 H 1000010", "E4 IN 5 H 2000010"}));
+}
+
+TEST(a_short_pulse_delivered_before_poll_is_reported_whole) {
+  // Both edges reach the core before it looks: the change before the
+  // second edge was due already. Changes waiting go by when they were due.
+  Bench bench;
+  configure(bench, {"IN 4", "IN 5 debounce=500"});
+  bench.ask(1, "START from=1");
+  bench.device->edge(4, osc::Level::Low, bench.now + 100);
+  bench.device->edge(4, osc::Level::High, bench.now + 3100);
+  bench.device->edge(5, osc::Level::Low, bench.now + 200);
+  bench.device->edge(5, osc::Level::High, bench.now + 1200);
+  bench.now += 4000;
+  bench.device->poll(bench.now);
+  CHECK(texts(bench.lines(1)) ==
+        (std::vector<std::string>{"E1 IN 4 L 1000100", "E2 IN 5 L 1000200", "E3 IN 5 H 1001200",
+                                  "E4 IN 4 H 1003100"}));
+}
+
+TEST(no_event_is_numbered_past_the_last_number) {
+  Bench bench;
+  configure(bench, {"IN 4", "OUT 5", "LINK 4 5 when=L set=L"});
+  bench.ask(1, "START from=1");
+  osc::DeviceTestAccess::numbered_up_to(*bench.device, 0xFFFFFFFEu);
+  bench.device->edge(4, osc::Level::Low, bench.now);
+  bench.device->poll(bench.now);
+  // The IN takes the last number; its LINK is dropped and counted.
+  CHECK(texts(bench.lines(1)) == (std::vector<std::string>{"E4294967295 IN 4 L 1000000"}));
+  CHECK_EQ(bench.device->last_event(), 0xFFFFFFFFu);
+  CHECK(bench.device->take_request() == osc::Request::Restart);
+  bench.device->receive(1, "A4294967295", bench.now);
+  bench.device->edge(4, osc::Level::High, bench.now + 1);
+  bench.device->poll(bench.now + 1);
+  CHECK(bench.lines(1).empty());
+  CHECK_EQ(bench.device->last_event(), 0xFFFFFFFFu);
+}
+
+TEST(unknown_fields_after_the_arguments_are_ignored) {
+  osc::Features features;
+  features.persist = true;
+  features.settings = {brightness()};
+  Bench bench(features);
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  CHECK_EQ(bench.ask(1, "SET BEGIN future=1"), std::string("OK"));
+  CHECK_EQ(bench.ask(1, "SET brightness=80 future=1"), std::string("OK"));
+  CHECK_EQ(bench.ask(1, "SET END future=1"), std::string("OK"));
+  CHECK_EQ(bench.say(1, "SETTINGS brightness future=1").size(), std::size_t(2));
+  CHECK_EQ(bench.ask(1, "NAME \"Basement\" future=1"), std::string("OK"));
+  CHECK_EQ(bench.device->name(), std::string("Basement"));
+  // Arguments are never ignored.
+  CHECK_EQ(bench.ask(1, "NAME Basement Track"), std::string("ERR bad_args"));
+  CHECK_EQ(bench.ask(1, "SETTINGS brightness demo"), std::string("ERR bad_args"));
+}
+
+TEST(cfg_end_storing_without_persist_is_unsupported_before_all_else) {
+  Bench bench;
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  CHECK_EQ(bench.ask(1, "CFG END save=1"), std::string("ERR unsupported"));
+  CHECK_EQ(bench.ask(1, "CFG END"), std::string("ERR not_configured"));
+}
+
+TEST(a_large_image_is_checked_in_steps_with_ticks_between) {
+  osc::fakes::MemoryUpdater updater(1 << 20, 128);
+  osc::Features features;
+  features.updater = &updater;
+  Bench bench(features);
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  std::vector<uint8_t> image(64 * 1024);
+  for (std::size_t i = 0; i < image.size(); ++i) image[i] = static_cast<uint8_t>(i * 7);
+  osc::Sha256 sha;
+  sha.add(image.data(), image.size());
+  const osc::Digest digest = sha.finish();
+  static const char kHex[] = "0123456789ABCDEF";
+  std::string hex;
+  for (uint8_t b : digest) {
+    hex.push_back(kHex[b >> 4]);
+    hex.push_back(kHex[b & 15]);
+  }
+  const std::string nonce = bench.nonce(1);
+  CHECK_EQ(bench.ask(1, "UPDATE BEGIN size=65536 sha256=" + hex + " proof=" +
+                            bench.proof(nonce, "UPDATE " + hex + "\n")),
+           std::string("OK chunk=128"));
+  for (std::size_t offset = 0; offset < image.size(); offset += 128) {
+    const std::vector<uint8_t> block(image.begin() + static_cast<std::ptrdiff_t>(offset),
+                                     image.begin() + static_cast<std::ptrdiff_t>(offset + 128));
+    bench.ask(1, "UPDATE DATA " + std::to_string(offset) + " " + base64(block));
+  }
+  for (const char* step : {"END", "APPLY"}) {
+    const uint32_t number = bench.next;
+    CHECK(bench.say(1, std::string("UPDATE ") + step).empty());
+    // The same number again while it works is dropped.
+    bench.device->receive(1, "C" + std::to_string(number) + " UPDATE " + step, bench.now);
+    CHECK(bench.lines(1).empty());
+    int polls = 0;
+    std::vector<osc::Line> answer;
+    while (answer.empty() && polls < 100) {
+      bench.now += osc::Device::kTickEvery;
+      bench.device->poll(bench.now);
+      bool ticked = false;
+      for (const osc::Line& line : bench.lines(1, true)) {
+        if (line.kind == osc::Kind::Tick) ticked = true;
+        if (line.kind == osc::Kind::Response) answer.push_back(line);
+      }
+      if (!ticked && answer.empty()) {
+        CHECK(ticked || !answer.empty());
+        break;
+      }
+      ++polls;
+    }
+    CHECK(polls > 1);
+    CHECK_EQ(answer.size(), std::size_t(1));
+    if (answer.size() != 1) return;
+    CHECK_EQ(answer[0].number, number);
+    CHECK_EQ(answer[0].fields[0], std::string("OK"));
+  }
+  CHECK(updater.activated);
+  CHECK(bench.device->take_request() == osc::Request::Apply);
+}
+
+TEST(a_hello_counts_as_sent_again_only_right_after_itself) {
+  Bench bench;
+  bench.device->opened(1, Transport::Serial, bench.now);
+  auto conn = [](const std::string& answer) {
+    const std::size_t at = answer.find("conn=");
+    return answer.substr(at + 5, answer.find(' ', at) - at - 5);
+  };
+  auto hello = [&](const char* line) {
+    bench.device->receive(1, line, bench.now);
+    const auto lines = bench.lines(1);
+    std::string text;
+    for (const std::string& field : lines.back().fields) text += field + " ";
+    return text;
+  };
+  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("1"));
+  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("1"));
+  bench.device->receive(1, "A1", bench.now);
+  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("2"));
+  bench.device->receive(1, "N1", bench.now);
+  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("3"));
+  CHECK_EQ(hello("C2 HELLO 2").rfind("ERR unsupported", 0), std::size_t(0));
+  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("4"));
+}
+
+TEST(start_acknowledges_every_event_before_its_number) {
+  Bench bench;
+  configure(bench, {"IN 4"});
+  for (int i = 0; i < 3; ++i) {
+    bench.now += 10;
+    bench.device->edge(4, i % 2 == 0 ? osc::Level::Low : osc::Level::High, bench.now);
+    bench.device->poll(bench.now);
+  }
+  bench.ask(1, "HELLO 1");
+  CHECK(texts(bench.say(1, "START from=3")).back() == "E3 IN 4 L 1000030");
+  // A new session from 1 starts at the first not acknowledged: E3.
+  bench.ask(1, "HELLO 1 x=1");
+  const auto again = texts(bench.say(1, "START from=1"));
+  CHECK(again.size() == 3);
+  CHECK(again.back() == "E3 IN 4 L 1000030");
+}
+
+TEST(a_new_configuration_releases_by_ascending_output) {
+  Bench bench;
+  bench.hardware.levels[4] = osc::Level::Low;
+  configure(bench, {"IN 4", "OUT 7", "OUT 5", "LINK 4 7 when=L set=L", "LINK 4 5 when=L set=L"});
+  const auto held = texts(bench.say(1, "START from=1"));
+  CHECK(held.size() == 4);
+  CHECK(held[2] == "E1 LINK 7 held 1000000");
+  CHECK(held[3] == "E2 LINK 5 held 1000000");
+  const std::string number = std::to_string(bench.next);
+  CHECK(texts(bench.say(1, "CFG CLEAR")) ==
+        (std::vector<std::string>{"R" + number + " OK", "E3 LINK 5 released 1000000",
+                                  "E4 LINK 7 released 1000000"}));
+}
+
+TEST(a_link_whose_input_line_changed_starts_afresh) {
+  Bench bench;
+  configure(bench, {"IN 4", "OUT 5", "LINK 4 5 when=L set=L"});
+  bench.ask(1, "START from=1");
+  bench.device->edge(4, osc::Level::Low, bench.now);
+  bench.device->poll(bench.now);
+  bench.hardware.levels[4] = osc::Level::High;
+  bench.device->edge(4, osc::Level::High, bench.now);
+  bench.device->poll(bench.now);
+  bench.lines(1);  // IN L, LINK held, IN H: the latch holds.
+  bench.ask(1, "CFG BEGIN");
+  bench.ask(1, "CFG IN 4 pull=up");
+  bench.ask(1, "CFG OUT 5");
+  bench.ask(1, "CFG LINK 4 5 when=L set=L");
+  const auto end = texts(bench.say(1, "CFG END"));
+  CHECK(end.size() == 2);
+  CHECK(end.back() == "E4 LINK 5 released 1000000");
+}
+
+TEST(auth_without_a_key_is_auth_required_even_while_busy) {
+  osc::Features features;
+  features.bootloader = true;
+  Bench bench(features);
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  bench.nonce(1);
+  CHECK_EQ(bench.ask(1, "BOOTLOADER proof=" + std::string(64, '0')), std::string("ERR auth_failed"));
+  CHECK_EQ(bench.ask(1, "AUTH hmac"), std::string("ERR busy"));
+  CHECK(bench.device->clear_key());
+  CHECK_EQ(bench.ask(1, "AUTH hmac"), std::string("ERR auth_required"));
+}
+
+TEST(n_beyond_the_last_event_is_ignored) {
+  Bench bench;
+  configure(bench, {"IN 4"});
+  bench.ask(1, "START from=1");
+  bench.device->edge(4, osc::Level::Low, bench.now);
+  bench.device->poll(bench.now);
+  CHECK_EQ(bench.lines(1).size(), std::size_t(1));
+  bench.device->receive(1, "N2", bench.now);
+  CHECK(bench.lines(1).empty());
+  bench.device->receive(1, "N1", bench.now);
+  CHECK_EQ(bench.lines(1).size(), std::size_t(1));
+}
+
+TEST(n_beyond_the_last_event_does_not_restart_the_second) {
+  Bench bench;
+  configure(bench, {"IN 4"});
+  bench.ask(1, "START from=1");
+  bench.device->edge(4, osc::Level::Low, bench.now);
+  bench.device->poll(bench.now);
+  bench.lines(1);
+  bench.device->receive(1, "N5", bench.now + 900'000);
+  bench.device->poll(bench.now + kSecond);
+  CHECK_EQ(bench.lines(1).size(), std::size_t(1));
+}
+
+TEST(an_update_under_way_ends_with_its_connection) {
+  osc::fakes::MemoryUpdater updater(4096, 128);
+  osc::Features features;
+  features.updater = &updater;
+  Bench bench(features);
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  const std::string sha = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+  const std::string nonce = bench.nonce(1);
+  CHECK_EQ(bench.ask(1, "UPDATE BEGIN size=3 sha256=" + sha + " proof=" +
+                            bench.proof(nonce, "UPDATE " + sha + "\n")),
+           std::string("OK chunk=128"));
+  CHECK_EQ(updater.image.size(), std::size_t(3));
+  bench.device->closed(1, bench.now);
+  CHECK(updater.image.empty());
+}

@@ -75,22 +75,28 @@ Device::Answer Device::configure(const std::vector<std::string>& words, Micros n
     return Answer{{}, make({"OK"})};
   }
   if (what == "END") {
-    if (!collecting_) return err("not_configured");
-    Config config = std::move(*collecting_);
-    collecting_.reset();
-    const char* spoiled = spoiled_;
-    spoiled_ = nullptr;
-    if (spoiled != nullptr) return err(spoiled);
     bool save = false;
+    bool malformed = false;
     for (std::size_t i = 2; i < words.size(); ++i) {
       std::string_view key, value;
-      if (!text::key_value(words[i], key, value)) return err("bad_args");
-      if (key == "save") {
-        if (value != "0" && value != "1") return err("bad_args");
+      if (!text::key_value(words[i], key, value)) {
+        malformed = true;
+      } else if (key == "save") {
+        if (value != "0" && value != "1") malformed = true;
         save = value == "1";
       }
     }
+    // The general order of section 2: unsupported, not_configured,
+    // bad_args; a refused line's code before the checks of the whole.
+    std::optional<Config> collected = std::move(collecting_);
+    collecting_.reset();
+    const char* spoiled = spoiled_;
+    spoiled_ = nullptr;
     if (save && !features_.persist) return err("unsupported");
+    if (!collected) return err("not_configured");
+    Config config = std::move(*collected);
+    if (spoiled != nullptr) return err(spoiled);
+    if (malformed) return err("bad_args");
     if (const char* problem = check(config)) return err(problem);
     config.cfg = text::hex(Sha256::of(canonical(config)).data(), 8);
     if (save && !storage_.save("cfg", canonical(config))) return err("storage");
@@ -170,7 +176,7 @@ const char* Device::add_line(Config& config, const std::vector<std::string>& wor
     config.outputs.erase(std::remove_if(config.outputs.begin(), config.outputs.end(),
                                         [id](const Output& o) { return o.pin == id; }),
                          config.outputs.end());
-    config.outputs.push_back(Output{id, init, safe.value_or(init), init});
+    config.outputs.push_back(Output{id, init, safe.value_or(init), init, 0});
   } else if (what == "LINK") {
     uint8_t in = 0, out = 0;
     if (words.size() < 3 || !text::parse_pin(words[1], in) || !text::parse_pin(words[2], out) ||
@@ -200,6 +206,9 @@ const char* Device::add_line(Config& config, const std::vector<std::string>& wor
     }
     if (!has_when || !has_set) return "bad_args";
     if (pin(in) == nullptr || pin(out) == nullptr) return "no_such_pin";
+    // The specification sets no limit; memory does (a line costs a
+    // little, and the checks of the whole grow with the square).
+    if (config.links.size() >= kMaxLinks) return "too_long";
     config.links.push_back(link);
   } else if (what == "WATCHDOG") {
     uint64_t ms = 0;
@@ -310,10 +319,9 @@ void Device::apply(Config config, Micros now) {
     const Output* before = old_output(output.pin);
     return before != nullptr && before->safe == output.safe;
   };
-  auto held_before = [&old](uint8_t pin) {
-    return std::any_of(old.links.begin(), old.links.end(),
-                       [pin](const Link& l) { return l.output == pin && l.holding; });
-  };
+  std::array<bool, 129> was_held{};
+  for (const Output& output : old.outputs) was_held[output.pin] = output.holders > 0;
+  auto held_before = [&was_held](uint8_t pin) { return was_held[pin]; };
 
   // Pins no longer used float again.
   for (const Input& input : old.inputs) {
@@ -380,6 +388,7 @@ void Device::apply(Config config, Micros now) {
   }
 
   config_ = std::move(config);
+  index_outputs();
   for (std::size_t i = 0; i < config_.outputs.size(); ++i) {
     const Output& output = config_.outputs[i];
     const Output* before = old_output(output.pin);
@@ -461,7 +470,7 @@ Device::Answer Device::release_outputs(const std::vector<std::string>& words, Mi
     if (!held_output(id)) continue;
     // Latches let go; what a switch holds stays held.
     for (Link& link : config_.links) {
-      if (link.output == id && link.latch) link.holding = false;
+      if (link.output == id && link.latch) set_holding(link, false);
     }
     if (held_output(id)) continue;
     drive(*output(id));
@@ -503,22 +512,38 @@ Device::Input* Device::input(uint8_t pin) {
 }
 
 Device::Output* Device::output(uint8_t pin) {
-  for (Output& o : config_.outputs) {
-    if (o.pin == pin) return &o;
-  }
-  return nullptr;
+  if (pin >= output_at_.size() || output_at_[pin] < 0) return nullptr;
+  return &config_.outputs[static_cast<std::size_t>(output_at_[pin])];
 }
 
 const Device::Output* Device::output(uint8_t pin) const {
-  for (const Output& o : config_.outputs) {
-    if (o.pin == pin) return &o;
-  }
-  return nullptr;
+  if (pin >= output_at_.size() || output_at_[pin] < 0) return nullptr;
+  return &config_.outputs[static_cast<std::size_t>(output_at_[pin])];
 }
 
 bool Device::held_output(uint8_t pin) const {
-  return std::any_of(config_.links.begin(), config_.links.end(),
-                     [pin](const Link& l) { return l.output == pin && l.holding; });
+  const Output* o = output(pin);
+  return o != nullptr && o->holders > 0;
+}
+
+void Device::set_holding(Link& link, bool holding) {
+  if (link.holding == holding) return;
+  link.holding = holding;
+  if (Output* o = output(link.output)) {
+    o->holders = static_cast<uint16_t>(holding ? o->holders + 1 : o->holders - 1);
+  }
+}
+
+void Device::index_outputs() {
+  output_at_.fill(-1);
+  for (std::size_t i = 0; i < config_.outputs.size(); ++i) {
+    config_.outputs[i].holders = 0;
+    output_at_[config_.outputs[i].pin] = static_cast<int16_t>(i);
+  }
+  for (const Link& link : config_.links) {
+    if (!link.holding) continue;
+    if (Output* o = output(link.output)) ++o->holders;
+  }
 }
 
 Level Device::level_of(const Output& o) const {
@@ -533,6 +558,10 @@ void Device::drive(const Output& o) {
 void Device::edge(uint8_t pin, Level level, Micros at) {
   Input* target = input(pin);
   if (target == nullptr) return;
+  // A change due before this edge was stable long enough: reported first,
+  // so a pulse that reaches the core whole is not lost. One due now waits
+  // for `poll`, which reports changes of the same instant by pin.
+  settle(at, false, at);
   const Micros previous_edge = target->last_edge;
   target->raw = level;
   target->last_edge = at;
@@ -551,7 +580,21 @@ void Device::edge(uint8_t pin, Level level, Micros at) {
     if (!resumed) target->first_edge = at;
     target->bounced = false;
   }
-  if (target->debounce_us == 0) commit(*target, at);
+}
+
+void Device::settle(Micros before, bool inclusive, Micros now) {
+  std::vector<std::pair<Micros, std::size_t>> due;
+  for (std::size_t i = 0; i < config_.inputs.size(); ++i) {
+    const Input& input = config_.inputs[i];
+    if (!input.pending) continue;
+    const Micros at = input.last_edge + input.debounce_us;
+    if (at < before || (inclusive && at == before)) due.emplace_back(at, i);
+  }
+  std::sort(due.begin(), due.end(), [this](const auto& a, const auto& b) {
+    if (a.first != b.first) return a.first < b.first;
+    return config_.inputs[a.second].pin < config_.inputs[b.second].pin;
+  });
+  for (const auto& [at, i] : due) commit(config_.inputs[i], now);
 }
 
 void Device::commit(Input& in, Micros now) {
@@ -566,9 +609,9 @@ void Device::commit(Input& in, Micros now) {
     if (link.input != in.pin) continue;
     const bool was = held_output(link.output);
     if (in.reported == link.when) {
-      link.holding = true;
+      set_holding(link, true);
     } else if (!link.latch) {
-      link.holding = false;
+      set_holding(link, false);
     } else {
       continue;
     }

@@ -22,6 +22,7 @@
 
 #pragma once
 
+#include <array>
 #include <cstdint>
 #include <deque>
 #include <map>
@@ -131,6 +132,9 @@ struct Features {
   bool bootloader = false;
 };
 
+/// Whether every word of `words` from `from` on is a `key=value` field.
+bool only_fields(const std::vector<std::string>& words, std::size_t from);
+
 class Device {
  public:
   /// The protocol version the device speaks.
@@ -148,6 +152,11 @@ class Device {
   static constexpr uint32_t kMaxWatchdogMs = 600000;
   static constexpr uint32_t kMaxDebounce = 1'000'000;
   static constexpr std::size_t kMaxName = 32;
+  /// `CFG LINK` lines one configuration takes (the specification sets no
+  /// limit; beyond it `too_long`).
+  static constexpr std::size_t kMaxLinks = 128;
+  /// Bytes of an image hashed in one step of `poll`.
+  static constexpr std::size_t kHashStep = 4096;
 
   Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware, Storage& storage,
          Features features = {});
@@ -219,6 +228,9 @@ class Device {
   bool has_key() const { return has_key_; }
 
  private:
+  /// The host tests reach inside, e.g. to the last event numbers.
+  friend struct DeviceTestAccess;
+
   struct Connection {
     ConnId id;
     Transport transport;
@@ -245,6 +257,8 @@ class Device {
     Level safe;
     /// What the output takes while no link holds it.
     Level wanted;
+    /// The links holding it now.
+    uint16_t holders;
   };
   struct Link {
     uint8_t input;
@@ -271,6 +285,8 @@ class Device {
   struct Answer {
     std::vector<Line> data;
     Line final;
+    /// The response comes later, from `poll` (an image checked in steps).
+    bool deferred = false;
   };
   /// The proof a command carried, and the nonce it used up.
   struct Proof {
@@ -287,6 +303,15 @@ class Device {
     uint32_t chunk = 0;
     Digest sha{};
     std::vector<bool> blocks;
+    /// `END` or `APPLY` hashing the image in steps, to answer `number` on
+    /// `conn` once done.
+    bool hashing = false;
+    bool applying = false;
+    ConnId conn = 0;
+    uint32_t number = 0;
+    uint32_t hashed = 0;
+    bool read_failed = false;
+    Sha256 progress;
   };
 
   Connection* connection(ConnId conn);
@@ -328,6 +353,13 @@ class Device {
   Output* output(uint8_t pin);
   const Output* output(uint8_t pin) const;
   bool held_output(uint8_t pin) const;
+  void set_holding(Link& link, bool holding);
+  /// Rebuilds `output_at_` and the outputs' `holders` from the links.
+  void index_outputs();
+  /// Reports the changes of inputs due before `before` (`inclusive`: at it
+  /// too), by the time they were due and then by pin; links switch at
+  /// `now`.
+  void settle(Micros before, bool inclusive, Micros now);
   Level level_of(const Output& output) const;
   void drive(const Output& output);
   void commit(Input& input, Micros now);
@@ -346,7 +378,15 @@ class Device {
   bool save_settings(const std::vector<std::string>& values);
   int setting_index(std::string_view key) const;
   void drop_update();
-  bool image_matches();
+  /// Starts hashing the image for `END` or `APPLY`; answers at once if
+  /// one step does it.
+  Answer start_hashing(bool applying, Micros now);
+  /// Hashes the next step of the image; `true` once all is hashed.
+  bool hash_step();
+  /// The response to `END` or `APPLY` once the image is hashed.
+  Answer finish_hashing(Micros now);
+  /// The number of the command being carried out.
+  uint32_t current_number_ = 0;
 
   Identity identity_;
   std::vector<PinInfo> pins_;
@@ -377,6 +417,8 @@ class Device {
   std::vector<std::string> last_lines_;
 
   Config config_;
+  /// Where each pin's output is in `config_.outputs`, −1 for none.
+  std::array<int16_t, 129> output_at_;
   std::optional<Config> collecting_;
   /// The error of the first configuration line refused while collecting,
   /// which spoils the collection.

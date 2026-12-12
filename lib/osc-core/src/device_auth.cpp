@@ -70,16 +70,22 @@ bool Device::save_settings(const std::vector<std::string>& values) {
 
 Device::Answer Device::list_settings(const std::vector<std::string>& words) const {
   if (features_.settings.empty()) return Answer{{}, make({"ERR", "unsupported"})};
-  if (words.size() > 2) return Answer{{}, make({"ERR", "bad_args"})};
+  // At most one argument, a key (which has no `=`); fields are ignored.
+  std::vector<std::string> arguments;
+  for (std::size_t i = 1; i < words.size(); ++i) {
+    if (words[i].find('=') == std::string::npos) arguments.push_back(words[i]);
+  }
+  if (arguments.size() > 1) return Answer{{}, make({"ERR", "bad_args"})};
+  const bool one = arguments.size() == 1;
   Answer answer{{}, make({"OK"})};
   for (std::size_t i = 0; i < features_.settings.size(); ++i) {
     const Setting& setting = features_.settings[i];
-    if (words.size() == 2 && setting.key != words[1]) continue;
+    if (one && setting.key != arguments[0]) continue;
     Line line;
     line.fields = describe_setting(setting, stored_[i], stored_[i] != in_force_[i], line.quoted);
     answer.data.push_back(std::move(line));
   }
-  if (words.size() == 2 && answer.data.empty()) return Answer{{}, make({"ERR", "no_such_setting"})};
+  if (one && answer.data.empty()) return Answer{{}, make({"ERR", "no_such_setting"})};
   return answer;
 }
 
@@ -148,7 +154,8 @@ Device::Answer Device::set(const std::vector<std::string>& words, Micros now) {
     if (set_spoiled_ == nullptr) set_spoiled_ = code;
     return err(code);
   };
-  if (words.size() != 2) return refuse("bad_args");
+  // The argument `key=value`; unknown fields after it are ignored.
+  if (words.size() < 2 || !only_fields(words, 2)) return refuse("bad_args");
   std::string_view key = words[1];
   std::string_view value;
   const bool has_value = text::key_value(words[1], key, value);
@@ -278,16 +285,59 @@ void Device::drop_update() {
   update_ = Update{};
 }
 
-bool Device::image_matches() {
-  Updater& updater = *features_.updater;
-  Sha256 sha;
-  uint8_t piece[256];
-  for (uint32_t offset = 0; offset < update_.size; offset += sizeof piece) {
-    const std::size_t size = std::min<std::size_t>(sizeof piece, update_.size - offset);
-    if (!updater.read(offset, piece, size)) return false;
-    sha.add(piece, size);
+Device::Answer Device::start_hashing(bool applying, Micros now) {
+  update_.hashing = true;
+  update_.applying = applying;
+  update_.conn = current_ != nullptr ? current_->id : 0;
+  update_.number = current_number_;
+  update_.hashed = 0;
+  update_.read_failed = false;
+  update_.progress = Sha256();
+  if (!hash_step()) {
+    Answer later;
+    later.deferred = true;
+    return later;
   }
-  return same_digest(sha.finish(), update_.sha);
+  return finish_hashing(now);
+}
+
+bool Device::hash_step() {
+  Updater& updater = *features_.updater;
+  uint8_t piece[256];
+  const uint32_t end = static_cast<uint32_t>(
+      std::min<uint64_t>(update_.size, static_cast<uint64_t>(update_.hashed) + kHashStep));
+  while (update_.hashed < end) {
+    const std::size_t size = std::min<std::size_t>(sizeof piece, end - update_.hashed);
+    if (!updater.read(update_.hashed, piece, size)) {
+      update_.read_failed = true;
+      return true;
+    }
+    update_.progress.add(piece, size);
+    update_.hashed += static_cast<uint32_t>(size);
+  }
+  return update_.hashed >= update_.size;
+}
+
+Device::Answer Device::finish_hashing(Micros now) {
+  auto err = [](const char* code) { return Answer{{}, make({"ERR", code})}; };
+  update_.hashing = false;
+  const bool right = !update_.read_failed && same_digest(update_.progress.finish(), update_.sha);
+  if (!update_.applying) {
+    if (!right) {
+      drop_update();
+      return err("update_failed");
+    }
+    update_.sealed = true;
+    return Answer{{}, make({"OK"})};
+  }
+  if (!right || !features_.updater->activate()) {
+    drop_update();
+    return err("update_failed");
+  }
+  update_ = Update{};
+  enter_safe_state(nullptr, now);
+  request_ = Request::Apply;
+  return Answer{{}, make({"OK"})};
 }
 
 Device::Answer Device::update(const std::vector<std::string>& words, Micros now) {
@@ -296,6 +346,10 @@ Device::Answer Device::update(const std::vector<std::string>& words, Micros now)
   Updater& updater = *features_.updater;
   if (words.size() < 2) return err("bad_args");
   const std::string& what = words[1];
+  // The image is being checked: nothing else until that is done.
+  if (update_.hashing && (what == "BEGIN" || what == "DATA" || what == "END" || what == "APPLY")) {
+    return err("busy");
+  }
   if (what == "BEGIN") {
     uint64_t size = 0;
     Digest sha{};
@@ -346,23 +400,16 @@ Device::Answer Device::update(const std::vector<std::string>& words, Micros now)
     if (!update_.on) return err("not_configured");
     if (update_.sealed) return Answer{{}, make({"OK"})};
     const bool complete = std::all_of(update_.blocks.begin(), update_.blocks.end(), [](bool b) { return b; });
-    if (!complete || !image_matches()) {
+    if (!complete) {
       drop_update();
       return err("update_failed");
     }
-    update_.sealed = true;
-    return Answer{{}, make({"OK"})};
+    return start_hashing(false, now);
   }
   if (what == "APPLY") {
     if (!update_.on || !update_.sealed) return err("not_configured");
-    if (!image_matches() || !updater.activate()) {
-      drop_update();
-      return err("update_failed");
-    }
-    update_ = Update{};
-    enter_safe_state(nullptr, now);
-    request_ = Request::Apply;
-    return Answer{{}, make({"OK"})};
+    // The SHA-256 of the image as written, once more.
+    return start_hashing(true, now);
   }
   return err("unknown_command");
 }

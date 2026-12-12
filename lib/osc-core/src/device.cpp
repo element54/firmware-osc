@@ -37,6 +37,17 @@ std::vector<std::string> split_words(std::string_view text) {
   return words;
 }
 
+}  // namespace
+
+bool only_fields(const std::vector<std::string>& words, std::size_t from) {
+  for (std::size_t i = from; i < words.size(); ++i) {
+    if (words[i].find('=') == std::string::npos) return false;
+  }
+  return true;
+}
+
+namespace {
+
 /// Commands that change nothing: sent again, they are answered afresh.
 bool read_only(const std::string& word) {
   return word == "INFO" || word == "CAPS" || word == "PINS" || word == "IO" || word == "SETTINGS" ||
@@ -53,6 +64,7 @@ Device::Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware,
       storage_(storage),
       features_(std::move(features)) {
   if (features_.buffer < kMinBuffer) features_.buffer = kMinBuffer;
+  output_at_.fill(-1);
   // Only settings a device may offer, each line fitting (section 4.8).
   std::vector<Setting> settings;
   for (Setting setting : features_.settings) {
@@ -226,7 +238,10 @@ void Device::receive(ConnId id, std::string_view text, Micros now) {
     if (is_info) respond(*conn, line.number, info_answer(now), false);
     return;
   }
-  // A valid line on the active connection.
+  // Lines of the device's own kinds (T, R, E, L) are no host's: a
+  // terminal echoing what the device sends must not keep the track
+  // powered. Only C, A and N lines are valid lines of the host.
+  if (!is_command && line.kind != Kind::Ack && line.kind != Kind::Nack) return;
   last_valid_ = now;
   switch (line.kind) {
     case Kind::Ack:
@@ -250,6 +265,9 @@ void Device::receive(ConnId id, std::string_view text, Micros now) {
     return;
   }
   hello_repeatable_ = false;
+  if (update_.hashing && update_.conn == id && update_.number == line.number) {
+    return;  // Until its final line is sent, the same number is dropped.
+  }
   if (has_last_ && line.number == last_number_) {
     // Sent again: answered again, not carried out again.
     if (read_only(last_words_[0])) {
@@ -265,11 +283,13 @@ void Device::receive(ConnId id, std::string_view text, Micros now) {
     return;
   }
   current_ = conn;
+  current_number_ = line.number;
   answering_ = true;
   Answer answer = command(line.fields, now);
   answering_ = false;
   current_ = nullptr;
   last_words_ = line.fields;
+  if (answer.deferred) return;
   // BYE may have left the connection inactive; its response still goes.
   respond(*conn, line.number, std::move(answer), true);
   // Events after the response, e.g. those a START asked for or a RELEASE
@@ -508,7 +528,8 @@ Device::Answer Device::start(const std::vector<std::string>& words, Micros now) 
 
 Device::Answer Device::set_name(const std::vector<std::string>& words) {
   if (!features_.persist) return Answer{{}, make({"ERR", "unsupported"})};
-  if (words.size() != 2) return Answer{{}, make({"ERR", "bad_args"})};
+  // One argument; unknown fields after it are ignored (section 2).
+  if (words.size() < 2 || !only_fields(words, 2)) return Answer{{}, make({"ERR", "bad_args"})};
   const std::string& name = words[1];
   for (char c : name) {
     const auto byte = static_cast<unsigned char>(c);
@@ -548,18 +569,15 @@ void Device::poll(Micros now) {
     resend_since_ = now;
     send_events(now);
   }
-  // Inputs by ascending pin, then the watchdog.
-  std::vector<std::size_t> due;
-  for (std::size_t i = 0; i < config_.inputs.size(); ++i) {
-    const Input& input = config_.inputs[i];
-    if (input.pending && now >= input.last_edge && now - input.last_edge >= input.debounce_us) {
-      due.push_back(i);
-    }
+  // An image checked in steps, so that ticks, links and the watchdog go on.
+  if (update_.hashing && hash_step()) {
+    const ConnId conn = update_.conn;
+    const uint32_t number = update_.number;
+    Answer answer = finish_hashing(now);
+    if (Connection* c = connection(conn)) respond(*c, number, std::move(answer), active_ == conn);
   }
-  std::sort(due.begin(), due.end(), [this](std::size_t a, std::size_t b) {
-    return config_.inputs[a].pin < config_.inputs[b].pin;
-  });
-  for (std::size_t i : due) commit(config_.inputs[i], now);
+  // Inputs by ascending pin, then the watchdog.
+  settle(now, true, now);
   if (!outputs_safe_ && !config_.outputs.empty() &&
       now - last_valid_ >= static_cast<Micros>(config_.watchdog_ms) * 1000) {
     enter_safe_state("watchdog", now);
@@ -577,6 +595,12 @@ void Device::poll(Micros now) {
 
 void Device::push_event(std::string text, Micros now, bool safe) {
   const std::size_t places = features_.buffer;
+  if (last_seq_ == 0xFFFFFFFFu) {
+    // Every number is given: dropped and counted until the restart the
+    // device asked for (section 2).
+    ++lost_;
+    return;
+  }
   if (safe) {
     // The place kept for SAFE, ahead of a LOST that waits.
     if (buffer_.size() < places) {
@@ -597,7 +621,7 @@ void Device::push_event(std::string text, Micros now, bool safe) {
 }
 
 void Device::buffer_lost(Micros now) {
-  if (lost_ == 0 || buffer_.size() + 1 >= features_.buffer) return;
+  if (lost_ == 0 || buffer_.size() + 1 >= features_.buffer || last_seq_ == 0xFFFFFFFFu) return;
   buffer_.push_back(
       Event{++last_seq_, "LOST " + std::to_string(lost_) + " " + std::to_string(now), lost_});
   lost_ = 0;
