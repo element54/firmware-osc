@@ -66,4 +66,6 @@ good. During a session over Bluetooth LE, Wi-Fi is off instead.
 
 On the Pico 2 W, Bluetooth shares core 0 with Wi-Fi, and trying to join the
 stored network blocks that core for up to 20 seconds; so while a Bluetooth
-host is connected, the controller does not try the network again.
+host is connected, the controller does not try the network again. While it
+blocks, the Bluetooth stack still runs: a host may connect then, but over a
+radio that a session has switched off its connection is refused at once.

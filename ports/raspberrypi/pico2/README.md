@@ -65,7 +65,11 @@ nobody else reaches the controller to stop a race: over USB Wi-Fi and
 Bluetooth LE are off, over TCP Bluetooth LE, over Bluetooth LE Wi-Fi.
 30 seconds after the session ends (`BYE`, the connection broke) they come
 back, so the same host can return; joining the network again then takes a
-few seconds. Radios left out of `radios` stay off. TCP takes two
+few seconds and blocks core 0, Bluetooth LE and the button with it, for up
+to 20 seconds (Arduino-Pico's Wi-Fi joins only blocking, and gives up on a
+network once its time-out runs out, so a shorter one would lose slow
+networks). A connection over a radio that is off is refused, also one that
+Bluetooth LE takes while core 0 is blocked. Radios left out of `radios` stay off. TCP takes two
 connections at once (a third closes the oldest one that is not active),
 Bluetooth LE two links, so a host can ask `INFO` while another holds the
 controller.
