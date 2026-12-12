@@ -86,8 +86,10 @@ Device::Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware,
 // Start
 
 void Device::begin(Micros now) {
-  last_valid_ = now;
+  last_count_ = now;
   last_tick_ = now;
+  // Every power-up starts in the safe state (section 4.6): no session.
+  outputs_safe_ = true;
   std::string stored;
   if (storage_.load("name", stored) && stored.size() <= kMaxName) name_ = stored;
   if (storage_.load("key", stored) && text::parse_hex(stored, key_, sizeof key_)) has_key_ = true;
@@ -116,16 +118,15 @@ void Device::begin(Micros now) {
   while (start < stored.size()) {
     const std::size_t end = stored.find('\n', start);
     if (end == std::string::npos) break;
-    if (add_line(config, split_words(std::string_view(stored).substr(start, end - start))) !=
-        nullptr) {
+    if (add_line(config, split_words(std::string_view(stored).substr(start, end - start)),
+                 true) != nullptr) {
       return;  // A configuration that no longer fits is not used.
     }
     start = end + 1;
   }
   if (check(config) != nullptr) return;
-  // Started so: safe, and the host learns it (section 4.6).
+  // Started safe, and with an output the host learns it (section 4.6).
   if (!config.outputs.empty()) push_event("SAFE " + std::to_string(now) + " power", now, true);
-  outputs_safe_ = true;
   apply(std::move(config), now);
 }
 
@@ -159,7 +160,8 @@ void Device::closed(ConnId conn, Micros now) {
 }
 
 void Device::end_active(Micros) {
-  // What the session collected is gone; it may still be resumed.
+  // What the connection collected is gone; the session may still be
+  // resumed.
   active_.reset();
   events_on_ = false;
   hello_repeatable_ = false;
@@ -179,11 +181,23 @@ void Device::begin_afresh() {
   drop_update();
 }
 
+void Device::expire(Micros now) {
+  // The watchdog, at most kSessionFor and counting from the same line,
+  // struck first where there is anything to report (section 4.6).
+  log("warn", "no word from the host for 60 s: session ended");
+  enter_safe_state(nullptr, now);
+  session_.clear();
+  kept_.clear();
+  end_active(now);
+}
+
+bool Device::expired(Micros now) const {
+  return !session_.empty() && now - last_count_ >= kSessionFor;
+}
+
 std::optional<Transport> Device::holder() const {
-  if (!active_) return std::nullopt;
-  const Connection* c = connection(*active_);
-  if (c == nullptr) return std::nullopt;
-  return c->transport;
+  if (session_.empty()) return std::nullopt;
+  return session_transport_;
 }
 
 std::optional<ConnId> Device::oldest_inactive(Transport transport) const {
@@ -193,8 +207,8 @@ std::optional<ConnId> Device::oldest_inactive(Transport transport) const {
   return std::nullopt;
 }
 
-bool Device::held(Micros now) const {
-  return active_.has_value() && now - last_valid_ < kHeldFor;
+bool Device::in_touch(Micros now) const {
+  return !session_.empty() && active_.has_value() && now - last_count_ < kInTouchFor;
 }
 
 std::string Device::take_output(ConnId conn) {
@@ -221,6 +235,10 @@ Request Device::take_request() {
 // Lines
 
 void Device::receive(ConnId id, std::string_view text, Micros now) {
+  if (connection(id) == nullptr) return;
+  // A session whose time is up ends before the line is read (watchdog
+  // first, section 4.6).
+  if (expired(now)) poll(now);
   Connection* conn = connection(id);
   if (conn == nullptr) return;
   if (!text.empty() && text.back() == '\r') text.remove_suffix(1);
@@ -235,22 +253,32 @@ void Device::receive(ConnId id, std::string_view text, Micros now) {
   if (active_ != id) {
     // Not active: HELLO and INFO only (section 3).
     if (is_hello) hello(*conn, line, content, now);
-    if (is_info) respond(*conn, line.number, info_answer(now), false);
+    if (is_info) respond(*conn, line.number, info_answer(), false);
     return;
   }
   // Lines of the device's own kinds (T, R, E, L) are no host's: a
   // terminal echoing what the device sends must not keep the track
   // powered. Only C, A and N lines are valid lines of the host.
   if (!is_command && line.kind != Kind::Ack && line.kind != Kind::Nack) return;
-  last_valid_ = now;
+  if (is_hello) {
+    // Counts only if answered OK.
+    hello(*conn, line, content, now);
+    return;
+  }
+  // A line that counts (section 2): all but INFO, which any program on a
+  // serial link may send. It feeds the watchdog, keeps the session, ends
+  // the HELLO sent again and forgets a kept id.
+  if (!is_info) {
+    last_count_ = now;
+    hello_repeatable_ = false;
+    kept_.clear();
+  }
   switch (line.kind) {
     case Kind::Ack:
-      hello_repeatable_ = false;
       acknowledge(line.number, now);
       send_events(now);
       return;
     case Kind::Nack:
-      hello_repeatable_ = false;
       if (events_on_ && line.number > acked_ && line.number <= last_seq_) {
         sent_upto_ = std::min(sent_upto_, line.number - 1);
         resend_since_ = now;
@@ -260,11 +288,6 @@ void Device::receive(ConnId id, std::string_view text, Micros now) {
     case Kind::Command: break;
     default: return;  // Not for the device.
   }
-  if (is_hello) {
-    hello(*conn, line, content, now);
-    return;
-  }
-  hello_repeatable_ = false;
   if (update_.hashing && update_.conn == id && update_.number == line.number) {
     return;  // Until its final line is sent, the same number is dropped.
   }
@@ -330,11 +353,11 @@ Device::Answer Device::hello_answer() const {
   return Answer{{}, std::move(final)};
 }
 
-Device::Answer Device::info_answer(Micros now) const {
+Device::Answer Device::info_answer() const {
   Line final = make({"OK", std::string("proto=") + kProto, "fw=" + identity_.firmware,
                      "board=" + identity_.board, "uid=" + identity_.uid, "name=" + name_,
                      "boot=" + text::hex(identity_.boot, 8), "conn=" + std::to_string(conn_count_),
-                     outputs_safe_ ? "safe=1" : "safe=0", held(now) ? "held=1" : "held=0"});
+                     outputs_safe_ ? "safe=1" : "safe=0", held() ? "held=1" : "held=0"});
   final.quoted.assign(final.fields.size(), false);
   final.quoted[5] = true;
   return Answer{{}, std::move(final)};
@@ -344,13 +367,14 @@ void Device::hello(Connection& conn, const Line& line, std::string_view content,
   const ConnId id = conn.id;
   const bool on_active = active_ == id;
   if (on_active && hello_repeatable_ && content == hello_line_) {
-    // Sent again (section 4.1): the same session and conn, nothing changes.
+    // Sent again (section 4.1): the same session and conn, nothing else
+    // changes; a line that counts all the same, which keeps a kept id.
+    last_count_ = now;
     respond(conn, line.number, hello_answer(), false);
     return;
   }
   auto refuse = [&](std::vector<std::string> fields) {
-    // A refused HELLO changes nothing, but it is no HELLO sent again.
-    if (on_active) hello_repeatable_ = false;
+    // A refused HELLO changes nothing and is no line that counts.
     respond(conn, line.number, Answer{{}, make(std::move(fields))}, false);
   };
   const std::vector<std::string>& words = line.fields;
@@ -373,9 +397,21 @@ void Device::hello(Connection& conn, const Line& line, std::string_view content,
       resuming = true;
     }
   }
-  if (resuming && (session_.empty() || resume != session_)) return refuse({"ERR", "no_session"});
+  if (resuming) {
+    // The current id, or the one kept since the last resume.
+    if (session_.empty() || (resume != session_ && resume != kept_)) {
+      return refuse({"ERR", "no_session"});
+    }
+    if (resume == session_) kept_ = session_;
+  } else if (!session_.empty()) {
+    // One session at a time: nobody takes the device over (section 3).
+    return refuse({"ERR", "held"});
+  } else {
+    kept_.clear();
+  }
 
-  // Valid: this connection takes over and begins afresh.
+  // Valid: the session begins or goes on here, under a new id, and the
+  // connection begins afresh.
   conn_count_ = conn_count_ == 0xFFFFFFFFu ? 1 : conn_count_ + 1;
   uint8_t bytes[8];
   hardware_.random(bytes, sizeof bytes);
@@ -394,12 +430,14 @@ void Device::hello(Connection& conn, const Line& line, std::string_view content,
   Connection* self = connection(id);
   if (self == nullptr) return;
   active_ = self->id;
+  session_transport_ = self->transport;
   begin_afresh();
   self->need_checksum = line.has_checksum;
   hello_line_ = std::string(content);
   hello_repeatable_ = true;
-  last_valid_ = now;
-  if (!resuming) enter_safe_state("hello", now);
+  // A device without a session is safe (section 4.6): a new one begins
+  // so, a resumed one leaves the outputs as they are.
+  last_count_ = now;
   respond(*self, line.number, hello_answer(), false);
 }
 
@@ -427,7 +465,7 @@ Device::Answer Device::command(const std::vector<std::string>& words, Micros now
     break;
   }
   const std::string& word = words[0];
-  if (word == "INFO") return info_answer(now);
+  if (word == "INFO") return info_answer();
   if (word == "CAPS") return caps();
   if (word == "PINS") return pins();
   if (word == "CFG") return configure(words, now);
@@ -441,6 +479,7 @@ Device::Answer Device::command(const std::vector<std::string>& words, Micros now
     ++byes_;
     enter_safe_state("bye", now);
     session_.clear();
+    kept_.clear();
     end_active(now);
     return ok();
   }
@@ -580,11 +619,13 @@ void Device::poll(Micros now) {
   // Inputs by ascending pin, then the watchdog.
   settle(now, true, now);
   if (!outputs_safe_ && !config_.outputs.empty() &&
-      now - last_valid_ >= static_cast<Micros>(config_.watchdog_ms) * 1000) {
+      now - last_count_ >= static_cast<Micros>(config_.watchdog_ms) * 1000) {
     enter_safe_state("watchdog", now);
     ++watchdog_strikes_;
     log("warn", "no word from the host: outputs safe");
   }
+  // Then the session's expiry, counting from the same line (section 4.1).
+  if (expired(now)) expire(now);
   send_events(now);
   if (active_ && now - last_tick_ >= kTickEvery) {
     last_tick_ = now;

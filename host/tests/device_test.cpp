@@ -177,7 +177,13 @@ TEST(cfg_is_the_sha256_of_the_canonical_form) {
   CHECK(bench.storage.values.count("cfg") == 0);
 }
 
-TEST(only_hello_makes_a_connection_active_and_takes_over) {
+/// The session id of a HELLO's response.
+std::string session_of(const std::string& answer) {
+  const std::size_t at = answer.find("session=");
+  return at == std::string::npos ? std::string() : answer.substr(at + 8, 16);
+}
+
+TEST(only_a_resume_moves_the_session_to_another_connection) {
   Bench bench;
   osc::Device& device = *bench.device;
   device.opened(1, Transport::Serial, bench.now);
@@ -188,21 +194,42 @@ TEST(only_hello_makes_a_connection_active_and_takes_over) {
   // Anything but HELLO and INFO is dropped while not active.
   CHECK(bench.say(2, "PING").empty());
   CHECK_EQ(bench.say(2, "INFO").size(), std::size_t(1));
-  CHECK(bench.ask(2, "HELLO 1").rfind("OK ", 0) == 0);
+  std::string id = session_of(bench.ask(2, "HELLO 1"));
   CHECK(device.holder() == Transport::Tcp);
+  // No takeover: a HELLO elsewhere is refused and changes nothing.
+  CHECK_EQ(bench.ask(1, "HELLO 1"), std::string("ERR held"));
+  CHECK(device.active() == ConnId{2});
   CHECK(device.take_ended().empty());
-  // Serial takes over: the TCP connection is ended.
-  CHECK(bench.ask(1, "HELLO 1").rfind("OK ", 0) == 0);
+  // A resume over serial moves the session: the TCP connection is ended.
+  id = session_of(bench.ask(1, "HELLO 1 resume=" + id));
   CHECK(device.holder() == Transport::Serial);
   CHECK(device.take_ended() == std::vector<ConnId>{2});
   CHECK(bench.say(2, "INFO").empty());  // Gone for the device.
-  // Bluetooth LE takes over: the serial link stays open, not active.
-  CHECK(bench.ask(3, "HELLO 1").rfind("OK ", 0) == 0);
+  // A resume over Bluetooth LE: the serial link stays open, not active.
+  CHECK(bench.ask(3, "HELLO 1 resume=" + id).rfind("OK ", 0) == 0);
   CHECK(device.take_ended().empty());
   CHECK(device.holder() == Transport::Ble);
   CHECK_EQ(bench.say(1, "INFO").size(), std::size_t(1));
-  // BYE leaves nobody active.
+  // BYE ends the session.
   CHECK_EQ(bench.ask(3, "BYE"), std::string("OK"));
+  CHECK(!device.holder().has_value());
+  CHECK(!device.held());
+}
+
+TEST(the_holder_outlives_a_broken_connection_until_the_session_ends) {
+  // The radios stay as the session wants them while its host may resume.
+  Bench bench;
+  osc::Device& device = *bench.device;
+  device.opened(1, Transport::Tcp, bench.now);
+  bench.ask(1, "HELLO 1");
+  device.closed(1, bench.now);
+  CHECK(!device.active().has_value());
+  CHECK(device.held());
+  CHECK(device.holder() == Transport::Tcp);
+  device.poll(bench.now + osc::Device::kSessionFor - 1);
+  CHECK(device.holder() == Transport::Tcp);
+  device.poll(bench.now + osc::Device::kSessionFor);
+  CHECK(!device.held());
   CHECK(!device.holder().has_value());
 }
 
@@ -221,16 +248,28 @@ TEST(the_oldest_inactive_connection_makes_room) {
   CHECK(!device.oldest_inactive(Transport::Tcp).has_value());
 }
 
-TEST(a_host_holds_the_device_for_2_s_after_its_last_line) {
+TEST(a_host_is_in_touch_for_2_s_after_its_last_line_that_counts) {
   Bench bench;
   osc::Device& device = *bench.device;
   device.opened(1, Transport::Tcp, bench.now);
-  CHECK(!device.held(bench.now));
+  device.opened(2, Transport::Tcp, bench.now);
+  CHECK(!device.in_touch(bench.now));
   bench.ask(1, "HELLO 1");
-  CHECK(device.held(bench.now + 2 * kSecond - 1));
-  CHECK(!device.held(bench.now + 2 * kSecond));
+  CHECK(device.in_touch(bench.now + 2 * kSecond - 1));
+  CHECK(!device.in_touch(bench.now + 2 * kSecond));
+  // INFO, also on the active connection, and a refused HELLO count for
+  // nothing.
+  bench.now += kSecond;
+  bench.ask(1, "INFO");
+  bench.ask(1, "HELLO 2");
+  bench.ask(2, "HELLO 1");
+  CHECK(!device.in_touch(bench.now + kSecond));
+  bench.ask(1, "PING");
+  CHECK(device.in_touch(bench.now + kSecond));
+  // Without its connection the session is held, but nobody is in touch.
   device.closed(1, bench.now);
-  CHECK(!device.held(bench.now));
+  CHECK(device.held());
+  CHECK(!device.in_touch(bench.now));
 }
 
 TEST(ticks_and_log_lines_go_only_to_the_active_connection) {
@@ -456,6 +495,7 @@ TEST(a_key_is_set_over_serial_only_and_cleared_at_the_device) {
   bench.ask(1, "HELLO 1");
   const std::string key = "KEY set 000102030405060708090A0B0C0D0E0F101112131415161718191A1B1C1D1E1F";
   CHECK_EQ(bench.ask(1, key), std::string("ERR insecure_link"));
+  bench.ask(1, "BYE");
   bench.ask(2, "HELLO 1");
   CHECK_EQ(bench.ask(2, key), std::string("OK"));
   CHECK(device.has_key());
@@ -472,13 +512,12 @@ TEST(a_session_id_is_random_and_shown_only_to_its_hello) {
   Bench bench;
   osc::Device& device = *bench.device;
   device.opened(1, Transport::Serial, bench.now);
-  const std::string first = bench.ask(1, "HELLO 1");
-  const std::string second = bench.ask(1, "HELLO 1 colour=red");
-  auto session = [](const std::string& answer) {
-    const std::size_t at = answer.find("session=");
-    return answer.substr(at + 8, 16);
-  };
-  CHECK(session(first) != session(second));
+  const std::string first = session_of(bench.ask(1, "HELLO 1"));
+  const std::string resumed = session_of(bench.ask(1, "HELLO 1 resume=" + first));
+  bench.ask(1, "BYE");
+  const std::string second = session_of(bench.ask(1, "HELLO 1 colour=red"));
+  CHECK(first.size() == 16 && resumed.size() == 16 && second.size() == 16);
+  CHECK(first != resumed && first != second && resumed != second);
   CHECK(bench.ask(1, "INFO").find("session") == std::string::npos);
 }
 
@@ -552,7 +591,7 @@ TEST(lines_of_the_device_s_own_kinds_feed_neither_watchdog_nor_held) {
     bench.device->poll(bench.now);
   }
   CHECK(bench.device->in_safe_state());
-  CHECK(!bench.device->held(bench.now));
+  CHECK(!bench.device->in_touch(bench.now));
   // Acknowledgements are the host's: they feed it.
   Bench acked;
   configure(acked, {"OUT 5 init=L safe=L"});
@@ -746,14 +785,25 @@ TEST(a_hello_counts_as_sent_again_only_right_after_itself) {
     for (const std::string& field : lines.back().fields) text += field + " ";
     return text;
   };
+  const std::string first = hello("C1 HELLO 1");
+  CHECK_EQ(conn(first), std::string("1"));
   CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("1"));
+  // INFO and a refused HELLO are no lines that count: still sent again.
+  bench.device->receive(1, "C2 INFO", bench.now);
   CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("1"));
+  CHECK_EQ(hello("C3 HELLO 2").rfind("ERR unsupported", 0), std::size_t(0));
+  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("1"));
+  // An acknowledgement counts: the same line is new, and refused.
   bench.device->receive(1, "A1", bench.now);
-  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("2"));
+  CHECK_EQ(hello("C1 HELLO 1").rfind("ERR held", 0), std::size_t(0));
+  CHECK_EQ(hello("C1 HELLO 1").rfind("ERR held", 0), std::size_t(0));
+  // A resume sent again after a negative acknowledgement is new: the id
+  // it came with is kept no longer, and it is refused.
+  const std::string resume = "C4 HELLO 1 resume=" + session_of(first);
+  CHECK_EQ(conn(hello(resume.c_str())), std::string("2"));
+  CHECK_EQ(conn(hello(resume.c_str())), std::string("2"));
   bench.device->receive(1, "N1", bench.now);
-  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("3"));
-  CHECK_EQ(hello("C2 HELLO 2").rfind("ERR unsupported", 0), std::size_t(0));
-  CHECK_EQ(conn(hello("C1 HELLO 1")), std::string("4"));
+  CHECK_EQ(hello(resume.c_str()).rfind("ERR no_session", 0), std::size_t(0));
 }
 
 TEST(start_acknowledges_every_event_before_its_number) {
@@ -875,4 +925,106 @@ TEST(a_pulse_exactly_as_long_as_the_debounce_time_is_reported) {
     CHECK(texts(bench.lines(1)) ==
           (std::vector<std::string>{"E1 IN 5 L 1000100", "E2 IN 5 H 1000600"}));
   }
+}
+
+// ---------------------------------------------------------------------------
+// One session at a time (sections 3 and 4.1), where the vectors do not
+// reach.
+
+TEST(a_stored_watchdog_above_the_most_comes_into_force_with_the_most) {
+  osc::Features features;
+  features.persist = true;
+  Bench bench(features);
+  // Stored by an older firmware, which took up to 600000.
+  bench.storage.values["cfg"] = "OUT 5 init=H safe=L\nWATCHDOG 600000\n";
+  bench.power_on();
+  bench.device->opened(1, Transport::Serial, bench.now);
+  const std::string stored_cfg = bench.device->cfg();
+  CHECK(stored_cfg != "none");
+  // Its cfg is that of the lines in force.
+  bench.ask(1, "HELLO 1");
+  bench.ask(1, "CFG BEGIN");
+  bench.ask(1, "CFG OUT 5 init=H safe=L");
+  bench.ask(1, "CFG WATCHDOG 60000");
+  CHECK_EQ(bench.ask(1, "CFG END"), "OK cfg=" + stored_cfg);
+  // And the watchdog strikes after 60 s.
+  CHECK_EQ(bench.ask(1, "OUT 5=H"), std::string("OK"));
+  bench.device->poll(bench.now + 60 * kSecond - 1);
+  CHECK(!bench.device->in_safe_state());
+  bench.device->poll(bench.now + 60 * kSecond);
+  CHECK(bench.device->in_safe_state());
+}
+
+TEST(a_session_expires_before_a_line_is_read_watchdog_first) {
+  // No poll between the last line and one after the time is up.
+  Bench bench;
+  configure(bench, {"OUT 5 init=L safe=L", "WATCHDOG 60000"});
+  CHECK_EQ(bench.ask(1, "START from=1"), std::string("OK"));
+  CHECK_EQ(bench.ask(1, "OUT 5=H"), std::string("OK"));
+  bench.device->opened(2, Transport::Tcp, bench.now);
+  bench.now += 60 * kSecond;
+  CHECK(bench.ask(2, "INFO").find("held=0") != std::string::npos);
+  CHECK(bench.device->in_safe_state());
+  // The watchdog struck and reported it on the connection then active;
+  // the session ended after.
+  const auto sent = texts(bench.lines(1));
+  CHECK(sent.size() == 1);
+  CHECK_EQ(sent.at(0), "E1 SAFE " + std::to_string(bench.now) + " watchdog");
+  CHECK_EQ(bench.device->watchdog_strikes(), uint32_t(1));
+  CHECK(bench.say(1, "PING").empty());  // No longer active.
+}
+
+TEST(expiry_drops_what_the_session_collected) {
+  osc::fakes::MemoryUpdater updater(4096, 128);
+  osc::Features features;
+  features.updater = &updater;
+  Bench bench(features);
+  bench.device->opened(1, Transport::Serial, bench.now);
+  bench.ask(1, "HELLO 1");
+  const std::string sha = "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD";
+  const std::string nonce = bench.nonce(1);
+  CHECK_EQ(bench.ask(1, "UPDATE BEGIN size=3 sha256=" + sha + " proof=" +
+                            bench.proof(nonce, "UPDATE " + sha + "\n")),
+           std::string("OK chunk=128"));
+  bench.ask(1, "CFG BEGIN");
+  // The serial link stays open and, but for INFO, silent.
+  bench.now += 30 * kSecond;
+  bench.ask(1, "INFO");
+  bench.now += 30 * kSecond;
+  bench.device->poll(bench.now);
+  CHECK(!bench.device->held());
+  CHECK(updater.image.empty());
+  CHECK(bench.device->active() == std::nullopt);
+  bench.ask(1, "HELLO 1");
+  CHECK_EQ(bench.ask(1, "CFG END"), std::string("ERR not_configured"));
+}
+
+TEST(info_keeps_a_kept_id_a_line_that_counts_forgets_it) {
+  Bench bench;
+  osc::Device& device = *bench.device;
+  device.opened(1, Transport::Tcp, bench.now);
+  device.opened(2, Transport::Tcp, bench.now);
+  device.opened(3, Transport::Tcp, bench.now);
+  const std::string first = session_of(bench.ask(1, "HELLO 1"));
+  // Resumed on 2; the response is lost there, and only INFO follows.
+  CHECK(bench.ask(2, "HELLO 1 resume=" + first).rfind("OK ", 0) == 0);
+  CHECK(device.take_ended() == std::vector<ConnId>{1});
+  bench.ask(2, "INFO");
+  // The kept id resumes on 3; then a PING there forgets it.
+  CHECK(bench.ask(3, "HELLO 1 resume=" + first).rfind("OK ", 0) == 0);
+  CHECK(device.take_ended() == std::vector<ConnId>{2});
+  bench.ask(3, "PING");
+  device.opened(4, Transport::Tcp, bench.now);
+  CHECK_EQ(bench.ask(4, "HELLO 1 resume=" + first), std::string("ERR no_session"));
+}
+
+TEST(a_session_begins_without_a_safe_event_of_its_own) {
+  // The device is safe without a session: HELLO buffers nothing.
+  Bench bench;
+  configure(bench, {"OUT 5 init=L safe=L"});
+  CHECK_EQ(bench.ask(1, "OUT 5=H"), std::string("OK"));
+  CHECK_EQ(bench.ask(1, "BYE"), std::string("OK"));  // SAFE bye: event 1.
+  const std::string hello = bench.ask(1, "HELLO 1");
+  CHECK(hello.find("last=1 ") != std::string::npos);
+  CHECK(hello.find("safe=1") != std::string::npos);
 }

@@ -5,6 +5,7 @@
 // ends.
 
 #include "check.hpp"
+#include "osc/fakes.hpp"
 #include "osc/radios.hpp"
 
 using osc::Radios;
@@ -60,5 +61,30 @@ TEST(radios_come_back_30_s_after_the_session_ends) {
   on = plan.update({true, true}, std::nullopt, 75 * kSecond);
   CHECK(on.wifi && !on.ble);
   on = plan.update({true, true}, std::nullopt, 105 * kSecond);
+  CHECK(on.wifi && on.ble);
+}
+
+TEST(radios_stay_off_while_a_broken_session_may_be_resumed_back_30_s_after_expiry) {
+  // With the device's holder: a session outlives its connection until it
+  // expires (section 4.1), so its host can resume it over the same radio.
+  osc::fakes::FakeHardware hardware;
+  osc::fakes::MemoryStorage storage;
+  osc::Device device({"0.1.0", "test", "7C1F0A93D2E4", 1}, {}, hardware, storage);
+  RadioPlan plan;
+  device.begin(0);
+  device.opened(1, Transport::Tcp, 0);
+  device.receive(1, "C1 HELLO 1", 0);
+  device.closed(1, kSecond);
+  Radios on = plan.update({true, true}, device.holder(), kSecond);
+  CHECK(on.wifi && !on.ble);
+  device.poll(60 * kSecond - 1);
+  on = plan.update({true, true}, device.holder(), 60 * kSecond - 1);
+  CHECK(on.wifi && !on.ble);
+  device.poll(60 * kSecond);  // Expired.
+  on = plan.update({true, true}, device.holder(), 60 * kSecond);
+  CHECK(on.wifi && !on.ble);
+  on = plan.update({true, true}, device.holder(), 90 * kSecond - 1);
+  CHECK(on.wifi && !on.ble);
+  on = plan.update({true, true}, device.holder(), 90 * kSecond);
   CHECK(on.wifi && on.ble);
 }

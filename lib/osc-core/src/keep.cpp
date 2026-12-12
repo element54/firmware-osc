@@ -25,7 +25,7 @@ bool KeepRule::update(const Device& device, Micros now) {
   }
   const bool struck = device.watchdog_strikes() != strikes_;
   strikes_ = device.watchdog_strikes();
-  if (struck || !device.held(now)) {
+  if (struck || !device.in_touch(now)) {
     counting_ = false;
     return false;
   }

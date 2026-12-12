@@ -145,7 +145,16 @@ class Player {
         // A stimulus: what came before it must be all.
         finish();
         if (text.rfind(">! ", 0) == 0) {
-          feed(text.substr(3));
+          // As written, but for the device's session ids (a line without
+          // a checksum may resume).
+          std::string raw = text.substr(3);
+          if (raw.find("resume=") != std::string::npos) {
+            raw.clear();
+            for (const std::string& word : words(text.substr(3))) {
+              raw += (raw.empty() ? "" : " ") + with_sessions(word);
+            }
+          }
+          feed(raw);
         } else if (text.rfind("> ", 0) == 0) {
           osc::Line line;
           if (osc::Line::parse(text.substr(2), line) != osc::LineError::None) {

@@ -8,11 +8,13 @@
 // - one over TCP (Wi-Fi) switches Bluetooth LE off,
 // - one over Bluetooth LE switches Wi-Fi off,
 //
-// and 30 s after the session ends (BYE, the connection broke, another
-// host took over) they come back, so that the same host can come back
-// over USB without a race. USB is never off. The setting `radios`
-// (osc/settings.hpp) is a fixed limit on top. The port asks after each
-// round with `Device::holder()` and switches its radios to match.
+// and 30 s after the session ends (BYE, or expiry 60 s after its host's
+// last line) they come back, so that the same host can come back over USB
+// without a race. A broken connection does not end the session: its host
+// resumes it over the radio still on. USB is never off. The setting
+// `radios` (osc/settings.hpp) is a fixed limit on top. The port asks
+// after each round with `Device::holder()` and switches its radios to
+// match.
 
 #pragma once
 
@@ -35,8 +37,8 @@ class RadioPlan {
  public:
   static constexpr Micros kBackAfter = 30'000'000;
 
-  /// The radios to have on now, of those `allowed`, while `holder` (the
-  /// transport of the active connection, if any) holds the session.
+  /// The radios to have on now, of those `allowed`, while `holder`
+  /// (`Device::holder()`: the session's transport, if any) holds it.
   Radios update(Radios allowed, std::optional<Transport> holder, Micros now);
 
  private:

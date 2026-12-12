@@ -13,12 +13,17 @@
 // (`Features::bootloader`). With `update`, `bootloader` or a setting marked
 // `auth`, the device offers `AUTH hmac` and takes `KEY` over serial links.
 //
-// Connections (section 3): the port numbers its connections (`ConnId`, any
-// value it likes, unique while open) and says what each runs over. Only a
-// valid `HELLO` makes one active; `INFO` is answered on any. When a `HELLO`
-// takes over, the device ends the connection active before if it is TCP or
-// Bluetooth LE (`take_ended`: the port closes it); a serial link stays
-// open, no longer active.
+// Connections and the session (sections 3 and 4.1): the port numbers its
+// connections (`ConnId`, any value it likes, unique while open) and says
+// what each runs over. The device has at most one session; while it has
+// one, a `HELLO` that would begin another is refused (`ERR held`) on every
+// connection. Only a valid `HELLO` makes a connection active; `INFO` is
+// answered on any. A session outlives a broken connection, so that its
+// host can resume it on another; it ends by `BYE`, a restart, or 60 s
+// after its host's last line that counts (`kSessionFor`). When a resume
+// moves the session to another connection, the device ends the one before
+// if it is TCP or Bluetooth LE (`take_ended`: the port closes it); a
+// serial link stays open, no longer active.
 
 #pragma once
 
@@ -142,14 +147,17 @@ class Device {
   static constexpr std::size_t kMinBuffer = 256;
   static constexpr Micros kTickEvery = 200'000;
   static constexpr Micros kResendAfter = 1'000'000;
-  /// A host holds the device while its last valid line is younger.
-  static constexpr Micros kHeldFor = 2'000'000;
+  /// A session expires this long after its host's last line that counts
+  /// (section 4.1).
+  static constexpr Micros kSessionFor = 60'000'000;
+  /// `in_touch` while the host's last line that counts is younger.
+  static constexpr Micros kInTouchFor = 2'000'000;
   static constexpr Micros kNonceFor = 60'000'000;
   /// `AUTH` is busy this long after a wrong proof.
   static constexpr Micros kBusyFor = 1'000'000;
   static constexpr uint32_t kDefaultWatchdogMs = 2000;
   static constexpr uint32_t kMinWatchdogMs = 1500;
-  static constexpr uint32_t kMaxWatchdogMs = 600000;
+  static constexpr uint32_t kMaxWatchdogMs = 60000;
   static constexpr uint32_t kMaxDebounce = 1'000'000;
   static constexpr std::size_t kMaxName = 32;
   /// `CFG LINK` lines one configuration takes (the specification sets no
@@ -161,8 +169,8 @@ class Device {
   Device(Identity identity, std::vector<PinInfo> pins, Hardware& hardware, Storage& storage,
          Features features = {});
 
-  /// At power-up: takes the stored name, key, settings and configuration;
-  /// with a configuration it starts in the safe state (`SAFE power`).
+  /// At power-up: takes the stored name, key, settings and configuration,
+  /// and starts in the safe state (`SAFE power` with an output configured).
   void begin(Micros now);
 
   /// A connection began: a serial link that came up, a TCP connection
@@ -197,22 +205,26 @@ class Device {
   /// What to send on `conn`, lines with their line ends.
   std::string take_output(ConnId conn);
   /// The TCP and Bluetooth LE connections the device ended since the last
-  /// call (another host took over): the port closes them. They are gone
-  /// for the device already.
+  /// call (the session was resumed on another connection): the port closes
+  /// them. They are gone for the device already.
   std::vector<ConnId> take_ended();
   /// What the port must do after sending the output.
   Request take_request();
 
   /// The active connection, if any.
   std::optional<ConnId> active() const { return active_; }
-  /// What the active connection runs over, if any: while a host holds a
-  /// session there, a port may switch its other radios off (osc/radios.hpp).
+  /// While the device has a session, what the connection that began or
+  /// last resumed it runs over, whether it is still open or not: a port
+  /// may switch its other radios off meanwhile (osc/radios.hpp).
   std::optional<Transport> holder() const;
   /// The connection over `transport` that has been open longest and is not
   /// active: the one to close when a new one finds no room.
   std::optional<ConnId> oldest_inactive(Transport transport) const;
-  /// Whether a host holds the device (`held=1` in `INFO`).
-  bool held(Micros now) const;
+  /// Whether the device has a session (`held=1` in `INFO`).
+  bool held() const { return !session_.empty(); }
+  /// Whether the session's host is on its active connection and sent its
+  /// last line that counts less than `kInTouchFor` ago (osc/keep.hpp).
+  bool in_touch(Micros now) const;
 
   /// The pins configured as inputs, whose edges the firmware must report.
   std::vector<uint8_t> input_pins() const;
@@ -322,9 +334,12 @@ class Device {
   const Connection* connection(ConnId conn) const;
   void hello(Connection& conn, const Line& line, std::string_view content, Micros now);
   Answer hello_answer() const;
-  Answer info_answer(Micros now) const;
+  Answer info_answer() const;
   void end_active(Micros now);
   void begin_afresh();
+  /// Ends the session at expiry: safe (no `SAFE` of its own), free.
+  void expire(Micros now);
+  bool expired(Micros now) const;
   void respond(Connection& conn, uint32_t number, Answer answer, bool keep);
 
   Answer command(const std::vector<std::string>& words, Micros now);
@@ -346,7 +361,10 @@ class Device {
 
   /// Adds the line `words` (after `CFG`) to `config`; an error code if it
   /// does not fit.
-  const char* add_line(Config& config, const std::vector<std::string>& words) const;
+  /// `stored`: a line of a stored configuration, whose `WATCHDOG` above
+  /// the most (stored by an older firmware) comes into force with the most.
+  const char* add_line(Config& config, const std::vector<std::string>& words,
+                       bool stored = false) const;
   /// Checks `config` as a whole; an error code if it does not fit.
   const char* check(const Config& config) const;
   static std::string canonical(const Config& config);
@@ -406,12 +424,19 @@ class Device {
   std::vector<ConnId> ended_;
   Request request_ = Request::None;
   uint32_t conn_count_ = 0;
-  /// The session id now, 16 hex digits; empty for none.
+  /// The session's current id, 16 hex digits; empty for none.
   std::string session_;
+  /// The id a resume came with, which resumes too until the first line
+  /// that counts after it (section 4.1); empty for none.
+  std::string kept_;
+  /// What the connection that began or last resumed the session runs over.
+  Transport session_transport_ = Transport::Serial;
   /// The last valid HELLO, without its checksum, while it may be sent again.
   std::string hello_line_;
   bool hello_repeatable_ = false;
-  Micros last_valid_ = 0;
+  /// The host's last line that counts (section 2): the watchdog and the
+  /// session's expiry count from it.
+  Micros last_count_ = 0;
   Micros last_tick_ = 0;
 
   /// The last command of the active connection, to answer it again.

@@ -234,11 +234,11 @@ int main(int argc, char** argv) {
       }
     }
     device->poll(now);
-    // The device ended these: another host took over.
+    // The device ended these: the session was resumed on another one.
     for (osc::ConnId ended : device->take_ended()) {
       for (std::size_t i = 0; i < clients.size(); ++i) {
         if (clients[i].id == ended) {
-          drop(i, "closed: another host took over");
+          drop(i, "closed: the session was resumed elsewhere");
           break;
         }
       }

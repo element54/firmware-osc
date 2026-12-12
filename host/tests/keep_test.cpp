@@ -154,3 +154,28 @@ TEST(keep_rule_ignores_what_came_before_it_looked) {
   t.say(1, "BYE");
   CHECK(t.rule.update(t.device, t.now));
 }
+
+TEST(keep_rule_not_for_a_session_held_without_its_host) {
+  // A session outlives its connection for up to 60 s (section 4.1), but
+  // only a host in touch shows that the firmware works.
+  Trial t;
+  t.say(2, "HELLO 1");
+  CHECK(!t.pass(5 * kSecond, 2));
+  t.device.closed(2, t.now);
+  CHECK(t.device.held());
+  CHECK(!t.pass(50 * kSecond, 2, false));
+  CHECK(t.device.held());
+}
+
+TEST(keep_rule_not_for_a_host_that_only_asks_info) {
+  // INFO keeps no session going: a program polling a serial port the
+  // host left shows nothing.
+  Trial t;
+  t.say(1, "HELLO 1");
+  CHECK(!t.pass(kSecond));
+  for (int i = 0; i < 70; ++i) {
+    t.say(1, "INFO");
+    CHECK(!t.pass(kSecond, 1, false));
+  }
+  CHECK(!t.device.held());  // Expired 60 s after the last PING.
+}

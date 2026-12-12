@@ -3,9 +3,11 @@
 // When a new firmware image, started on trial after an update (OSRP
 // section 8: "if the new firmware fails to start, it falls back to the old
 // one"), has shown that it works and is kept: once a host has held a
-// session with it for `kHeldFor` without a break and without a watchdog
-// strike, or has ended a session cleanly with `BYE` after holding it for
-// `kByeAfter`. Not at `HELLO`
+// session with it for `kHeldFor`, in touch without a break
+// (`Device::in_touch`: on its active connection, a line that counts at
+// least every 2 s) and without a watchdog strike, or has ended a session
+// cleanly with `BYE` after that for `kByeAfter`. A session that merely
+// exists, its host gone until it expires, shows nothing. Not at `HELLO`
 // already, so that a firmware failing soon after still falls back. The
 // port asks it every round while the image is on trial, and keeps the
 // image (marks it valid) when it says so; until then a reset starts the
@@ -22,8 +24,8 @@ namespace osc {
 
 class KeepRule {
  public:
-  /// How long a host holds the device, without a break, before the image
-  /// is kept.
+  /// How long a host holds the session in touch, without a break, before
+  /// the image is kept.
   static constexpr Micros kHeldFor = 30'000'000;
   /// How long a host must have held the session before a `BYE` keeps the
   /// image: a `BYE` right after `HELLO` shows too little.
