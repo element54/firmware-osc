@@ -1,7 +1,9 @@
 # OSC on the Arduino Due
 
 PlatformIO firmware on the Arduino core: pin edges stamped in the
-interrupt, the native USB port, storage in flash. No Wi-Fi or Bluetooth.
+interrupt, the native USB port, storage in flash, and in the build
+`due_update` [firmware update over OSRP](../../../docs/update.md) through
+the second flash bank. No Wi-Fi or Bluetooth.
 
 ## Building and flashing
 
@@ -49,8 +51,8 @@ low, and the firmware is gone until it is flashed again.
 
 What the Due offers: `io` and `persist` (configuration and name kept in
 flash), an event buffer of 256 events, no settings; the build
-`due_update` adds `update` with `AUTH hmac` and `KEY` (below). Session ids come from the chip's true random number
-generator. A hardware watchdog restarts the Due if its loop stops for a
+`due_update` adds `update` with `AUTH hmac` and `KEY` (below). Session
+ids come from the chip's true random number generator. A hardware watchdog restarts the Due if its loop stops for a
 second.
 
 ## Pins

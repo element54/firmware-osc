@@ -49,8 +49,9 @@ Never update a controller while a race runs: it cannot know.
 
 ## ESP32-C3 and ESP32-S3
 
-The image is `build/osc.bin` of an ESP-IDF build of this firmware for the
-same chip and board.
+The [ESP32 port](../ports/espressif/esp32/README.md) uses ESP-IDF's two
+app slots and its bootloader's rollback. The image is `build/osc.bin` of
+an ESP-IDF build of this firmware for the same chip and board.
 
 **Two app slots.** The flash holds two app slots (`ota_0`, `ota_1`, 1984 KB
 each, `partitions.csv`) and `otadata`, which says which one starts. An
@@ -93,6 +94,10 @@ and size, so the settings, the key and the Bluetooth bonds stay. The app
 starts in `ota_0`, where the old one was. A controller whose partition
 table was not flashed has no second slot and offers no `update`.
 
+**The key** is cleared by holding the BOOT button 5 seconds, which also
+sets the radio settings back, forgets the Bluetooth bonds and restarts;
+the firmware stays.
+
 ## Raspberry Pi Pico 2 and Pico 2 W
 
 The [Pico port](../ports/raspberrypi/pico2/README.md) uses the RP2350's
@@ -129,6 +134,9 @@ partitions and its boot ROM's "try before you buy":
 - Flashing by hand once the board has the table (`pio run -t upload`, or
   `firmware.uf2` on the BOOTSEL drive) works the same way: the image goes
   into the partition not running and is kept at the first `HELLO`.
+- The key: set over USB; holding BOOTSEL 5 seconds clears it (on the
+  Pico 2 W also the Wi-Fi network and the Bluetooth bonds, then it
+  restarts). The firmware stays.
 
 ## Arduino Due
 

@@ -59,17 +59,6 @@ refuse it. Without a key, none of these settings can be changed over OSRP
 and the firmware cannot be updated; the setup page and the BOOT button
 still work.
 
-## Firmware update
-
-Capability `update` (OSRP section 8; [firmware update](../../../docs/update.md)):
-a host with the key sends `build/osc.bin` over USB, TCP or Bluetooth LE in
-blocks of 160 bytes into the app slot the firmware does not run from.
-`UPDATE APPLY` refuses an image for another chip or board and one ESP-IDF
-finds broken; otherwise the controller restarts into it. The new firmware
-starts on trial and keeps itself at the first valid `HELLO` of a host;
-every reset before that (power, a crash, the button, the setup page) goes
-back to the old firmware (ESP-IDF's bootloader rollback).
-
 They are kept in NVS (namespace `osc`, key `settings`) with the
 configuration, the name and the key (`cfg`, `name`, `key`). A network that
 earlier firmware stored (namespace `wifi`) moves into the settings at the
@@ -83,6 +72,17 @@ Wi-Fi is stopped (`esp_wifi_stop`, its TCP connections and the setup
 access point with it) and started again; Bluetooth LE stops advertising
 and disconnects its links, while the Bluetooth controller stays on. A
 radio that `radios` leaves out is never started.
+
+## Firmware update
+
+Capability `update` (OSRP section 8; [firmware update](../../../docs/update.md)):
+a host with the key sends `build/osc.bin` over USB, TCP or Bluetooth LE in
+blocks of 160 bytes into the app slot the firmware does not run from.
+`UPDATE APPLY` refuses an image for another chip or board and one ESP-IDF
+finds broken; otherwise the controller restarts into it. The new firmware
+starts on trial and keeps itself at the first valid `HELLO` of a host;
+every reset before that (power, a crash, the button, the setup page) goes
+back to the old firmware (ESP-IDF's bootloader rollback).
 
 ## The BOOT button
 
@@ -103,9 +103,9 @@ reset it. It is served only while the access point is open, and only to
 the devices that joined it (by the address its DHCP server gave them).
 
 Before every restart the firmware makes itself (`RESTART`, `UPDATE APPLY`,
-the button, the setup page) it lets go of the outputs: on the Waveshare board the relays go
-off then, as at power-up, instead of keeping their level until the
-firmware is up again.
+the button, the setup page) it lets go of the outputs: on the Waveshare
+board the relays go off then, as at power-up, instead of keeping their
+level until the firmware is up again.
 
 ## Pins
 
