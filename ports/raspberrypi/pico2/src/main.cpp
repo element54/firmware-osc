@@ -298,7 +298,7 @@ struct Core {
           break;
         }
         // A new TCP connection, or a Bluetooth LE host that subscribed:
-        // it takes over only with HELLO.
+        // it becomes active only with a valid HELLO.
         device.opened(id, message.source == Source::Tcp ? osc::Transport::Tcp : osc::Transport::Ble,
                       now());
         links[id] = message.source;

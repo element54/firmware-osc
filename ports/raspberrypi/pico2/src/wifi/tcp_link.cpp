@@ -67,7 +67,7 @@ void accept() {
   free->id = new_conn_id();
   free->lines.clear();
   free->last_progress = millis();
-  // It takes over only with HELLO.
+  // It becomes active only with a valid HELLO.
   post(HostMessage::Kind::Opened, Source::Tcp, free->id);
 }
 
