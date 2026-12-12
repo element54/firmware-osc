@@ -124,10 +124,10 @@ partitions and its boot ROM's "try before you buy":
   each), and the firmware into A. The stored configuration, name, key and
   Bluetooth bonds stay; they live outside both partitions. Firmware
   flashed without the table runs, but offers no `update`.
-- **The image to send** is `firmware.bin` of the board's build
+- **The image to send** is `update.bin` of the board's build
   (`.pio/build/pico2/` or `.pio/build/pico2w/`, or the CI artifacts
-  `osc-pico2` and `osc-pico2w`). Its IMAGE_DEF is flagged "try before you
-  buy"; `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
+  `osc-pico2` and `osc-pico2w`): `firmware.bin` with its IMAGE_DEF
+  flagged "try before you buy". `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
   flag, for another RP2350 board build (`pico2` and `pico2w` are not
   interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
   images up to 2024 KB.
@@ -137,19 +137,28 @@ partitions and its boot ROM's "try before you buy":
   `DATA`).
 - After `UPDATE APPLY` the board restarts into the new image by a flash
   update boot, and the boot ROM starts it on trial. The new firmware
-  keeps itself (the boot ROM's explicit buy) once a host has opened a
-  session with it, a valid `HELLO` over any link, and logs `L info "new
-  firmware kept"`. If it does not get that far (it crashes, hangs, cannot
-  reach a host, or the board loses power first), the next start is the
-  old firmware, which stays in its partition until the new one is kept.
-  So after an update, connect and send `HELLO` before anything restarts
+  keeps itself (the boot ROM's explicit buy) once a host has held a
+  session with it (a valid `HELLO` over any link) for 30 seconds without
+  a break (a line at least every 2 seconds) and without a watchdog
+  strike, or has ended a session cleanly with `BYE`, and logs `L info "new
+  firmware kept"` if a session is still open. If it does not get that
+  far (it crashes, hangs, cannot reach a host, or the board restarts
+  first), the next start is the old firmware, which stays in its
+  partition until the new one is kept. So after an update, hold a
+  session for 30 seconds (or end it with `BYE`) before anything restarts
   the board.
 - While the running firmware is on trial (not kept yet), `UPDATE BEGIN`
   answers `ERR storage`: the other partition holds the firmware to fall
   back on.
-- Flashing by hand once the board has the table (`pio run -t upload`, or
-  `firmware.uf2` on the BOOTSEL drive) works the same way: the image goes
-  into the partition not running and is kept at the first `HELLO`.
+- Flashing by hand (`pio run -t upload`, which runs `picotool load -x`
+  with `firmware.bin`, or `firmware.uf2` on the BOOTSEL drive) uses the
+  unflagged image: on a board with the table the boot ROM puts it into
+  the partition that would not start now and starts it by a flash update
+  boot, kept at once, no trial; without the table it goes to the start of
+  flash as before. `update.bin` is not for flashing by hand: the boot ROM
+  starts a flagged image only by the flash update boot right after it
+  was written, not after a later restart unless it was kept, and not at
+  all on a board without the table.
 - The key: set over USB; holding BOOTSEL 5 seconds clears it (on the
   Pico 2 W also the Wi-Fi network and the Bluetooth bonds, then it
   restarts). The firmware stays.

@@ -139,6 +139,7 @@ jobs:
             ports/raspberrypi/pico2/.pio/build/pico2/firmware.uf2
             ports/raspberrypi/pico2/.pio/build/pico2/firmware.bin
             ports/raspberrypi/pico2/.pio/build/pico2/install.uf2
+            ports/raspberrypi/pico2/.pio/build/pico2/update.bin
 
   firmware-pico2w:
     name: Firmware (Raspberry Pi Pico 2 W)
@@ -162,3 +163,4 @@ jobs:
             ports/raspberrypi/pico2/.pio/build/pico2w/firmware.uf2
             ports/raspberrypi/pico2/.pio/build/pico2w/firmware.bin
             ports/raspberrypi/pico2/.pio/build/pico2w/install.uf2
+            ports/raspberrypi/pico2/.pio/build/pico2w/update.bin

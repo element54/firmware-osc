@@ -21,14 +21,14 @@ pio run                      # build both
 pio run -e pico2w -t upload  # flash a Pico 2 W over USB (pico2 for a Pico 2)
 ```
 
-Each build makes three files in `.pio/build/<env>/` (`pico2` or `pico2w`;
+Each build makes these files in `.pio/build/<env>/` (`pico2` or `pico2w`;
 CI keeps them as artifacts):
 
 | File | What for |
 | --- | --- |
 | `install.uf2` | Once per board: the partition table and the firmware. |
-| `firmware.bin` | The update image a host sends over OSRP (`UPDATE`). |
-| `firmware.uf2` | The same image to flash by hand, once the board has the table. |
+| `update.bin` | The update image a host sends over OSRP (`UPDATE`): `firmware.bin` flagged "try before you buy". Not for flashing by hand. |
+| `firmware.uf2`, `firmware.bin` | The firmware to flash by hand (BOOTSEL drive, `pio run -t upload`), with or without the table. |
 
 The flash holds two partitions, A and B, for two firmware images, and the
 area for what survives a restart outside both (below). A board flashed
@@ -41,11 +41,15 @@ runs, but offers no update.
 
 After that, update over OSRP (below), or flash by hand: `pio run -t
 upload` (works while OSC runs: PlatformIO restarts the board into its
-boot loader through the USB port), or copy `firmware.uf2` to the BOOTSEL
-drive. Either way the boot ROM puts the image into the partition that is
-not running and starts it on trial, like an update: it is kept once a host
-has opened a session with it (`HELLO`); a restart before that starts the
-firmware from before.
+boot loader through the USB port, then `picotool load -x` writes
+`firmware.bin`), or copy `firmware.uf2` to the BOOTSEL drive. Both ask the
+boot ROM where the image goes: on a board with the table, the partition
+that would not start now (the other one of A and B); then a flash update
+boot starts it. Flashed by hand, the firmware is not on trial: it is kept
+at once, and the copy before it is gone from then on (the boot ROM erases
+its first sector when the new one is in B; one in A starts before an
+equal one in B). On a board without the table, both write the firmware to
+the start of flash as before.
 
 The Pico 2 firmware also runs on a Pico 2 W, without Wi-Fi; an update
 takes only an image for the board the running firmware was built for.
@@ -77,14 +81,18 @@ USB with `KEY set`.
   until `APPLY`, so the partition never holds an image that could start
   before it was checked.
 - `UPDATE APPLY` checks the image once more: an RP2350 Arm image, flagged
-  "try before you buy", built for this board (`pico2` or `pico2w`;
+  "try before you buy" (`update.bin`, not `firmware.bin`), built for this board (`pico2` or `pico2w`;
   else `ERR update_failed`). Then the outputs go to their safe levels, and
   0.5 s later the board restarts into the new image.
 - The boot ROM starts the new firmware on trial. It keeps itself once a
-  host has opened a session with it (a valid `HELLO`, over any link), and
-  logs `new firmware kept`. A restart before that (power, a crash, the
-  watchdog) starts the firmware from before again, which stays in its
-  partition until the new one is kept.
+  host has worked with it: held a session (a valid `HELLO`, over any
+  link) for 30 seconds without a break (a line at least every 2 seconds)
+  and without a watchdog strike, or ended a session cleanly with `BYE`.
+  A strike or a break starts the 30 seconds again. Then it logs `new
+  firmware kept` (on the session, if one is still open). A restart before
+  that (power, a crash, the watchdog, `RESTART`, the button) starts the
+  firmware from before again, which stays in its partition until the new
+  one is kept.
 - While the running firmware is still on trial, `UPDATE BEGIN` is refused
   (`ERR storage`): the other partition holds the firmware to fall back
   on.
