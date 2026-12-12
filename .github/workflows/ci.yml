@@ -41,6 +41,7 @@ jobs:
             ports/espressif/esp32/build/osc.bin
             ports/espressif/esp32/build/bootloader/bootloader.bin
             ports/espressif/esp32/build/partition_table/partition-table.bin
+            ports/espressif/esp32/build/ota_data_initial.bin
             ports/espressif/esp32/build/flash_args
 
   firmware-esp32s3:
@@ -64,6 +65,7 @@ jobs:
             ports/espressif/esp32/build/osc.bin
             ports/espressif/esp32/build/bootloader/bootloader.bin
             ports/espressif/esp32/build/partition_table/partition-table.bin
+            ports/espressif/esp32/build/ota_data_initial.bin
             ports/espressif/esp32/build/flash_args
 
   firmware-waveshare-eth-8di-8ro:
@@ -88,6 +90,7 @@ jobs:
             ports/espressif/esp32/build/osc.bin
             ports/espressif/esp32/build/bootloader/bootloader.bin
             ports/espressif/esp32/build/partition_table/partition-table.bin
+            ports/espressif/esp32/build/ota_data_initial.bin
             ports/espressif/esp32/build/flash_args
 
   firmware-arduino-due:

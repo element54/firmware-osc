@@ -1,7 +1,12 @@
 # The chip comes from `idf.py set-target` (esp32c3 or esp32s3). 4 MB of
 # flash is the least either board has; larger flash works as well.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
-CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+# Two app slots for updates over OSRP (partitions.csv).
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+# A new image has to confirm itself (ota.cpp: at the first valid HELLO),
+# else the bootloader starts the old one again at the next reset.
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
 # USB Serial/JTAG belongs to OSRP: no console on it or anywhere else. Log
 # messages reach the host as OSRP log lines instead.
