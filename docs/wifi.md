@@ -34,18 +34,25 @@ Once joined, it is `osrp-<uid>.local`, listens on TCP port 7350 and
 announces itself by mDNS (`_osrp._tcp`) as `OSRP <name>`, or `OSRP <uid>`
 while it has no name, so SlotPilot finds it by its uid.
 
-The controller serves one host at a time, whatever the link: the host
-whose `HELLO` came last, over USB, TCP or [Bluetooth LE](bluetooth.md).
-Every other connection is answered `INFO` and `HELLO` only. The ESP32
-keeps up to three TCP connections, the Pico 2 W two; one more closes the
-oldest one whose host has not greeted it. A `HELLO` makes the outputs
-safe (the track power off) until that host switches them on, and the
-controller closes the TCP connection or Bluetooth LE link of the host
-before; a host that resumes its own session (`HELLO 1 resume=…`, e.g.
-after its TCP connection broke) keeps the track powered.
+The controller has one session at a time, whatever the link: the host
+whose `HELLO` began it, over USB, TCP or [Bluetooth LE](bluetooth.md),
+holds it, and no other host takes it over. While it lasts, every other
+`HELLO` is answered `ERR held` (`INFO` says `held=1`), and every other
+connection is answered `INFO` and `HELLO` only. The ESP32 keeps up to
+three TCP connections, the Pico 2 W two; one more closes the oldest one
+that is not active. The controller is safe (the track power off) without
+a session, so a session begins safe until its host switches the outputs
+on. A session ends with the host's `BYE`, a restart, or 60 seconds after
+the host's last line (`INFO` does not count); a connection that breaks
+does not end it, and its host resumes it (`HELLO 1 resume=…`) on a new
+connection, which keeps the track powered and closes the TCP connection
+or Bluetooth LE link before. A host that lost its session otherwise waits
+those 60 seconds, or the controller is restarted.
 
 During a session the controller switches off the radios the session does
-not use, so that nobody else can stop a race: over USB, Wi-Fi and
-Bluetooth LE; over TCP, Bluetooth LE; over Bluetooth LE, Wi-Fi (and the
-setup access point with it). They come back 30 seconds after the session
-ends, so the same host can come back first. USB is never off.
+not use, so that nobody else can reach it: over USB, Wi-Fi and Bluetooth
+LE; over TCP, Bluetooth LE; over Bluetooth LE, Wi-Fi (and the setup
+access point with it). This holds while the session lasts, also while its
+connection is broken, and the radios come back 30 seconds after it ends
+(`BYE`, or 60 seconds of silence), so the same host can come back first.
+USB is never off.

@@ -44,9 +44,12 @@ log lines; the ROM's boot messages are not OSRP lines and hosts drop them.
 
 A host reaches the controller over USB, over TCP (up to three connections
 at once; a fourth closes the oldest one that is not active) and over
-Bluetooth LE (two links at once). Only a host's `HELLO` makes its
-connection the active one; every other connection is answered `INFO` and
-`HELLO` only.
+Bluetooth LE (two links at once). One host holds the session at a time:
+only its `HELLO` makes its connection the active one, every other
+connection is answered `INFO` and `HELLO` only, and a `HELLO` that would
+begin another session is answered `ERR held` until it ends (`BYE`, a
+restart, or 60 seconds after the host's last line; a broken connection
+does not end it, its host resumes it on a new one).
 
 The controller has OSRP settings (`SETTINGS`, `SET`; capability
 `settings`), all in the group "Radio", all needing a key and a proof
@@ -71,8 +74,8 @@ first start and the controller restarts once.
 While a host holds a session, the controller switches off the radios that
 session does not use, so that nobody else stops a race: a session over USB
 switches Wi-Fi and Bluetooth LE off, one over TCP Bluetooth LE, one over
-Bluetooth LE Wi-Fi. They come back 30 seconds after the session ends.
-Wi-Fi is stopped (`esp_wifi_stop`, its TCP connections and the setup
+Bluetooth LE Wi-Fi, also while its connection is broken. They come back
+30 seconds after the session ends. Wi-Fi is stopped (`esp_wifi_stop`, its TCP connections and the setup
 access point with it) and started again; Bluetooth LE stops advertising
 and disconnects its links, while the Bluetooth controller stays on. A
 radio that `radios` leaves out is never started.

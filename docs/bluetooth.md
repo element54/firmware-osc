@@ -8,8 +8,9 @@ controller advertises the OSRP service
 `OSRP <uid>` while it has no name. The scan response begins with the
 service data OSRP section 3.2 asks for (the uid), so a host tells
 controllers apart before connecting, and two hosts can be connected at
-once, so that one can ask `INFO` while the other holds the controller; one
-host holds it at a time.
+once, so that one can ask `INFO` while the other holds the controller, or
+a host resume its session before the controller notices that its link
+broke; one host holds it at a time.
 
 ## Pairing
 
@@ -53,15 +54,17 @@ The host subscribes to the characteristic from the device
 to the device (`9c590e76-ae06-46bb-93cc-816239508219`, write without
 response); both are byte streams, lines split into pieces of the negotiated
 MTU less 3 bytes (the controller asks for an MTU of 247) and joined at the
-line end. Subscribing counts as a new connection, which takes the device
-from a host on USB or TCP only with `HELLO`, as every connection does
-([Wi-Fi](wifi.md)). What a host writes before it subscribed is dropped,
+line end. Subscribing counts as a new connection, which begins a session
+with `HELLO` only while the controller has none, or resumes its own
+(`HELLO 1 resume=…`), as every connection does ([Wi-Fi](wifi.md)); while
+another host holds a session, its `HELLO` is answered `ERR held`. What a host writes before it subscribed is dropped,
 and a link that has not subscribed on an encrypted link within 5 seconds
 (30 seconds while the pairing window is open) is disconnected.
 
 While a host holds a session over USB or TCP, the controller switches
 Bluetooth LE off (no advertising, no links) until 30 seconds after the
-session ends ([Wi-Fi](wifi.md)); the setting `radios` can leave it off for
+session ends (`BYE`, or 60 seconds without a line from its host;
+[Wi-Fi](wifi.md)); the setting `radios` can leave it off for
 good. During a session over Bluetooth LE, Wi-Fi is off instead.
 
 On the Pico 2 W, Bluetooth shares core 0 with Wi-Fi, and trying to join the

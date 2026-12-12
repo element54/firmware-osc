@@ -40,12 +40,14 @@ connects.
 
 The native USB port is one serial connection, open while the host has the
 port set up. As OSRP asks, the Due answers `INFO` on it at any time, but
-a session starts only with a valid `HELLO`, which puts the outputs in
-their safe state until the host sets them again. Closing the port, or
+a session starts only with a valid `HELLO`, and begins in the safe state
+(as the Due starts) until the host sets the outputs. Closing the port, or
 pulling the cable, does not by itself make the outputs safe: the
-watchdog does, after the time the host configured, so a host that comes
-back in time can resume its session. A new program on the same port
-takes over with its `HELLO`.
+watchdog does, after the time the host configured (at most 60 s), so a
+host that comes back in time can resume its session. The session ends with
+`BYE`, a restart, or 60 s after the host's last line (`INFO` does not
+count); until then another program on the same port gets `ERR held` for
+its `HELLO`.
 
 Keep the port at any baud rate but 1200: the Arduino core restarts the
 Due into its ROM bootloader when the port is set to 1200 baud with DTR

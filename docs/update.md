@@ -45,7 +45,8 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
    enters the safe state, lets go of its outputs and restarts into the new
    firmware, which reports its new `fw` and `boot` in `HELLO`.
 4. Open a session with it at once (a valid `HELLO`) and hold it 30
-   seconds (a valid line at least every 2 seconds, e.g. `PING`), or end
+   seconds (a line at least every 2 seconds, e.g. `PING`; `INFO` does not
+   count), or end
    it with `BYE` after holding it at least 10 seconds: only then does the
    controller keep the new firmware. A `BYE` sooner only starts the count
    afresh.
@@ -77,8 +78,10 @@ ESP-IDF's app description, the board right after it.
 
 A new firmware starts on trial. Every port keeps it by the same rule:
 once a host has opened a session with it by a valid `HELLO` and held it
-for 30 seconds without a break (a valid line at least every 2 seconds)
-and without a watchdog strike, or has ended such a session cleanly with
+for 30 seconds without a break (on its connection, a line that counts
+at least every 2 seconds: `INFO` does not; a session left without its
+host, which lasts until it expires, does not either) and without a
+watchdog strike, or has ended such a session cleanly with
 `BYE` after holding it at least 10 seconds. Every port asks the core's
 `osc::KeepRule`. Not at `HELLO` already, so that a firmware that fails shortly
 after (a crash, a hang, a link that breaks) still falls back. Until it is
@@ -232,7 +235,7 @@ for flashing it the first time and for getting a Due back with bossac.
 - Then the Due sets GPNVM2 to the new bank and resets. The new firmware
   is on trial until it is kept by the rule above (`osc::KeepRule`): a
   host opens a session over USB with a valid `HELLO` and holds it for
-  30 s (a valid line at least every 2 s) without the watchdog striking,
+  30 s (a line at least every 2 s, not `INFO`) without the watchdog striking,
   or ends it with `BYE` after holding it at least 10 s. A gap, a strike
   or a `BYE` sooner starts the count afresh. Until then each start counts,
   and the fourth start on trial boots the old firmware again, which is

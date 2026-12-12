@@ -13,7 +13,7 @@ Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
 
 | Part | State |
 | --- | --- |
-| OSC core (`lib/osc-core`): OSRP 1.0 as of the specification's commit in `osrp/` (every session vector for devices passes): lines with checksums, connections and takeover by `HELLO`, resuming a session, configuration (`cfg` as SHA-256), debouncing, events with acknowledgement and resending, outputs and links, the safe state, stored configuration and name, settings, keys and proofs (`AUTH hmac`, `KEY`), the protocol of firmware update and bootloader | done, tested on the host |
+| OSC core (`lib/osc-core`): OSRP 1.0 as of the specification's commit in `osrp/` (every session vector for devices passes): lines with checksums, one session at a time (`ERR held`, expiry after 60 s), resuming a session, configuration (`cfg` as SHA-256), debouncing, events with acknowledgement and resending, outputs and links, the safe state, stored configuration and name, settings, keys and proofs (`AUTH hmac`, `KEY`), the protocol of firmware update and bootloader | done, tested on the host |
 | Simulator on the host (`osc_sim`, OSRP over TCP and a serial link on stdin) | done |
 | ESP-IDF firmware for the ESP32-C3 and ESP32-S3 (`ports/espressif/esp32/main`): GPIO edges stamped in the interrupt, USB Serial/JTAG, Wi-Fi with a setup access point, TCP on port 7350, mDNS, storage in NVS | builds; not yet tried on a board |
 | Arduino Due firmware (`ports/arduino/due/`, PlatformIO): pin edges stamped in the interrupt, the native USB port, storage in flash | builds; not yet tried on a board |
