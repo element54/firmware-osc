@@ -26,7 +26,7 @@ lets a host pair only
   its bond.
 
 Otherwise a pairing request is refused and the link disconnected (on the
-ESP32: a link that has not encrypted with a bond 2 seconds after
+ESP32: a link that has not encrypted with a bond 5 seconds after
 connecting). The
 controller asks for security as soon as a host connects; most systems ask
 to pair then, or when the host first subscribes to the controller's

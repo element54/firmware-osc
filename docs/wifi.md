@@ -15,7 +15,7 @@ controller's key can change them too (`SET … proof=…`; the password over
 USB or Bluetooth LE only, never over TCP). The setup page changes them at
 the device itself, as a button would: it needs no key, since only who is
 in range of the setup access point reaches it (the ESP32 serves the page
-only while the access point is open, and only on it). A password is empty (an
+only while the access point is open, and only to its own stations). A password is empty (an
 open network) or 8 to 63 characters. See the ports' READMEs
 ([ESP32](../ports/espressif/esp32/README.md),
 [Pico 2](../ports/raspberrypi/pico2/README.md)).
