@@ -42,8 +42,21 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
    `APPLY` checks it once more as written; both read the whole image back
    and take a few seconds on a large one. After `APPLY` the controller
    enters the safe state, lets go of its outputs and restarts into the new
-   firmware, which reports its new `fw` and `boot` in `HELLO`. Open a session with it (`HELLO`) at
-   once: every port keeps the new firmware only then (below).
+   firmware, which reports its new `fw` and `boot` in `HELLO`.
+4. Open a session with it at once (`HELLO`) and hold it 30 seconds (any
+   lines that keep the watchdog fed, e.g. `PING`), or end it with `BYE`:
+   only then does the controller keep the new firmware.
+
+## Keeping the new firmware
+
+A new firmware starts on trial. Every port keeps it by the same rule
+(`osc::KeepRule` in the core): once a host has held a session with it for
+30 seconds without a break and without a watchdog strike, or has ended a
+session cleanly with `BYE`. Not at `HELLO` already, so that a firmware
+that fails shortly after (a crash, a hang, a link that breaks) still falls
+back. Until it is kept, a restart may start the old firmware again (each
+port says when), and `UPDATE BEGIN` answers `ERR storage`: the place the
+new image would go holds the firmware to fall back on.
 
 Never update a controller while a race runs: it cannot know.
 
@@ -63,13 +76,14 @@ another chip, an image that is no OSC firmware and one for another board
 `waveshare-esp32-s3-eth-8di-8ro`), then ESP-IDF checks the image itself
 (segments, checksum, SHA-256, chip revision).
 
-**Rollback.** A new firmware starts on trial. It keeps itself once a host
-has made a connection active with a valid `HELLO` (USB, TCP or Bluetooth
-LE): then a host has reached it, which is what the controller is for.
-Until then every reset (power off and on, a crash, the button, the setup
-page) starts the old firmware again. So a firmware that no host can talk
-to is gone after one power cycle. The next host after a rollback gets a
-log line naming the firmware that did not start. Settings, key, bonds,
+**Rollback.** A new firmware starts on trial and keeps itself by the rule
+above (a session over USB, TCP or Bluetooth LE held 30 seconds, or a
+`BYE`), marking itself valid for ESP-IDF's bootloader. Until then every reset (power off and on, a crash, the
+button, the setup page) starts the old firmware again, and `UPDATE BEGIN`
+is refused (`ERR storage`: the other slot holds the old firmware). So a
+firmware that no host can talk to, or that fails soon after, is gone after
+one power cycle. The next host after a rollback gets a log line naming the
+firmware that was not kept, once. Settings, key, bonds,
 configuration and name live in NVS, not in the slots: the old firmware
 finds them as the new one left them.
 
@@ -90,7 +104,9 @@ python -m esptool --chip esp32c3 write-flash @flash_args   # or esp32s3
 ```
 
 Do not erase the flash (`erase-flash`): the NVS partition keeps its offset
-and size, so the settings, the key and the Bluetooth bonds stay. The app
+and size, so the settings, the key and the Bluetooth bonds stay. A build
+folder from before updates keeps its old `sdkconfig` (single app, no
+rollback); the build then stops with an error: delete `sdkconfig` (`idf.py fullclean` keeps it) and build again. The app
 starts in `ota_0`, where the old one was. A controller whose partition
 table was not flashed has no second slot and offers no `update`.
 

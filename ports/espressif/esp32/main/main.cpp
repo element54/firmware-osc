@@ -22,6 +22,7 @@
 #include "links.hpp"
 #include "messages.hpp"
 #include "osc/device.hpp"
+#include "osc/keep.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
 #include "ota.hpp"
@@ -141,8 +142,12 @@ struct Core {
   osc::Radios allowed;
   osc::Radios on;
   osc::RadioPlan plan;
-  /// Whether a host's HELLO confirmed the firmware (rollback, ota.hpp).
-  bool confirmed = false;
+  /// A new image on trial (rollback, ota.hpp) is kept when osc::KeepRule
+  /// says so; until then every reset starts the old image again.
+  bool on_trial = running_firmware_on_trial();
+  osc::KeepRule keep_rule;
+  /// A host was active once since the start (a rollback is told to it).
+  bool reported = false;
 
   explicit Core(const osc::Identity& identity)
       : me(identity), device(me, track_pins(), hardware, storage, features()) {}
@@ -282,14 +287,23 @@ struct Core {
     esp_restart();
   }
 
-  void flush() {
-    // A host reached this firmware and said HELLO: it works, keep it. Not
-    // sooner, so that an image no host can talk to rolls back at the next
-    // reset.
-    if (!confirmed && device.active()) {
-      confirmed = true;
-      confirm_running_firmware();
+  /// Keeps a new image on trial once osc::KeepRule says so (a host held a
+  /// session 30 s without a break or a watchdog strike, or ended one with
+  /// BYE); not at HELLO already, so that a firmware failing soon after
+  /// still rolls back. Tried once: a failure is logged, the image rolls
+  /// back at the next reset, and `OtaUpdater::begin` keeps refusing.
+  void watch_trial() {
+    if (!reported && device.active()) {
+      reported = true;
+      report_rollback();
     }
+    if (!on_trial || !keep_rule.update(device, now())) return;
+    on_trial = false;
+    keep_running_firmware();
+  }
+
+  void flush() {
+    watch_trial();
     send_out();
     // `RESTART`, or `UPDATE APPLY` (the new image is the one to start; the
     // device is in the safe state). `Bootloader` needs a capability this

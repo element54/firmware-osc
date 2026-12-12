@@ -28,6 +28,10 @@ controller with firmware from before updates needs this once by cable;
 after that a host updates it over OSRP
 ([firmware update](../../../docs/update.md)).
 
+An `sdkconfig` left from a build before updates (it is not checked in, so
+`git pull` keeps it) still has the single-app table and no rollback, and
+the build stops with an error saying so: delete `sdkconfig` (`idf.py fullclean` keeps it) once so that `sdkconfig.defaults` applies.
+
 Changing the chip means a new `set-target` (it starts the build afresh).
 CI builds both in Espressif's `espressif/idf` image and keeps the binaries as
 an artifact.
@@ -80,9 +84,11 @@ a host with the key sends `build/osc.bin` over USB, TCP or Bluetooth LE in
 blocks of 160 bytes into the app slot the firmware does not run from.
 `UPDATE APPLY` refuses an image for another chip or board and one ESP-IDF
 finds broken; otherwise the controller restarts into it. The new firmware
-starts on trial and keeps itself at the first valid `HELLO` of a host;
-every reset before that (power, a crash, the button, the setup page) goes
-back to the old firmware (ESP-IDF's bootloader rollback).
+starts on trial and keeps itself once a host has held a session with it
+30 seconds without a break and without a watchdog strike, or ended one
+with `BYE` (`osc::KeepRule`); every reset before that (power, a crash, the button, the setup
+page) goes back to the old firmware (ESP-IDF's bootloader rollback), and
+it refuses an update meanwhile.
 
 ## The BOOT button
 

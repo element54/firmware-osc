@@ -10,7 +10,15 @@
 #include "esp_app_format.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "nvs.h"
 #include "sdkconfig.h"
+
+// An sdkconfig made before the update (git-ignored, so it stays) keeps the
+// single-app table and no rollback: delete it (`idf.py fullclean`
+// keeps it) so that sdkconfig.defaults applies.
+#if !CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE || !CONFIG_PARTITION_TABLE_CUSTOM
+#error "Old sdkconfig: delete ports/espressif/esp32/sdkconfig and build again"
+#endif
 
 namespace osc {
 
@@ -49,6 +57,12 @@ uint32_t OtaUpdater::max_size() const {
 
 bool OtaUpdater::begin(uint32_t size) {
   if (slot_ == nullptr || size == 0 || size > slot_->size) return false;
+  // The other slot holds the image to roll back to while this one is on
+  // trial (esp_ota_begin would refuse as well; esp_partition_* does not).
+  if (running_firmware_on_trial()) {
+    ESP_LOGE(kTag, "update refused: this firmware is on trial and not kept yet");
+    return false;
+  }
   // Nothing erased yet: each sector when the first block reaches it, so
   // that no command waits for the whole slot (seconds).
   size_ = size;
@@ -114,30 +128,46 @@ bool OtaUpdater::activate() {
     ESP_LOGE(kTag, "update refused: %s", esp_err_to_name(err));
     return false;
   }
-  ESP_LOGW(kTag, "firmware %.32s in %s starts next, on trial until a host's HELLO", app.version,
-           slot_->label);
+  ESP_LOGW(kTag, "firmware %.32s in %s starts next, on trial until a host has held it 30 s",
+           app.version, slot_->label);
   on_ = false;
   return true;
 }
 
-void confirm_running_firmware() {
+bool running_firmware_on_trial() {
   esp_ota_img_states_t state;
-  if (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
-      state == ESP_OTA_IMG_PENDING_VERIFY) {
-    if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-      ESP_LOGW(kTag, "firmware %s confirmed", esp_app_get_description()->version);
-    } else {
-      ESP_LOGE(kTag, "could not confirm the firmware: it rolls back at the next reset");
-    }
+  return esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+         state == ESP_OTA_IMG_PENDING_VERIFY;
+}
+
+bool keep_running_firmware() {
+  if (esp_ota_mark_app_valid_cancel_rollback() != ESP_OK) {
+    ESP_LOGE(kTag, "could not keep the firmware: it rolls back at the next reset");
+    return false;
   }
-  // An image that did not confirm itself and was rolled back from.
-  if (const esp_partition_t* invalid = esp_ota_get_last_invalid_partition()) {
-    esp_app_desc_t app;
-    if (esp_ota_get_partition_description(invalid, &app) == ESP_OK) {
-      ESP_LOGW(kTag, "firmware %.32s in %s did not start: rolled back", app.version,
-               invalid->label);
-    }
+  ESP_LOGW(kTag, "firmware %s kept", esp_app_get_description()->version);
+  return true;
+}
+
+void report_rollback() {
+  // An image that was not kept and was rolled back from.
+  const esp_partition_t* invalid = esp_ota_get_last_invalid_partition();
+  if (invalid == nullptr) return;
+  esp_app_desc_t app;
+  if (esp_ota_get_partition_description(invalid, &app) != ESP_OK) return;
+  nvs_handle_t handle;
+  if (nvs_open("osc-ota", NVS_READWRITE, &handle) != ESP_OK) return;
+  uint8_t reported[sizeof app.app_elf_sha256] = {};
+  std::size_t size = sizeof reported;
+  const bool before = nvs_get_blob(handle, "reported", reported, &size) == ESP_OK &&
+                      size == sizeof reported &&
+                      std::memcmp(reported, app.app_elf_sha256, sizeof reported) == 0;
+  if (!before) {
+    ESP_LOGW(kTag, "firmware %.32s in %s was not kept: rolled back", app.version, invalid->label);
+    nvs_set_blob(handle, "reported", app.app_elf_sha256, sizeof app.app_elf_sha256);
+    nvs_commit(handle);
   }
+  nvs_close(handle);
 }
 
 }  // namespace osc

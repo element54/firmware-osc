@@ -47,10 +47,18 @@ class OtaUpdater : public osc::Updater {
   std::vector<bool> erased_;
 };
 
-/// A new image starts on trial (rollback): this keeps it, called once a
-/// host's `HELLO` made a connection active. Until then every reset, also
-/// one the firmware makes itself, starts the old image again. Logs once if
-/// an image was rolled back before.
-void confirm_running_firmware();
+/// Whether the firmware running is a new image on trial (rollback): every
+/// reset before `keep_running_firmware` starts the old image again, and
+/// `begin` refuses an update meanwhile (it would overwrite the old image).
+bool running_firmware_on_trial();
+
+/// Keeps the image on trial (the core task decides when: main.cpp);
+/// `false` if ESP-IDF could not mark it valid.
+bool keep_running_firmware();
+
+/// Logs, to the host that is active now, an image that did not start and
+/// was rolled back from: once per image (its ELF SHA-256 is remembered in
+/// NVS, namespace `osc-ota`).
+void report_rollback();
 
 }  // namespace osc
