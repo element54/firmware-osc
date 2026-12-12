@@ -3,9 +3,12 @@
 #include <sys/socket.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <cstring>
+#include <string>
 
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/message_buffer.h"
 #include "links.hpp"
 #include "lwip/sockets.h"
@@ -30,20 +33,67 @@ MessageBufferHandle_t outgoing;
 /// Connection numbers to close, from the core; after `outgoing`.
 QueueHandle_t closing;
 
+/// Bytes waiting for a client that does not take them at once; more are
+/// dropped (whole pieces: a torn line fails its checksum, the host asks
+/// again).
+constexpr std::size_t kPendingMax = 4096;
+/// A client that takes nothing of what waits for this long is dropped.
+constexpr int64_t kStalledFor = 3'000'000;
+
 struct Client {
   int fd = -1;
   osc::ConnId id = 0;
   LineSplitter lines;
+  /// What the core sent and the socket has not taken yet.
+  std::string pending;
+  /// When the socket last took bytes, or `pending` began to fill.
+  int64_t progress = 0;
 };
 
-bool send_all(int fd, const char* data, std::size_t size) {
-  while (size > 0) {
-    const int n = send(fd, data, size, 0);
-    if (n <= 0) return false;
-    data += n;
-    size -= static_cast<std::size_t>(n);
+/// One per slot; in the TCP task only.
+Client clients[kSlots];
+
+void drop(Client& client) {
+  if (client.fd < 0) return;
+  close(client.fd);
+  client.fd = -1;
+  client.pending.clear();
+  // The core ignores it for a connection it closed itself.
+  post(HostMessage::Kind::Closed, client.id);
+}
+
+/// Sends what waits for `client` as far as its socket takes it now, never
+/// waiting: one host that does not read must not hold up the others.
+void push(Client& client) {
+  if (client.fd < 0 || client.pending.empty()) return;
+  const int n = send(client.fd, client.pending.data(), client.pending.size(), MSG_DONTWAIT);
+  if (n > 0) {
+    client.pending.erase(0, static_cast<std::size_t>(n));
+    client.progress = esp_timer_get_time();
+  } else if (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK) {
+    drop(client);
+    return;
   }
-  return true;
+  if (!client.pending.empty() && esp_timer_get_time() - client.progress > kStalledFor) {
+    ESP_LOGW(kTag, "a TCP host takes nothing: closed");
+    drop(client);
+  }
+}
+
+/// Hands what the core sent to the clients' queues.
+void take_outgoing() {
+  char message[kPiece + 2];
+  std::size_t n;
+  while ((n = xMessageBufferReceive(outgoing, message, sizeof message, 0)) > 2) {
+    osc::ConnId id;
+    std::memcpy(&id, message, sizeof id);
+    for (Client& client : clients) {
+      if (client.fd < 0 || client.id != id) continue;
+      if (client.pending.size() + (n - 2) > kPendingMax) continue;
+      if (client.pending.empty()) client.progress = esp_timer_get_time();
+      client.pending.append(message + 2, n - 2);
+    }
+  }
 }
 
 int listen_on(uint16_t port) {
@@ -66,17 +116,8 @@ int listen_on(uint16_t port) {
 void tcp_task(void*) {
   const int server = listen_on(kPort);
   if (server < 0) vTaskDelete(nullptr);
-  Client clients[kSlots];
   osc::ConnId next = 0;
-  char buffer[kPiece + 2];
-
-  auto drop = [](Client& client) {
-    if (client.fd < 0) return;
-    close(client.fd);
-    client.fd = -1;
-    // The core ignores it for a connection it closed itself.
-    post(HostMessage::Kind::Closed, client.id);
-  };
+  char buffer[256];
 
   for (;;) {
     fd_set readable;
@@ -105,9 +146,8 @@ void tcp_task(void*) {
       if (accepted >= 0) {
         const int yes = 1;
         setsockopt(accepted, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
-        timeval timeout = {1, 0};
-        setsockopt(accepted, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout);
         free_slot->fd = accepted;
+        free_slot->pending.clear();
         free_slot->id = static_cast<osc::ConnId>(kTcpConns + next);
         next = static_cast<osc::ConnId>((next + 1) % kConnsPerRange);
         free_slot->lines.reset(free_slot->id);
@@ -123,20 +163,18 @@ void tcp_task(void*) {
         client.lines.feed(buffer, static_cast<std::size_t>(n));
       }
     }
-    std::size_t n;
-    while ((n = xMessageBufferReceive(outgoing, buffer, sizeof buffer, 0)) > 2) {
-      osc::ConnId id;
-      std::memcpy(&id, buffer, sizeof id);
-      for (Client& client : clients) {
-        if (client.fd >= 0 && client.id == id && !send_all(client.fd, buffer + 2, n - 2)) {
-          drop(client);
-        }
-      }
-    }
+    take_outgoing();
+    for (Client& client : clients) push(client);
     osc::ConnId id;
     while (xQueueReceive(closing, &id, 0) == pdTRUE) {
+      // The core sent what goes before the close before asking for it: so
+      // it is in `outgoing` now, and goes out first, as far as the socket
+      // takes it at once.
+      take_outgoing();
       for (Client& client : clients) {
-        if (client.fd >= 0 && (id == kAll || client.id == id)) drop(client);
+        if (client.fd < 0 || (id != kAll && client.id != id)) continue;
+        push(client);
+        drop(client);
       }
     }
   }
