@@ -64,7 +64,17 @@ struct Link {
   uint16_t mtu = osc::ble::kMinMtu;
   /// Disconnected if not subscribed by then.
   osc::Micros deadline = 0;
+  bool encrypted = false;
+  /// Disconnected if not encrypted by then while pairing is not allowed.
+  osc::Micros encrypt_by = 0;
 };
+/// How long a link has to encrypt with its bond after the security
+/// request. NimBLE refuses a pairing request without an event while
+/// pairing is not allowed (`sm_sec_lvl` 1), so a stranger is found out
+/// only by this.
+constexpr osc::Micros kEncryptWithin = 2'000'000;
+/// A deadline that has passed and been acted on.
+constexpr osc::Micros kDone = UINT64_MAX;
 std::mutex links_lock;
 Link links[kLinks];
 osc::ConnId next_id = 0;
@@ -224,6 +234,8 @@ int on_gap_event(ble_gap_event* event, void*) {
           link.subscribed = false;
           link.mtu = osc::ble::kMinMtu;
           link.deadline = now() + subscribe_within();
+          link.encrypted = false;
+          link.encrypt_by = now() + kEncryptWithin;
           placed = true;
         }
       }
@@ -291,7 +303,7 @@ int on_gap_event(ble_gap_event* event, void*) {
           closed = link.id;
           link.id = static_cast<osc::ConnId>(kBleConns + next_id);
           next_id = static_cast<osc::ConnId>((next_id + 1) % kConnsPerRange);
-          link.deadline = now() + osc::ble::Pairing::kSubscribe;
+          link.deadline = now() + subscribe_within();
         }
       }
       // A new connection: active only with HELLO, as every connection.
@@ -301,7 +313,13 @@ int on_gap_event(ble_gap_event* event, void*) {
     }
 
     case BLE_GAP_EVENT_ENC_CHANGE:
-      if (event->enc_change.status != 0) refuse_stranger(event->enc_change.conn_handle);
+      if (event->enc_change.status != 0) {
+        refuse_stranger(event->enc_change.conn_handle);
+      } else {
+        std::lock_guard<std::mutex> guard(links_lock);
+        const int slot = slot_of(event->enc_change.conn_handle);
+        if (slot >= 0) links[slot].encrypted = true;
+      }
       return 0;
 
     case BLE_GAP_EVENT_PARING_COMPLETE:
@@ -477,13 +495,18 @@ void ble_pump() {
       q.outbox.drop(n);
     }
   }
+  const bool may_pair = pairing_allowed();
   {
     std::lock_guard<std::mutex> guard(links_lock);
     for (Link& link : links) {
-      if (link.handle != kNoHandle && !link.subscribed && t > link.deadline) {
+      if (link.handle == kNoHandle || link.deadline == kDone) continue;
+      // Not subscribed in time, or a central without a bond that did not
+      // encrypt while it may not pair (section 3.2).
+      if (!link.subscribed &&
+          (t > link.deadline || (!link.encrypted && !may_pair && t > link.encrypt_by))) {
         late.push_back(link.handle);
         // Once; the disconnect event clears the link.
-        link.deadline = UINT64_MAX;
+        link.deadline = kDone;
       }
     }
   }
@@ -503,8 +526,18 @@ void ble_power(bool on) {
 }
 
 void ble_open_pairing() {
-  std::lock_guard<std::mutex> guard(pairing_lock);
-  pairing.open(now());
+  osc::Micros within;
+  {
+    std::lock_guard<std::mutex> guard(pairing_lock);
+    pairing.open(now());
+    within = pairing.subscribe_within(now());
+  }
+  // Links made before the window opened get its time too.
+  std::lock_guard<std::mutex> guard(links_lock);
+  for (Link& link : links) {
+    if (link.handle == kNoHandle || link.subscribed || link.deadline == kDone) continue;
+    link.deadline = std::max(link.deadline, now() + within);
+  }
 }
 
 void ble_disconnect(osc::ConnId conn) {
