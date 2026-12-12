@@ -220,6 +220,10 @@ class Device {
   const std::string& cfg() const { return config_.cfg; }
   const std::string& name() const { return name_; }
   bool in_safe_state() const { return outputs_safe_; }
+  /// Times the watchdog put the outputs in the safe state since `begin`.
+  uint32_t watchdog_strikes() const { return watchdog_strikes_; }
+  /// Sessions ended by `BYE` since `begin`.
+  uint32_t byes() const { return byes_; }
   /// The last event sequence number given.
   uint32_t last_event() const { return last_seq_; }
   /// The value of a setting in force (for one with `restart`, the one it
@@ -425,6 +429,8 @@ class Device {
   const char* spoiled_ = nullptr;
   /// The outputs' part of the safe state.
   bool outputs_safe_ = false;
+  uint32_t watchdog_strikes_ = 0;
+  uint32_t byes_ = 0;
 
   std::deque<Event> buffer_;
   /// Events start going out with `START`.

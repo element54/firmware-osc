@@ -1,0 +1,145 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
+// osc::KeepRule: when a new firmware image on trial is kept.
+
+#include <string>
+#include <vector>
+
+#include "check.hpp"
+#include "osc/device.hpp"
+#include "osc/fakes.hpp"
+#include "osc/keep.hpp"
+
+using osc::Micros;
+using osc::Transport;
+
+namespace {
+
+constexpr Micros kSecond = 1'000'000;
+
+/// A device with one output, a host on serial (1) and one on TCP (2).
+struct Trial {
+  osc::fakes::FakeHardware hardware;
+  osc::fakes::MemoryStorage storage;
+  osc::Device device{osc::Identity{"0.2.0", "test", "7C1F0A93D2E4", 1},
+                     {{5, "GPIO5", true, true, true, true}},
+                     hardware,
+                     storage};
+  osc::KeepRule rule;
+  Micros now = kSecond;
+  uint32_t next = 1;
+
+  Trial() {
+    device.begin(now);
+    device.opened(1, Transport::Serial, now);
+    device.opened(2, Transport::Tcp, now);
+  }
+
+  void say(osc::ConnId conn, const std::string& words) {
+    device.receive(conn, "C" + std::to_string(next++) + " " + words, now);
+    device.take_output(1);
+    device.take_output(2);
+  }
+
+  /// Lets `span` pass in steps of 100 ms, the host on `conn` sending PING
+  /// every 500 ms if `talking`; `true` if the rule kept the image by then.
+  bool pass(Micros span, osc::ConnId conn = 1, bool talking = true) {
+    const Micros end = now + span;
+    Micros last_ping = now;
+    while (now < end) {
+      now += 100'000;
+      if (talking && now - last_ping >= 500'000) {
+        last_ping = now;
+        say(conn, "PING");
+      }
+      device.poll(now);
+      device.take_output(1);
+      device.take_output(2);
+      if (rule.update(device, now)) return true;
+    }
+    return false;
+  }
+
+  void configure(osc::ConnId conn) {
+    say(conn, "CFG BEGIN");
+    say(conn, "CFG OUT 5 init=L safe=L");
+    say(conn, "CFG WATCHDOG 1500");
+    say(conn, "CFG END");
+  }
+};
+
+}  // namespace
+
+TEST(keep_rule_not_without_a_session) {
+  Trial t;
+  CHECK(!t.pass(60 * kSecond, 1, false));
+  // INFO is no session.
+  t.say(1, "INFO");
+  CHECK(!t.pass(60 * kSecond, 1, false));
+  CHECK(!t.rule.kept());
+}
+
+TEST(keep_rule_not_at_hello_but_after_30_s_held) {
+  Trial t;
+  t.say(1, "HELLO 1");
+  CHECK(!t.rule.update(t.device, t.now));
+  CHECK(!t.pass(29 * kSecond));
+  CHECK(t.pass(2 * kSecond));
+  CHECK(t.rule.kept());
+  // Kept stays kept.
+  CHECK(t.rule.update(t.device, t.now + 100 * kSecond));
+}
+
+TEST(keep_rule_starts_again_after_a_break) {
+  Trial t;
+  t.say(1, "HELLO 1");
+  CHECK(!t.pass(20 * kSecond));
+  // The host falls silent: no longer held.
+  CHECK(!t.pass(3 * kSecond, 1, false));
+  CHECK(!t.pass(20 * kSecond));
+  CHECK(t.pass(11 * kSecond));
+}
+
+TEST(keep_rule_starts_again_after_a_watchdog_strike) {
+  Trial t;
+  t.say(1, "HELLO 1");
+  t.configure(1);
+  t.say(1, "OUT 5=H");  // Outputs live: the watchdog watches.
+  CHECK(!t.pass(10 * kSecond));
+  // A gap of 1.6 s: the watchdog (1.5 s) strikes, though the host still
+  // holds the device (2 s) when it speaks again.
+  const uint32_t before = t.device.watchdog_strikes();
+  CHECK(!t.pass(1'600'000, 1, false));
+  CHECK_EQ(t.device.watchdog_strikes(), before + 1);
+  t.say(1, "PING");
+  CHECK(!t.pass(25 * kSecond));
+  CHECK(t.pass(6 * kSecond));
+}
+
+TEST(keep_rule_at_a_bye) {
+  Trial t;
+  t.say(2, "HELLO 1");
+  CHECK(!t.pass(5 * kSecond, 2));
+  CHECK_EQ(t.device.byes(), uint32_t(0));
+  t.say(2, "BYE");
+  CHECK_EQ(t.device.byes(), uint32_t(1));
+  CHECK(t.rule.update(t.device, t.now));
+}
+
+TEST(keep_rule_not_for_a_connection_that_closes) {
+  Trial t;
+  t.say(2, "HELLO 1");
+  CHECK(!t.pass(5 * kSecond, 2));
+  t.device.closed(2, t.now);
+  CHECK(!t.pass(60 * kSecond, 2, false));
+}
+
+TEST(keep_rule_ignores_what_came_before_it_looked) {
+  Trial t;
+  t.say(1, "HELLO 1");
+  t.say(1, "BYE");
+  CHECK(!t.rule.update(t.device, t.now));
+  t.say(1, "HELLO 1");
+  t.say(1, "BYE");
+  CHECK(t.rule.update(t.device, t.now));
+}

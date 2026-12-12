@@ -438,6 +438,7 @@ Device::Answer Device::command(const std::vector<std::string>& words, Micros now
   if (word == "PING" || word == "TIME") return ok({std::to_string(now)});
   if (word == "NAME") return set_name(words);
   if (word == "BYE") {
+    ++byes_;
     enter_safe_state("bye", now);
     session_.clear();
     end_active(now);
@@ -581,6 +582,7 @@ void Device::poll(Micros now) {
   if (!outputs_safe_ && !config_.outputs.empty() &&
       now - last_valid_ >= static_cast<Micros>(config_.watchdog_ms) * 1000) {
     enter_safe_state("watchdog", now);
+    ++watchdog_strikes_;
     log("warn", "no word from the host: outputs safe");
   }
   send_events(now);
