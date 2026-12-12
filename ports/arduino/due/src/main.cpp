@@ -126,7 +126,7 @@ struct Core {
   int running = eefc::boot_bank();
   BootTrial trial{storage, running};
   DueUpdater updater{trial, running};
-  KeepRule keep_rule;
+  DueKeepRule keep_rule;
   uint32_t armed_until = 0;
 #endif
   osc::Device device;
@@ -157,7 +157,7 @@ struct Core {
     if (!output.empty()) usb_send(output);
 #if OSC_UPDATE
     // After an update: kept once a host held a session for 30 s or ended
-    // it with BYE (KeepRule). Until then UPDATE BEGIN is refused.
+    // it with BYE (DueKeepRule). Until then UPDATE BEGIN is refused.
     if (trial.on_trial()) {
       const osc::Micros now = clock.now();
       if (keep_rule.check(device.active().has_value(), device.held(now), device.in_safe_state(),

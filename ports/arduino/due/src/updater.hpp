@@ -10,7 +10,7 @@
 //
 // The chip has no fallback of its own: it boots whatever bank GPNVM2
 // names. So the new firmware is on trial (the `boot` record in `persist`)
-// until it is kept (KeepRule): a host held a session for 30 s after a
+// until it is kept (DueKeepRule): a host held a session for 30 s after a
 // valid HELLO, or ended it with BYE. Each start counts, and the fourth
 // start on trial boots the old bank again.
 
@@ -55,7 +55,7 @@ class BootTrial {
   /// trial given up (this is the old firmware again).
   void at_start();
   bool on_trial() const { return on_trial_; }
-  /// The firmware is kept (KeepRule). If the record cannot be erased, it
+  /// The firmware is kept (DueKeepRule). If the record cannot be erased, it
   /// is not tried again until the next start, which asks again.
   void confirm();
   /// Before booting `bank`: its trial begins; `false` if the record cannot
@@ -78,7 +78,7 @@ class BootTrial {
 /// watchdog strike, or a clean BYE. A strike, a gap or a new HELLO starts
 /// the 30 s afresh; a session that ends otherwise (the link closed) keeps
 /// nothing.
-class KeepRule {
+class DueKeepRule {
  public:
   static constexpr osc::Micros kKeepAfter = 30'000'000;
 

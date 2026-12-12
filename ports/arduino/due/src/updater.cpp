@@ -111,9 +111,9 @@ bool BootTrial::begin(int bank) {
 }
 
 // ---------------------------------------------------------------------------
-// KeepRule
+// DueKeepRule
 
-bool KeepRule::check(bool active, bool held, bool safe, bool after_line, osc::Micros now) {
+bool DueKeepRule::check(bool active, bool held, bool safe, bool after_line, osc::Micros now) {
   const bool struck = safe && !was_safe_;
   was_safe_ = safe;
   if (!active) {
