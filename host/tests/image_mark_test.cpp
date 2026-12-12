@@ -71,6 +71,11 @@ TEST(image_mark_found_for_the_same_board) {
   // At the very end, and in an image smaller than a piece.
   CHECK_EQ(mark_in(image(5000, kPico, {5000 - 48}), kPico), MarkCheck::Ok);
   CHECK_EQ(mark_in(image(48, kPico, {0}), kPico), MarkCheck::Ok);
+  // A size not a multiple of 4, the mark near its end.
+  CHECK_EQ(mark_in(image(5001, kPico, {4952}), kPico), MarkCheck::Ok);
+  // The last piece shorter than a mark: the mark ends in the overlap.
+  CHECK_EQ(mark_in(image(2048 + 20, kPico, {2048 + 20 - 48}), kPico), MarkCheck::Ok);
+  CHECK_EQ(mark_in(image(2048 + 20, kPico, {}), kPico), MarkCheck::Missing);
   // Another version is the same board.
   CHECK_EQ(mark_in(image(5000, osc::image_mark("pico2", "0.2.0"), {200}), kPico), MarkCheck::Ok);
 }
