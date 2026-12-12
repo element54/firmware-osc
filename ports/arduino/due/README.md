@@ -14,6 +14,10 @@ pio run                                       # build
 pio run -t upload --upload-port /dev/ttyACM0  # flash
 ```
 
+That is the default build, `due`. A second build, `due_update`, adds
+firmware update over OSRP; it is not yet tried on a board (see
+[below](#firmware-update-build-due_update)).
+
 The Due has two USB ports, and each has a job:
 
 - **Programming port** (next to the power jack): only for flashing, with
@@ -44,8 +48,8 @@ Due into its ROM bootloader when the port is set to 1200 baud with DTR
 low, and the firmware is gone until it is flashed again.
 
 What the Due offers: `io` and `persist` (configuration and name kept in
-flash), an event buffer of 256 events, no settings, no key and no
-firmware update yet. Session ids come from the chip's true random number
+flash), an event buffer of 256 events, no settings; the build
+`due_update` adds `update` with `AUTH hmac` and `KEY` (below). Session ids come from the chip's true random number
 generator. A hardware watchdog restarts the Due if its loop stops for a
 second.
 
@@ -62,3 +66,63 @@ serial line), DAC0 and DAC1, CANRX and CANTX.
   relay module made for 3.3 V logic.
 - D13 carries the on-board LED; D20 and D21 (SDA, SCL) have 1.5 kΩ
   pull-ups to 3.3 V on the board.
+
+## Flash layout
+
+The SAM3X8E has 512 KB of flash in two banks of 256 KB (1024 pages of
+256 bytes each): bank 0 at `0x80000`, bank 1 at `0xC0000`. The last 32
+pages of bank 1 (`0xFE000`–`0xFFFFF`, 8 KB) hold what the Due stores:
+`name` 1 page, `key` 1, `boot` 1 (the trial after an update), `cfg` 29.
+No image ever reaches them.
+
+## Firmware update (build `due_update`)
+
+**Not yet tried on a board.** Everything below follows the SAM3X
+datasheet and the Arduino core, but has to be proven on a Due first;
+until then keep to the default build for a track.
+
+```sh
+pio run -e due_update                                       # build
+pio run -e due_update -t upload --upload-port /dev/ttyACM0  # flash once, through the programming port
+```
+
+- **Flash it once with bossac** through the programming port. That erases
+  the whole flash (what was stored, too: the host configures again) and
+  writes bank 0. From then on, updates come over OSRP.
+- The build is linked for address 0, where the chip shows the bank it
+  boots (GPNVM bit 2), so the same image runs from either bank. It takes
+  at most 992 pages (248 KB, `CAP update max=253952`). A plain Arduino
+  build (linked for `0x80000`) is refused as an update.
+- An update writes the bank the Due does not run from, in blocks of 128
+  bytes, checks the SHA-256, sets GPNVM2 to that bank and resets. The new
+  firmware is on trial until a host reaches it with a valid `HELLO` over
+  USB; its fourth start without one boots the old firmware again. See
+  [docs/update.md](../../../docs/update.md).
+- **The key** (`KEY set`, only over the native USB port) is needed for
+  every update. To clear a forgotten key, press RESET twice: the second
+  press within 3 s of the start after the first. (Opening the programming
+  port resets the Due too, and counts as a press.) The firmware stays.
+
+### Getting a Due back
+
+The chip has no fallback of its own: it boots whatever bank GPNVM2 names.
+An image that fails before it can count its starts leaves the Due
+stuck in it, and so does an erased bank that GPNVM2 points at.
+
+- **Programming port**: `pio run -e due_update -t upload` (or `pio run -t
+  upload` for the default build). Opening the port at 1200 baud makes the
+  16U2 press the chip's ERASE, which erases both banks and clears GPNVM1;
+  bossac then writes bank 0 and sets GPNVM1. Whether ERASE also clears
+  GPNVM2 is not proven yet. If the Due stays dark after flashing, GPNVM2
+  still names bank 1, which ERASE emptied. Two ways out: write the update
+  build's image into bank 1 as well (it runs from either bank), with a
+  bossac that knows `--offset` (BOSSA 1.9 or later; the Arduino core's
+  bossac 1.6 does not) and without `--erase`:
+  `bossac --port=<port> -U false --offset=0x40000 -w -v -b .pio/build/due_update/firmware.bin -R`;
+  or clear the bit with an SWD debugger, e.g. OpenOCD's
+  `at91sam3 gpnvm clr 2`.
+- **Native port at 1200 baud** (the Arduino core's way into SAM-BA): the
+  update build clears GPNVM2 as well as GPNVM1 before resetting into
+  SAM-BA, so bossac's image in bank 0 is the one booted. It looks for
+  the request in its loop; should the Arduino core's own reset come first
+  (250 ms later), GPNVM2 stays as it was: then as above.

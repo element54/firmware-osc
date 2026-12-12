@@ -38,10 +38,11 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
 
    Blocks may come in any order; up to 8 may be sent before waiting for
    their answers.
-3. `END` and `APPLY` read the whole image back and take a few seconds on
-   a large one. After `APPLY` the controller enters the safe state, lets
-   go of its outputs and restarts into the new firmware, which reports its
-   new `fw` and `boot` in `HELLO`. Open a session with it (`HELLO`) at
+3. `END` compares the image's SHA-256 with the one the proof covers, and
+   `APPLY` checks it once more as written; both read the whole image back
+   and take a few seconds on a large one. After `APPLY` the controller
+   enters the safe state, lets go of its outputs and restarts into the new
+   firmware, which reports its new `fw` and `boot` in `HELLO`. Open a session with it (`HELLO`) at
    once: every port keeps the new firmware only then (below).
 
 Never update a controller while a race runs: it cannot know.
@@ -128,3 +129,38 @@ partitions and its boot ROM's "try before you buy":
 - Flashing by hand once the board has the table (`pio run -t upload`, or
   `firmware.uf2` on the BOOTSEL drive) works the same way: the image goes
   into the partition not running and is kept at the first `HELLO`.
+
+## Arduino Due
+
+**Only in the build `due_update`, and not yet tried on a board.** The
+default build `due` has no update. See the
+[port's README](../ports/arduino/due/README.md#firmware-update-build-due_update)
+for flashing it the first time and for getting a Due back with bossac.
+
+- The SAM3X8E has two flash banks of 256 KB. The firmware runs from one
+  and writes the image into the other; GPNVM bit 2 says which bank the
+  chip boots, and that bank also appears at address 0, for which the
+  update build is linked. So one image runs from either bank.
+- `CAP update max=253952`: an image takes at most 992 pages (248 KB);
+  the last 8 KB of each bank are no image's, and those of the second bank
+  hold what the Due stores (`persist`: name, key, trial record,
+  configuration). An update leaves them alone.
+- Blocks of 128 bytes (`chunk=128`), two to a flash page; they may come
+  in any order and again. Writing the other bank does not stop the
+  firmware or its interrupts.
+- `APPLY` also checks that the image looks like a Due image linked for
+  address 0 (its stack pointer in RAM, its reset handler inside it). A
+  plain Arduino build, linked for 0x80000, is refused with
+  `ERR update_failed`.
+- Then the Due sets GPNVM2 to the new bank and resets. The new firmware
+  is on trial: it stays once a host reaches it over USB with a valid
+  `HELLO`. Until then each start counts, and the fourth start without one
+  boots the old firmware again, which is still in the other bank. While on
+  trial, `UPDATE BEGIN` is refused (`ERR storage`): it would overwrite the
+  way back.
+- The chip itself has no fallback: an image that fails before it gets to
+  count its starts (it hangs or crashes at once) leaves the Due stuck in
+  it. The SHA-256 and the check of the vector table make that unlikely;
+  the way out is bossac through the programming port (the port's README).
+- The key: set over the native USB port; pressing RESET twice, the second
+  time within 3 s of the first start, clears it.
