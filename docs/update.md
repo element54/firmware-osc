@@ -1,34 +1,50 @@
 # Firmware update over OSRP
 
-A host such as SlotPilot updates a controller's firmware over its OSRP link
-(OSRP section 8, capability `update`): the image goes over USB, TCP or
-Bluetooth LE in blocks, the controller writes it beside the firmware it
-runs, checks it and starts it only then. Each port says below what it
-writes where and what happens when a new firmware does not start.
+A host such as SlotPilot updates a controller's firmware over the OSRP
+link it already has (OSRP section 8, capability `update`): USB, TCP or
+Bluetooth LE, whichever the board offers. With the controller's key it
+proves `UPDATE BEGIN`, sends the image in blocks, `UPDATE END` checks it
+and `UPDATE APPLY` starts it. The controller writes the new image beside
+the firmware it runs and switches only after checking it; if the new
+firmware does not start, the old one starts again. A board offers it when
+its port lists the capability `update` in `CAP` (with `max`, the largest
+image it takes). Each port says below what it writes where and what
+happens when a new firmware does not start.
 
 ## The key
 
-An update needs a proof (OSRP section 7.1): an HMAC with a 32-byte key
-the controller and the host share. The host sets the key once **over
-USB** (`KEY set`); TCP and Bluetooth LE refuse it. Without a key, a
-controller answers every update with `auth_required`. A forgotten key is
-cleared at the controller itself (the port's README says how); clearing
-it leaves the firmware as it is.
+`UPDATE BEGIN` needs a proof (OSRP section 7.1): an HMAC over a fresh
+nonce with a key of 32 bytes that the controller and the host share; the
+host keeps it per device `uid`. The host sets the key once **over USB**
+(`KEY set <64 hex digits>`, OSRP section 7.2); TCP and Bluetooth LE refuse
+it. Without a key, a controller answers every update `ERR auth_required`.
+A forgotten key is cleared at the controller itself (the port's README
+says how), never over OSRP; clearing it leaves the firmware as it is.
 
 ## What the host sends
 
-```
-AUTH hmac                                         → OK nonce=…
-UPDATE BEGIN size=<bytes> sha256=<hex> proof=…    → OK chunk=<bytes>
-UPDATE DATA <offset> <Base64 of chunk bytes>      → OK   (every block)
-UPDATE END                                        → OK   (every byte there, SHA-256 right)
-UPDATE APPLY                                      → OK   (then the restart)
-```
+1. Check the image is for the board: `HELLO` and `INFO` say `board=`.
+   Each port names the file to send.
+2. Prove and send it:
 
-`END` and `APPLY` read the whole image back and take a few seconds on a
-large one. After `APPLY` the controller enters the safe state, lets go of
-its outputs and restarts into the new firmware, which reports its new `fw`
-in `HELLO`. A host must not update a controller during a race.
+   ```
+   AUTH hmac                                         → OK nonce=…
+   UPDATE BEGIN size=<bytes> sha256=<hex> version=<v> proof=…
+                                                     → OK chunk=<bytes>
+   UPDATE DATA <offset> <Base64 of chunk bytes>      → OK   (every block)
+   UPDATE END                                        → OK   (every byte there, SHA-256 right)
+   UPDATE APPLY                                      → OK   (then the restart)
+   ```
+
+   Blocks may come in any order; up to 8 may be sent before waiting for
+   their answers.
+3. `END` and `APPLY` read the whole image back and take a few seconds on
+   a large one. After `APPLY` the controller enters the safe state, lets
+   go of its outputs and restarts into the new firmware, which reports its
+   new `fw` and `boot` in `HELLO`. Open a session with it (`HELLO`) at
+   once: every port keeps the new firmware only then (below).
+
+Never update a controller while a race runs: it cannot know.
 
 ## ESP32-C3 and ESP32-S3
 
@@ -75,3 +91,40 @@ Do not erase the flash (`erase-flash`): the NVS partition keeps its offset
 and size, so the settings, the key and the Bluetooth bonds stay. The app
 starts in `ota_0`, where the old one was. A controller whose partition
 table was not flashed has no second slot and offers no `update`.
+
+## Raspberry Pi Pico 2 and Pico 2 W
+
+The [Pico port](../ports/raspberrypi/pico2/README.md) uses the RP2350's
+partitions and its boot ROM's "try before you buy":
+
+- **Once per board**, flash `install.uf2` in BOOTSEL mode: it writes a
+  partition table with two partitions for firmware, A and B (2024 KB
+  each), and the firmware into A. The stored configuration, name, key and
+  Bluetooth bonds stay; they live outside both partitions. Firmware
+  flashed without the table runs, but offers no `update`.
+- **The image to send** is `firmware.bin` of the board's build
+  (`.pio/build/pico2/` or `.pio/build/pico2w/`, or the CI artifacts
+  `osc-pico2` and `osc-pico2w`). Its IMAGE_DEF is flagged "try before you
+  buy"; `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
+  flag, for another RP2350 board build (`pico2` and `pico2w` are not
+  interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
+  images up to 2024 KB.
+- The image goes into the partition the firmware does not run from.
+  `UPDATE BEGIN` erases that partition's first sector; each further
+  sector is erased when its first block comes (up to 0.4 s for that
+  `DATA`).
+- After `UPDATE APPLY` the board restarts into the new image by a flash
+  update boot, and the boot ROM starts it on trial. The new firmware
+  keeps itself (the boot ROM's explicit buy) once a host has opened a
+  session with it, a valid `HELLO` over any link, and logs `L info "new
+  firmware kept"`. If it does not get that far (it crashes, hangs, cannot
+  reach a host, or the board loses power first), the next start is the
+  old firmware, which stays in its partition until the new one is kept.
+  So after an update, connect and send `HELLO` before anything restarts
+  the board.
+- While the running firmware is on trial (not kept yet), `UPDATE BEGIN`
+  answers `ERR storage`: the other partition holds the firmware to fall
+  back on.
+- Flashing by hand once the board has the table (`pio run -t upload`, or
+  `firmware.uf2` on the BOOTSEL drive) works the same way: the image goes
+  into the partition not running and is kept at the first `HELLO`.

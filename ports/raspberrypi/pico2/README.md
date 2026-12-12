@@ -1,7 +1,8 @@
 # OSC on the Raspberry Pi Pico 2 and Pico 2 W
 
 PlatformIO firmware on the Arduino-Pico core: pin edges stamped in the
-interrupt, USB, storage in flash; on the Pico 2 W also
+interrupt, USB, storage in flash, [firmware update over
+OSRP](../../../docs/update.md) with two partitions; on the Pico 2 W also
 [Wi-Fi](../../../docs/wifi.md) with a setup access point, TCP on port 7350,
 mDNS and [Bluetooth LE](../../../docs/bluetooth.md).
 
@@ -20,19 +21,41 @@ pio run                      # build both
 pio run -e pico2w -t upload  # flash a Pico 2 W over USB (pico2 for a Pico 2)
 ```
 
-Uploading over USB works while OSC runs (PlatformIO restarts the board
-into its boot loader through the USB port). Or flash by hand: hold the
-BOOTSEL button while plugging the board in, and copy
-`.pio/build/pico2w/firmware.uf2` (or `pico2/…`) to the drive that appears;
-CI keeps both UF2 files as artifacts. The Pico 2 firmware also runs on a
-Pico 2 W, without Wi-Fi.
+Each build makes three files in `.pio/build/<env>/` (`pico2` or `pico2w`;
+CI keeps them as artifacts):
+
+| File | What for |
+| --- | --- |
+| `install.uf2` | Once per board: the partition table and the firmware. |
+| `firmware.bin` | The update image a host sends over OSRP (`UPDATE`). |
+| `firmware.uf2` | The same image to flash by hand, once the board has the table. |
+
+The flash holds two partitions, A and B, for two firmware images, and the
+area for what survives a restart outside both (below). A board flashed
+with firmware from before (no partition table) needs **`install.uf2`
+once**: hold the BOOTSEL button while plugging the board in, and copy
+`install.uf2` to the drive that appears. It writes the partition table
+and the firmware into partition A, and leaves the stored configuration,
+name, key and Bluetooth bonds alone. Without the table the firmware still
+runs, but offers no update.
+
+After that, update over OSRP (below), or flash by hand: `pio run -t
+upload` (works while OSC runs: PlatformIO restarts the board into its
+boot loader through the USB port), or copy `firmware.uf2` to the BOOTSEL
+drive. Either way the boot ROM puts the image into the partition that is
+not running and starts it on trial, like an update: it is kept once a host
+has opened a session with it (`HELLO`); a restart before that starts the
+firmware from before.
+
+The Pico 2 firmware also runs on a Pico 2 W, without Wi-Fi; an update
+takes only an image for the board the running firmware was built for.
 
 OSRP runs on the USB port (a CDC serial port; the baud rate is ignored).
 Do not open it at 1200 baud: that is the signal to restart into the boot
 loader for an upload.
 
 The configuration, name, settings and key live in a 32 KB area of flash
-that the firmware never reaches; flashing new firmware, by upload or UF2
+outside both partitions; flashing new firmware, by update, upload or UF2
 file, leaves them (and the Bluetooth bonds) alone. Its eight 4 KB sectors:
 0 the name, 1–2 the configuration, 3 the settings, 4 the key, 5–6 the
 Bluetooth bonds (Pico 2 W), 7 free. Firmware before the settings kept the
@@ -40,23 +63,57 @@ Wi-Fi network in sectors 3 and 4: the Pico 2 W moves it into the settings
 at its first start and restarts once; a password of 1 to 7 characters,
 which a network cannot have, is dropped, and the setup access point opens.
 
-## Settings and key (Pico 2 W)
+## Firmware update
+
+Both boards offer OSRP's `update` (section 8 of OSRP; the host's side in
+[docs/update.md](../../../docs/update.md)): images up to 2024 KB (a
+partition; the Pico 2 W's firmware is about 560 KB, the Pico 2's about
+110 KB), in blocks of 128 bytes. An update needs the key (below), set over
+USB with `KEY set`.
+
+- `UPDATE BEGIN` erases the first sector of the partition the firmware
+  does not run from; each further sector is erased when the first block
+  for it comes (up to 0.4 s). The image's first sector stays in memory
+  until `APPLY`, so the partition never holds an image that could start
+  before it was checked.
+- `UPDATE APPLY` checks the image once more: an RP2350 Arm image, flagged
+  "try before you buy", built for this board (`pico2` or `pico2w`;
+  else `ERR update_failed`). Then the outputs go to their safe levels, and
+  0.5 s later the board restarts into the new image.
+- The boot ROM starts the new firmware on trial. It keeps itself once a
+  host has opened a session with it (a valid `HELLO`, over any link), and
+  logs `new firmware kept`. A restart before that (power, a crash, the
+  watchdog) starts the firmware from before again, which stays in its
+  partition until the new one is kept.
+- While the running firmware is still on trial, `UPDATE BEGIN` is refused
+  (`ERR storage`): the other partition holds the firmware to fall back
+  on.
+
+The flash (4 MB): the partition table at 0 (8 KB), partition A from
+0x002000 and B from 0x1FC000 (2024 KB each), 4 KB free, the reserved area
+at 0x3F7000 (32 KB), and Arduino-Pico's EEPROM sector (unused) at the end
+(`partitions.json`, `src/flash_storage.hpp`).
+
+## Settings and key
 
 The Pico 2 W offers OSRP's `settings` with OSC's radio settings, all
 `auth=1` and taking effect after a restart (`RESTART`): `radios` (`wifi`,
 `ble`; USB always works), `wifi_ssid` and `wifi_password` (a secret: set
-it over USB or Bluetooth LE, never over TCP). Changing them over OSRP needs
-a key, set with `KEY set` over USB only. The Pico 2 has no settings and no
-key.
+it over USB or Bluetooth LE, never over TCP). The Pico 2 has no settings.
+
+Changing settings and updating the firmware over OSRP need a key, set
+with `KEY set` over USB only (both boards, once the board has the
+partition table).
 
 At the device itself no proof is needed:
 
-- the [setup page](../../../docs/wifi.md) sets the Wi-Fi network and
-  password;
-- the BOOTSEL button: a short press lets a Bluetooth host pair for two
-  minutes; holding it 5 seconds forgets the Wi-Fi network, switches every
-  radio on again (`radios`), clears the key (a forgotten key, section 7.2
-  of OSRP), forgets the Bluetooth bonds and restarts.
+- Pico 2 W: the [setup page](../../../docs/wifi.md) sets the Wi-Fi
+  network and password;
+- Pico 2 W: the BOOTSEL button: a short press lets a Bluetooth host pair
+  for two minutes; holding it 5 seconds forgets the Wi-Fi network,
+  switches every radio on again (`radios`), clears the key (a forgotten
+  key, section 7.2 of OSRP), forgets the Bluetooth bonds and restarts;
+- Pico 2: holding the BOOTSEL button 5 seconds clears the key.
 
 ## Radios during a session (Pico 2 W)
 
