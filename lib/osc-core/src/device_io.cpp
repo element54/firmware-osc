@@ -597,7 +597,7 @@ void Device::settle(Micros before, bool inclusive, Micros now) {
     if (a.first != b.first) return a.first < b.first;
     return config_.inputs[a.second].pin < config_.inputs[b.second].pin;
   });
-  for (const auto& [at, i] : due) commit(config_.inputs[i], now);
+  for (const auto& entry : due) commit(config_.inputs[entry.second], now);
 }
 
 void Device::commit(Input& in, Micros now) {
