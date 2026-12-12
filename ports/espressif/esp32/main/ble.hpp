@@ -5,7 +5,8 @@
 // scan response carries the service data with the uid and the name
 // "OSRP <name>" (else "OSRP <uid>") as far as it fits
 // (osc::ble::scan_response). Two links at a time, so that a host can ask
-// `INFO` while another holds the device.
+// `INFO` while another holds the device, and a host can resume its session
+// before the device notices that its link broke.
 //
 // - The characteristics require an encrypted link. The device asks for
 //   security as soon as a link is made. A host pairs with Just Works and is
@@ -60,7 +61,7 @@ void ble_open_pairing();
 void ble_forget_bonds();
 
 /// Disconnects the link `conn` if it is still connected (the core ended
-/// its connection: another host took over).
+/// its connection: the session was resumed on another one).
 void ble_disconnect(osc::ConnId conn);
 
 }  // namespace osc

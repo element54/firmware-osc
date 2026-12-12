@@ -256,7 +256,8 @@ struct Core {
   /// Sends what the device has to send, then lets it go out.
   void send_out() {
     for (osc::ConnId ended : device.take_ended()) {
-      // Another host took over: the device closed this connection already.
+      // The session was resumed on another connection: the device closed
+      // this one already.
       forget(ended);
       close_link(ended);
     }

@@ -137,7 +137,7 @@ struct Core {
 
   void flush() {
 #if OSC_WIFI
-    // Connections the device ended: another host took over.
+    // Connections the device ended: the session was resumed on another.
     for (osc::ConnId ended : device.take_ended()) {
       const auto link = links.find(ended);
       if (link == links.end()) continue;

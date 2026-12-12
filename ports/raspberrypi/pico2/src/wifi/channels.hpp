@@ -101,8 +101,8 @@ bool take_tcp_output(osc::ConnId& conn, std::string& text);
 /// The same for a Bluetooth LE link.
 bool take_ble_output(osc::ConnId& conn, std::string& text);
 
-/// A connection the device ended (another host took over, or one more TCP
-/// connection found no room); `false` if there is none.
+/// A connection the device ended (its session resumed on another, or one
+/// more TCP connection found no room); `false` if there is none.
 bool take_close(Source& source, osc::ConnId& conn);
 
 /// The device's name, if it changed since the last call.
