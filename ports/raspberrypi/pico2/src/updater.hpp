@@ -31,8 +31,9 @@ class PicoUpdater : public osc::Updater {
   /// partitions; `false` if the flash has no A/B layout (firmware flashed
   /// without install.uf2): no capability `update` then.
   bool start();
-  /// Started on trial by a flash update boot and not confirmed yet.
-  bool on_trial() const { return on_trial_; }
+  /// Started on trial by a flash update boot and not confirmed yet
+  /// (`trial=1`); false from the moment `confirm` succeeds.
+  bool on_trial() const override { return on_trial_; }
   /// Confirms the running firmware (explicit buy): it starts from now on,
   /// and the old one is gone. With interrupts off and the other core idle
   /// for an erase; the boot ROM turns the watchdog off, which the caller
@@ -47,8 +48,8 @@ class PicoUpdater : public osc::Updater {
   uint32_t chunk() const override { return 128; }
   /// Erases the partition's first sector; the others are erased as the
   /// first block for each comes (at most 400 ms each, the watchdog fed
-  /// before). Refused while on trial: the other partition holds the
-  /// firmware to fall back on.
+  /// before). Refused while on trial (the core answers ERR busy first): the
+  /// other partition holds the firmware to fall back on.
   bool begin(uint32_t size) override;
   bool write(uint32_t offset, const uint8_t* data, std::size_t size) override;
   bool read(uint32_t offset, uint8_t* data, std::size_t size) override;
