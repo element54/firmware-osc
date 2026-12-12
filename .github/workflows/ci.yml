@@ -107,11 +107,15 @@ jobs:
         run: pip install "platformio>=6.1,<7"
       - name: Build the firmware
         working-directory: ports/arduino/due
-        run: pio run
+        run: pio run -e due -e due_update
       - uses: actions/upload-artifact@v7
         with:
           name: osc-arduino-due
           path: ports/arduino/due/.pio/build/due/firmware.bin
+      - uses: actions/upload-artifact@v7
+        with:
+          name: osc-arduino-due-update
+          path: ports/arduino/due/.pio/build/due_update/firmware.bin
 
   firmware-pico2:
     name: Firmware (Raspberry Pi Pico 2)
