@@ -95,7 +95,8 @@ starts on trial and keeps itself once a host has held a session with it
 (a valid `HELLO`) 30 seconds without a break and without a watchdog strike, or ended one
 with `BYE` (`osc::KeepRule`); every reset before that (power, a crash, the button, the setup
 page) goes back to the old firmware (ESP-IDF's bootloader rollback), and
-it refuses an update meanwhile (`UPDATE BEGIN` answers `ERR storage`).
+it refuses an update meanwhile (`UPDATE BEGIN` answers `ERR busy`).
+`HELLO` and `INFO` say `trial=1` while it is on trial, `trial=0` once kept.
 
 ## The BOOT button
 

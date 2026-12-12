@@ -43,13 +43,13 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
    `APPLY` checks it once more as written; both read the whole image back
    and take a few seconds on a large one. After `APPLY` the controller
    enters the safe state, lets go of its outputs and restarts into the new
-   firmware, which reports its new `fw` and `boot` in `HELLO`.
-4. Open a session with it at once (a valid `HELLO`) and hold it 30
-   seconds (a line at least every 2 seconds, e.g. `PING`; `INFO` does not
-   count), or end
-   it with `BYE` after holding it at least 10 seconds: only then does the
-   controller keep the new firmware. A `BYE` sooner only starts the count
-   afresh.
+   firmware, which reports its new `fw` and `boot`, and `trial=1`, in
+   `HELLO`.
+4. Open a session with it at once (a valid `HELLO`) and hold it with a
+   line every second (e.g. `PING`; `INFO` does not count), asking `INFO`
+   until it reports `trial=0`: the controller has kept the new firmware
+   (after 30 seconds of such a session, or a `BYE` after at least 10
+   seconds; a `BYE` sooner only starts the count afresh).
 
 ## The image mark
 
@@ -86,9 +86,14 @@ without a watchdog strike, or has ended such a session cleanly with
 `BYE` after holding it at least 10 seconds. Every port asks the core's
 `osc::KeepRule`. Not at `HELLO` already, so that a firmware that fails shortly
 after (a crash, a hang, a link that breaks) still falls back. Until it is
-kept, a restart may start the old firmware again (each port says when),
-and `UPDATE BEGIN` answers `ERR storage`: the place the new image would
-go holds the firmware to fall back on.
+kept, `HELLO` and `INFO` report `trial=1` (OSRP section 8), any restart
+starts the old firmware again, and `UPDATE BEGIN` answers `ERR busy`: the
+place the new image would go holds the firmware to fall back on. From the
+moment the port keeps it they report `trial=0`, so a host asks `INFO`
+while it holds the session, rather than waiting a fixed time. The rule
+keeps a firmware well within what section 8 promises: at the latest 60 s
+into a session with a line that counts every second and no watchdog
+strike.
 
 Never update a controller while a race runs: it cannot know.
 
@@ -118,7 +123,7 @@ above (`osc::KeepRule`: a session over USB, TCP or Bluetooth LE held 30
 seconds after a valid `HELLO`, or a `BYE` after at least 10), marking itself valid for
 ESP-IDF's bootloader. Until then every reset (power off and on, a crash, the
 button, the setup page) starts the old firmware again, and `UPDATE BEGIN`
-is refused (`ERR storage`: the other slot holds the old firmware). So a
+is refused (`ERR busy`: the other slot holds the old firmware). So a
 firmware that no host can talk to, or that fails soon after, is gone after
 one power cycle. The next host after a rollback gets a log line naming the
 firmware that was not kept, once. Settings, key, bonds,
@@ -192,9 +197,9 @@ partitions and its boot ROM's "try before you buy":
   partition until the new one is kept. So after an update, hold a
   session for 30 seconds (or end it with `BYE` after 10) before anything restarts
   the board.
-- While the running firmware is on trial (not kept yet), `UPDATE BEGIN`
-  answers `ERR storage`: the other partition holds the firmware to fall
-  back on.
+- While the running firmware is on trial (not kept yet, `trial=1`),
+  `UPDATE BEGIN` answers `ERR busy`: the other partition holds the
+  firmware to fall back on.
 - Flashing by hand (`pio run -t upload`, which runs `picotool load -x`
   with `firmware.bin`, or `firmware.uf2` on the BOOTSEL drive) uses the
   unflagged image: on a board with the table the boot ROM puts it into
@@ -238,10 +243,10 @@ for flashing it the first time and for getting a Due back with bossac.
   host opens a session over USB with a valid `HELLO` and holds it for
   30 s (a line at least every 2 s, not `INFO`) without the watchdog striking,
   or ends it with `BYE` after holding it at least 10 s. A gap, a strike
-  or a `BYE` sooner starts the count afresh. Until then each start counts,
-  and the fourth start on trial boots the old firmware again, which is
-  still in the other bank. While on trial, `UPDATE BEGIN` is refused
-  (`ERR storage`): it would overwrite the way back. So after an update,
+  or a `BYE` sooner starts the count afresh. Until then any start after
+  the first one on trial boots the old firmware again, which is still in
+  the other bank. While on trial, `UPDATE BEGIN` is refused
+  (`ERR busy`): it would overwrite the way back. So after an update,
   send `HELLO` first and keep the session for 30 s (or end it with `BYE`
   after 10 s) before the next update.
 - The trial record is stored twice, so a power cut while it is written
@@ -253,5 +258,5 @@ for flashing it the first time and for getting a Due back with bossac.
   it. The SHA-256 and the check of the vector table make that unlikely;
   the way out is bossac through the programming port (the port's README).
 - The key: set over the native USB port; pressing RESET twice, the second
-  time within 3 s of the first start, clears it. On trial, those two
-  presses are two of its starts.
+  time within 3 s of the first start, clears it. On trial, the first press
+  already falls back to the old firmware.

@@ -95,9 +95,9 @@ USB with `KEY set`.
   that (power, a crash, the watchdog, `RESTART`, the button) starts the
   firmware from before again, which stays in its partition until the new
   one is kept.
-- While the running firmware is still on trial, `UPDATE BEGIN` is refused
-  (`ERR storage`): the other partition holds the firmware to fall back
-  on.
+- While the running firmware is still on trial (`trial=1` in `HELLO` and
+  `INFO`; `trial=0` once kept), `UPDATE BEGIN` is refused (`ERR busy`):
+  the other partition holds the firmware to fall back on.
 
 The flash (4 MB): the partition table at 0 (8 KB), partition A from
 0x002000 and B from 0x1FC000 (2024 KB each), 4 KB free, the reserved area

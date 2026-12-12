@@ -109,15 +109,17 @@ pio run -e due_update -t upload --upload-port /dev/ttyACM0  # flash once, throug
   firmware is on trial until it is kept: a host holds a session over USB
   for 30 s after a valid `HELLO` without a break and without a watchdog
   strike, or ends it with `BYE` after holding it at least 10 s (the rule
-  of every port, the core's `osc::KeepRule`). Its fourth start on trial
-  without being kept boots the old firmware again.
-  While on trial, `UPDATE BEGIN` answers `ERR storage`: send `HELLO`
+  of every port, the core's `osc::KeepRule`); `HELLO` and `INFO` say
+  `trial=1` until then, `trial=0` from then on. Any start after its first
+  one on trial, before it is kept, boots the old firmware again.
+  While on trial, `UPDATE BEGIN` answers `ERR busy`: send `HELLO`
   first and keep the session. See [docs/update.md](../../../docs/update.md).
 - **The key** (`KEY set`, only over the native USB port) is needed for
   every update. To clear a forgotten key, press RESET twice: the second
   press within 3 s of the start after the first. (Opening the programming
   port resets the Due too, and counts as a press.) The firmware stays.
-  On trial after an update, the two presses are two of its starts.
+  On trial after an update, the first press already falls back to the
+  old firmware (any restart on trial does).
 
 ### Getting a Due back
 
