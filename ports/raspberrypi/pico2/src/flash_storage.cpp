@@ -6,29 +6,55 @@
 
 #include <Arduino.h>
 #include <hardware/flash.h>
+#include <hardware/regs/addressmap.h>
 #include <hardware/watchdog.h>
 #include <pico/mutex.h>
 #if OSC_BLE
 #include <pico/cyw43_arch.h>
 #endif
 
-// The reserved area, from the Arduino-Pico linker script.
-extern "C" uint8_t _FS_start;
-extern "C" uint8_t _FS_end;
+// Arduino-Pico's EEPROM sector, the last of the flash, from its linker
+// script; the reserved area lies before it.
+extern "C" uint8_t _EEPROM_start;
 
 namespace osc {
 
 namespace {
 
-constexpr uint32_t kSectorSize = FLASH_SECTOR_SIZE;
+static_assert(kSectorSize == FLASH_SECTOR_SIZE && kPageSize == FLASH_PAGE_SIZE,
+              "the Pico SDK's flash geometry");
 
 auto_init_mutex(flash_mutex);
 
-uint32_t reserved_sectors() {
-  return static_cast<uint32_t>(&_FS_end - &_FS_start) / kSectorSize;
+}  // namespace
+
+uint32_t reserved_offset() {
+  const auto eeprom = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(&_EEPROM_start) - XIP_BASE);
+  return eeprom - kReservedSectors * kSectorSize;
 }
 
-}  // namespace
+void flash_read(uint32_t offset, void* out, std::size_t size) {
+  std::memcpy(out, reinterpret_cast<const void*>(XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE + offset),
+              size);
+}
+
+void flash_erase(uint32_t offset) {
+  watchdog_update();
+  noInterrupts();
+  rp2040.idleOtherCore();
+  flash_range_erase(offset, kSectorSize);
+  rp2040.resumeOtherCore();
+  interrupts();
+}
+
+void flash_program(uint32_t offset, const uint8_t* data, std::size_t size) {
+  watchdog_update();
+  noInterrupts();
+  rp2040.idleOtherCore();
+  flash_range_program(offset, data, size);
+  rp2040.resumeOtherCore();
+  interrupts();
+}
 
 FlashLock::FlashLock() {
 #if OSC_BLE
@@ -49,8 +75,9 @@ FlashLock::~FlashLock() {
 }
 
 PicoFlash::PicoFlash(uint32_t first, uint32_t count) : first_(first), count_(0) {
-  const uint32_t sectors = reserved_sectors();
-  if (first < sectors) count_ = count < sectors - first ? count : sectors - first;
+  if (first < kReservedSectors) {
+    count_ = count < kReservedSectors - first ? count : kReservedSectors - first;
+  }
 }
 
 std::size_t PicoFlash::page_size() const {
@@ -58,25 +85,23 @@ std::size_t PicoFlash::page_size() const {
 }
 
 void PicoFlash::read(uint32_t page, std::size_t offset, void* out, std::size_t size) {
-  std::memcpy(out, &_FS_start + (first_ + page) * kSectorSize + offset, size);
+  flash_read(reserved_offset() + (first_ + page) * kSectorSize + offset, out, size);
 }
 
 bool PicoFlash::write(uint32_t page, const uint8_t* data) {
   if (page >= count_) return false;
-  const uint8_t* address = &_FS_start + (first_ + page) * kSectorSize;
-  const auto offset = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(address) - XIP_BASE);
+  const uint32_t offset = reserved_offset() + (first_ + page) * kSectorSize;
   {
     FlashLock lock;
-    // An erase takes up to a few hundred milliseconds.
-    watchdog_update();
-    noInterrupts();
-    rp2040.idleOtherCore();
-    flash_range_erase(offset, kSectorSize);
-    flash_range_program(offset, data, kSectorSize);
-    rp2040.resumeOtherCore();
-    interrupts();
+    flash_erase(offset);
+    flash_program(offset, data, kSectorSize);
   }
-  return std::memcmp(address, data, kSectorSize) == 0;
+  uint8_t back[kPageSize];
+  for (uint32_t at = 0; at < kSectorSize; at += kPageSize) {
+    flash_read(offset + at, back, kPageSize);
+    if (std::memcmp(back, data + at, kPageSize) != 0) return false;
+  }
+  return true;
 }
 
 }  // namespace osc

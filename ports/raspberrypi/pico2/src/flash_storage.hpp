@@ -1,13 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// What survives a restart, in raw sectors of the flash area the build
-// reserves before the EEPROM sector at the end of flash
-// (`board_build.filesystem_size` in platformio.ini; no filesystem uses it).
-// The firmware cannot grow into it, and flashing new firmware (picotool or
-// a UF2 file) leaves it alone. The format is the core's
-// osc::PagedStorage; this is only the flash under it.
+// The flash below the firmware: what survives a restart, in raw sectors of
+// a 32 KB area before the EEPROM sector at the end of flash, and the
+// primitives the updater and BTstack's bonds (Pico 2 W) share. The format
+// of what survives is the core's osc::PagedStorage; this is only the flash
+// under it.
 //
-// The area's eight 4 KB sectors:
+// The flash of 4 MB (partitions.json; flashed once with install.uf2):
+//
+// | Offset | What |
+// | --- | --- |
+// | 0x000000 | partition table (8 KB) |
+// | 0x002000 | partition A, 2024 KB: a firmware image |
+// | 0x1FC000 | partition B, 2024 KB: the other image (A/B update) |
+// | 0x3F6000 | free (4 KB) |
+// | 0x3F7000 | the reserved area (32 KB, below) |
+// | 0x3FF000 | Arduino-Pico's EEPROM sector (unused) |
+//
+// The firmware runs from partition A or B, which the boot ROM maps to
+// XIP_BASE: it reaches nothing beyond its own partition by address (a bus
+// error), so it reads the reserved area and the other partition by flash
+// offset, through the untranslated XIP alias. Flashing firmware, by UF2
+// file, picotool or an update over OSRP, leaves the reserved area alone.
+// On flash without the partition table (firmware before the A/B layout)
+// the area is at the same place.
+//
+// The reserved area's eight 4 KB sectors:
 //
 // | Sector | What |
 // | --- | --- |
@@ -30,6 +48,26 @@
 
 namespace osc {
 
+constexpr uint32_t kSectorSize = 4096;
+constexpr uint32_t kPageSize = 256;
+constexpr uint32_t kReservedSectors = 8;
+
+/// The flash offset of the reserved area.
+uint32_t reserved_offset();
+
+/// Reads `size` bytes of flash from `offset`, wherever the firmware runs.
+void flash_read(uint32_t offset, void* out, std::size_t size);
+
+/// Erases the sector at `offset` (a multiple of kSectorSize) with
+/// interrupts off and the other core idle, since nothing may run from
+/// flash meanwhile; feeds the watchdog first (an erase takes up to 400
+/// ms). Only holding a FlashLock.
+void flash_erase(uint32_t offset);
+
+/// Programs `size` bytes (whole pages of kPageSize) at `offset`, as
+/// flash_erase. Only holding a FlashLock.
+void flash_program(uint32_t offset, const uint8_t* data, std::size_t size);
+
 /// `count` sectors of the reserved area from sector `first`, numbered
 /// from 0; fewer if the area ends before.
 class PicoFlash : public osc::Flash {
@@ -40,8 +78,7 @@ class PicoFlash : public osc::Flash {
   uint32_t pages() const override { return count_; }
   void read(uint32_t page, std::size_t offset, void* out, std::size_t size) override;
   /// With interrupts off and the other core idle for the few tens of
-  /// milliseconds an erase takes, since nothing may run from flash
-  /// meanwhile; input edges are taken late.
+  /// milliseconds an erase takes; input edges are taken late.
   bool write(uint32_t page, const uint8_t* data) override;
 
  private:
