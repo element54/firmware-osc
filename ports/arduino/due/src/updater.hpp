@@ -13,8 +13,9 @@
 // The chip has no fallback of its own: it boots whatever bank GPNVM2
 // names. So the new firmware is on trial (the `boot` record in `persist`)
 // until it is kept (osc::KeepRule): a host held a session for 30 s after a
-// valid HELLO, or ended it with BYE. Each start counts, and the fourth
-// start on trial boots the old bank again.
+// valid HELLO, or ended it with BYE. Its first start is counted, and any
+// start after it on trial boots the old bank again, as OSRP section 8
+// promises while `trial=1`.
 
 #pragma once
 
@@ -45,9 +46,9 @@ bool looks_like_image(int bank, uint32_t size);
 /// firmware.
 class BootTrial {
  public:
-  /// Starts on trial before the firmware is kept: the fourth boots the
-  /// old bank again.
-  static constexpr uint32_t kStarts = 3;
+  /// Starts on trial before the firmware is kept: the next boots the old
+  /// bank again (section 8: any restart on trial falls back).
+  static constexpr uint32_t kStarts = 1;
 
   BootTrial(osc::Storage& storage, int running) : storage_(storage), running_(running) {}
 
@@ -90,6 +91,9 @@ class DueUpdater : public osc::Updater {
   bool read(uint32_t offset, uint8_t* data, std::size_t size) override;
   void abort() override;
   bool activate() override;
+  /// The trial's state (`trial=1`): false from the moment `BootTrial::confirm`
+  /// stored the firmware as kept.
+  bool on_trial() const override { return trial_.on_trial(); }
 
   /// After `Request::Apply` and the response: boots the new image.
   [[noreturn]] void boot_new() { eefc::boot_from(target()); }
