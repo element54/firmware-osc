@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cstring>
+#include <deque>
 
 #include "osc/ring.hpp"
 
@@ -38,6 +39,11 @@ osc::Ring<Chunk, 16> to_ble;
 osc::Ring<Close, 16> closes;
 osc::Ring<Name, 4> names;
 std::atomic<uint32_t> next_conn{0};
+/// On core 0: what did not fit in `to_device` yet.
+std::deque<HostMessage> backlog;
+/// Lines and log messages waiting there at most; connection changes always
+/// wait (core 0 has at most five connections, each opening and closing).
+constexpr std::size_t kMaxBacklog = 16;
 std::atomic<bool> wifi_wanted{true};
 std::atomic<bool> ble_wanted{true};
 
@@ -70,7 +76,18 @@ void post(HostMessage::Kind kind, Source source, osc::ConnId conn, std::string_v
   message.level = level;
   message.length = static_cast<uint16_t>(std::min(text.size(), osc::kMaxLine));
   std::memcpy(message.text, text.data(), message.length);
-  to_device.push(message);
+  flush_posts();
+  if (backlog.empty() && to_device.push(message)) return;
+  // A full ring: a connection change waits, never dropped (else the device
+  // would keep a dead connection active, or ignore a live one); lines and
+  // log messages wait behind it to keep their order, as far as there is
+  // room.
+  const bool change = kind == HostMessage::Kind::Opened || kind == HostMessage::Kind::Closed;
+  if (change || backlog.size() < kMaxBacklog) backlog.push_back(message);
+}
+
+void flush_posts() {
+  while (!backlog.empty() && to_device.push(backlog.front())) backlog.pop_front();
 }
 
 namespace {

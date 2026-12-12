@@ -137,8 +137,15 @@ void tcp_step() {
 }
 
 void tcp_close(osc::ConnId conn) {
+  // What the device sent before it ended the connection goes first, as far
+  // as lwIP takes it now (the rest of what lwIP holds goes out before the
+  // FIN).
+  take_output();
+  Slot* slot = slot_of(conn);
+  if (slot == nullptr) return;
+  send(*slot);
   // The device has forgotten it already.
-  if (Slot* slot = slot_of(conn)) drop(*slot, false);
+  drop(*slot, false);
 }
 
 void tcp_close_all() {

@@ -77,10 +77,11 @@ struct Stream {
 
 /// Whether the setting `radios` has Bluetooth on: else nothing here runs.
 bool started = false;
-/// Switched on by ble_switch.
-bool switched_on = true;
 
 // Under the CYW43 lock.
+/// Switched on by ble_switch (osc::RadioPlan): off, a new link is
+/// disconnected at once and nothing a host sends is taken.
+bool switched_on = true;
 std::string device_uid;
 std::string name;
 osc::ble::Pairing pairing;
@@ -161,7 +162,7 @@ int on_write(hci_con_handle_t handle, uint16_t attribute, uint16_t mode, uint16_
     // The CCCD: BTstack checked the encrypted link before.
     const bool notify = size >= 2 && (little_endian_read_16(buffer, 0) &
                                       GATT_CLIENT_CHARACTERISTICS_CONFIGURATION_NOTIFICATION) != 0;
-    if (notify && !link->subscribed && gap_encryption_key_size(handle) > 0) {
+    if (notify && !link->subscribed && switched_on && gap_encryption_key_size(handle) > 0) {
       link->subscribed = true;
       link->conn = new_conn_id();
       // A new connection: it becomes active only with HELLO.
@@ -196,7 +197,9 @@ void on_att_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
           break;
         }
       }
-      if (link == nullptr) {
+      // No room, or Bluetooth is off: core 0 may not have stopped
+      // advertising yet (it blocks while joining a network).
+      if (link == nullptr || !switched_on) {
         gap_disconnect(handle);
         break;
       }
@@ -223,13 +226,23 @@ void on_att_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
   }
 }
 
+std::size_t bonds() {
+  return static_cast<std::size_t>(std::max(le_device_db_count(), 0));
+}
+
+/// Encryption failed on a link: outside the pairing window it cannot
+/// become a connection, so it is disconnected at once (section 3.2).
+void refuse_unless_pairing(hci_con_handle_t handle) {
+  if (pairing.allowed(time_us_64(), bonds())) return;
+  if (Link* link = link_of(handle)) link->refused = true;
+}
+
 void on_sm_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
   if (type != HCI_EVENT_PACKET) return;
   switch (hci_event_packet_get_type(packet)) {
     case SM_EVENT_JUST_WORKS_REQUEST: {
       const hci_con_handle_t handle = sm_event_just_works_request_get_handle(packet);
-      const auto bonds = static_cast<std::size_t>(std::max(le_device_db_count(), 0));
-      if (pairing.allowed(time_us_64(), bonds)) {
+      if (pairing.allowed(time_us_64(), bonds())) {
         sm_just_works_confirm(handle);
       } else {
         sm_bonding_decline(handle);
@@ -240,7 +253,18 @@ void on_sm_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
       break;
     }
     case SM_EVENT_PAIRING_COMPLETE:
-      if (sm_event_pairing_complete_get_status(packet) == ERROR_CODE_SUCCESS) paired = true;
+      if (sm_event_pairing_complete_get_status(packet) == ERROR_CODE_SUCCESS) {
+        paired = true;
+      } else {
+        refuse_unless_pairing(sm_event_pairing_complete_get_handle(packet));
+      }
+      break;
+    case SM_EVENT_REENCRYPTION_COMPLETE:
+      // A host that lost its bond (or a stranger posing as a bonded one):
+      // it cannot pair again outside the window.
+      if (sm_event_reencryption_complete_get_status(packet) != ERROR_CODE_SUCCESS) {
+        refuse_unless_pairing(sm_event_reencryption_complete_get_handle(packet));
+      }
       break;
     default:
       break;
@@ -249,27 +273,61 @@ void on_sm_event(uint8_t type, uint16_t, uint8_t* packet, uint16_t) {
 
 // --- The loop (core 0) ---------------------------------------------------
 
+void open_stream(Stream& stream, osc::ConnId conn) {
+  stream.conn = conn;
+  stream.lines.clear();
+  stream.outbox.clear();
+  post(HostMessage::Kind::Opened, Source::Ble, conn);
+}
+
+void close_stream(Stream& stream) {
+  post(HostMessage::Kind::Closed, Source::Ble, stream.conn);
+  stream.conn = 0;
+  stream.outbox.clear();
+}
+
+/// The streams as the links are now: a change lost in a full ring (or not
+/// taken yet) is found here, so the device never keeps a link that is gone
+/// or misses one that is there.
+void follow_links() {
+  osc::ConnId now[kLinks] = {};
+  bool on = false;
+  {
+    StackLock lock;
+    for (int i = 0; i < kLinks; ++i) now[i] = links[i].subscribed ? links[i].conn : 0;
+    on = switched_on;
+  }
+  for (int i = 0; i < kLinks; ++i) {
+    Stream& stream = streams[i];
+    if (stream.conn != 0 && stream.conn != now[i]) close_stream(stream);
+    if (on && now[i] != 0 && stream.conn == 0) open_stream(stream, now[i]);
+  }
+}
+
 void take_from_host() {
+  follow_links();
+  bool on = false;
+  {
+    StackLock lock;
+    on = switched_on;
+  }
   FromHost item;
   while (from_host.pop(item)) {
     if (item.slot >= kLinks) continue;
     Stream& stream = streams[item.slot];
     switch (item.kind) {
       case FromHost::Kind::Opened:
-        stream.conn = item.conn;
-        stream.lines.clear();
-        stream.outbox.clear();
-        post(HostMessage::Kind::Opened, Source::Ble, item.conn);
+        // Opened by follow_links already, or Bluetooth is off.
+        if (!on || stream.conn == item.conn) break;
+        if (stream.conn != 0) close_stream(stream);
+        open_stream(stream, item.conn);
         break;
       case FromHost::Kind::Closed:
-        post(HostMessage::Kind::Closed, Source::Ble, item.conn);
-        if (stream.conn == item.conn) {
-          stream.conn = 0;
-          stream.outbox.clear();
-        }
+        if (stream.conn == item.conn) close_stream(stream);
         break;
       case FromHost::Kind::Data: {
-        if (stream.conn != item.conn) break;
+        // Only for the link's connection, and never while Bluetooth is off.
+        if (!on || stream.conn != item.conn) break;
         const osc::ConnId conn = item.conn;
         stream.lines.feed(item.data, item.length, [conn](std::string_view line) {
           post(HostMessage::Kind::Line, Source::Ble, conn, line);
@@ -407,17 +465,24 @@ void ble_step() {
 
 void ble_close(osc::ConnId conn) {
   if (!started) return;
+  // What the device sent before it ended the link goes first, as far as
+  // BTstack takes it now.
+  take_output();
   StackLock lock;
-  for (Link& link : links) {
-    if (link.subscribed && link.conn == conn) gap_disconnect(link.handle);
+  for (int i = 0; i < kLinks; ++i) {
+    Link& link = links[i];
+    if (!link.subscribed || link.conn != conn) continue;
+    send(streams[i], link);
+    gap_disconnect(link.handle);
   }
 }
 
 void ble_switch(bool on) {
-  if (!started || on == switched_on) return;
-  switched_on = on;
+  if (!started) return;
   {
     StackLock lock;
+    if (on == switched_on) return;
+    switched_on = on;
     gap_advertisements_enable(on ? 1 : 0);
     if (!on) {
       for (Link& link : links) {
@@ -447,7 +512,13 @@ void ble_set_name(const std::string& device_name) {
 void ble_open_pairing() {
   if (!started) return;
   StackLock lock;
-  pairing.open(time_us_64());
+  const osc::Micros now = time_us_64();
+  pairing.open(now);
+  // A link made just before has the window's time too.
+  for (Link& link : links) {
+    if (link.handle == HCI_CON_HANDLE_INVALID || link.subscribed) continue;
+    link.subscribe_by = std::max(link.subscribe_by, now + pairing.subscribe_within(now));
+  }
 }
 
 void ble_forget_bonds() {

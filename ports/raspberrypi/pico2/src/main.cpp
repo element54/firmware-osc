@@ -91,6 +91,8 @@ struct Core {
   /// The radios the setting `radios` allows, and those on now.
   osc::Radios allowed;
   osc::RadioPlan plan;
+  /// What the plan has on now.
+  osc::Radios on;
   /// The connections open on core 0, and what they run over.
   std::map<osc::ConnId, Source> links;
   /// The name core 0 announces by mDNS.
@@ -135,7 +137,7 @@ struct Core {
 #if OSC_WIFI
     move_old_network();
     allowed = osc::allowed_radios(*device.setting(osc::kRadios));
-    want_radios(plan.update(allowed, device.holder(), now()));
+    follow_plan();
     RadioStart start;
     start.wifi = allowed.wifi;
     start.ble = allowed.ble;
@@ -200,11 +202,42 @@ struct Core {
     close_link(Source::Tcp, *oldest);
   }
 
+  static bool radio_on(const osc::Radios& radios, Source source) {
+    return source == Source::Tcp ? radios.wifi : radios.ble;
+  }
+
+  /// HW-15: while a host holds a session, the radios it does not use are
+  /// off, and back 30 s after it ends. Core 0 switches them, but it may be
+  /// blocked for seconds (joining a network) while BTstack goes on taking
+  /// links in its interrupt: so the device itself drops every connection
+  /// over a radio that is off, here, before it takes any line from core 0.
+  void follow_plan() {
+    on = plan.update(allowed, device.holder(), now());
+    want_radios(on);
+    for (auto link = links.begin(); link != links.end();) {
+      if (radio_on(on, link->second)) {
+        ++link;
+        continue;
+      }
+      device.closed(link->first, now());
+      close_link(link->second, link->first);
+      link = links.erase(link);
+    }
+  }
+
   void handle(const HostMessage& message) {
     const std::string_view text(message.text, message.length);
     const osc::ConnId id = message.conn;
+    // A HELLO just taken (over USB, say) may have switched a radio off.
+    follow_plan();
     switch (message.kind) {
       case HostMessage::Kind::Opened:
+        // Over a radio that is off: refused, and its lines go nowhere (the
+        // device does not know the connection).
+        if (!radio_on(on, message.source)) {
+          close_link(message.source, id);
+          break;
+        }
         // A new TCP connection, or a Bluetooth LE host that subscribed:
         // it takes over only with HELLO.
         device.opened(id, message.source == Source::Tcp ? osc::Transport::Tcp : osc::Transport::Ble,
@@ -264,9 +297,7 @@ struct Core {
     }
     if (restart_at != 0 && now() >= restart_at) reboot();
 #if OSC_WIFI
-    // HW-15: while a host holds a session, the radios it does not use are
-    // off, and back 30 s after it ends.
-    want_radios(plan.update(allowed, device.holder(), now()));
+    follow_plan();
     if ((!name_posted || device.name() != announced_name) && post_name(device.name())) {
       announced_name = device.name();
       name_posted = true;

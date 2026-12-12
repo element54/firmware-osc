@@ -82,9 +82,14 @@ bool ask_device(Action action, std::string_view ssid = {}, std::string_view pass
 /// the loop and the BTstack callbacks alike.
 osc::ConnId new_conn_id();
 
-/// Hands the device a line, a connection change or a log message.
+/// Hands the device a line, a connection change or a log message. When
+/// core 1 lags behind, a connection change waits on core 0 and is never
+/// dropped; lines and log messages may be.
 void post(HostMessage::Kind kind, Source source, osc::ConnId conn, std::string_view text = {},
           const char* level = "info");
+
+/// Hands on what had to wait; call often.
+void flush_posts();
 
 /// Hands the device a log message.
 void post_log(const char* level, std::string_view text);

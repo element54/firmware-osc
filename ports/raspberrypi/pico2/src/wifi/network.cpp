@@ -307,7 +307,20 @@ void network_step() {
     ble_set_name(device_name);
 #endif
   }
-  // Connections the device ended.
+  if (wifi_enabled && wifi_on) {
+    if (joined) announce();
+    if (service != nullptr) MDNS.update();
+    if (access_point) setup_server.handleClient();
+    tcp_step();
+  }
+#if OSC_BLE
+  // Again: joining above may have blocked for seconds, while a host took
+  // a session (core 1 drops the connections of a radio that is off anyway).
+  ble_switch(wanted_radios().ble);
+  ble_step();
+#endif
+  // Connections the device ended; tcp_close and ble_close send what the
+  // device sent before, as far as the link takes it at once.
   Source source = Source::Tcp;
   osc::ConnId conn = 0;
   while (take_close(source, conn)) {
@@ -316,15 +329,7 @@ void network_step() {
     if (source == Source::Ble) ble_close(conn);
 #endif
   }
-  if (wifi_enabled && wifi_on) {
-    if (joined) announce();
-    if (service != nullptr) MDNS.update();
-    if (access_point) setup_server.handleClient();
-    tcp_step();
-  }
-#if OSC_BLE
-  ble_step();
-#endif
+  flush_posts();
   button_step(now);
   if (restart_at != 0 && static_cast<int32_t>(millis() - restart_at) >= 0) reboot();
 }
