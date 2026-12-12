@@ -264,6 +264,9 @@ struct Core {
     while (take_edge(edge)) {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low, edge.at);
     }
+    // Inputs and their links at once, before host lines that may take long
+    // (storing in flash): a chaos button does not wait for them.
+    device.poll(now());
     // The USB link is open while TinyUSB is ready.
     if (usb_connected() != usb_open) {
       usb_open = !usb_open;
