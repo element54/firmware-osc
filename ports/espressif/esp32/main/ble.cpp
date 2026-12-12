@@ -33,7 +33,8 @@ namespace {
 
 constexpr const char* kTag = "osc-ble";
 constexpr uint16_t kNoHandle = BLE_HS_CONN_HANDLE_NONE;
-/// Links at once (CONFIG_BT_NIMBLE_MAX_CONNECTIONS).
+/// Links at once (CONFIG_BT_NIMBLE_MAX_CONNECTIONS): those kept and one
+/// to make room with (ble.hpp).
 constexpr int kLinks = CONFIG_BT_NIMBLE_MAX_CONNECTIONS;
 
 osc::Identity me;

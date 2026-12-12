@@ -36,7 +36,7 @@ Channels channels;
 namespace {
 /// Places in `channels.hosts` only connection changes may take: more than
 /// twice the connections there can be (USB is polled, not posted).
-constexpr UBaseType_t kReservedForLinks = 2 * (kTcpConnections + 1 + 2) + 2;
+constexpr UBaseType_t kReservedForLinks = 2 * (kTcpConnections + 1 + kBleLinks + 1) + 2;
 constexpr UBaseType_t kHostQueue = 24 + kReservedForLinks;
 }  // namespace
 
@@ -224,13 +224,15 @@ struct Core {
         }
         device.opened(message.conn, transport, now());
         open.push_back(message.conn);
-        if (transport == osc::Transport::Tcp) {
-          const auto tcp = std::count_if(open.begin(), open.end(), [](osc::ConnId conn) {
-            return transport_of(conn) == osc::Transport::Tcp;
+        if (transport == osc::Transport::Tcp || transport == osc::Transport::Ble) {
+          const auto count = std::count_if(open.begin(), open.end(), [transport](osc::ConnId conn) {
+            return transport_of(conn) == transport;
           });
-          // No room: the oldest connection that is not active goes.
-          if (tcp > kTcpConnections) {
-            if (const auto oldest = device.oldest_inactive(osc::Transport::Tcp)) end(*oldest);
+          const int kept = transport == osc::Transport::Tcp ? kTcpConnections : kBleLinks;
+          // No room: the oldest connection that is not active goes, so the
+          // session's host can always come back.
+          if (count > kept) {
+            if (const auto oldest = device.oldest_inactive(transport)) end(*oldest);
           }
         }
         break;

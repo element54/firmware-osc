@@ -4,9 +4,12 @@
 // GATT server with the OSRP service, advertised with the service's UUID; its
 // scan response carries the service data with the uid and the name
 // "OSRP <name>" (else "OSRP <uid>") as far as it fits
-// (osc::ble::scan_response). Two links at a time, so that a host can ask
-// `INFO` while another holds the device, and a host can resume its session
-// before the device notices that its link broke.
+// (osc::ble::scan_response). Two links kept at a time (`kBleLinks`), so
+// that a host can ask `INFO` while another holds the device, and NimBLE
+// takes one more: when it subscribes too, the core task disconnects the
+// oldest link that is not active (`Device::oldest_inactive`), as for TCP,
+// so that a host whose link broke unnoticed, beside a stranger's, can
+// always come back and resume its session.
 //
 // - The characteristics require an encrypted link. The device asks for
 //   security as soon as a link is made. A host pairs with Just Works and is
@@ -29,8 +32,15 @@
 #include <string_view>
 
 #include "osc/device.hpp"
+#include "sdkconfig.h"
 
 namespace osc {
+
+/// Bluetooth LE links kept at once; NimBLE takes one more
+/// (CONFIG_BT_NIMBLE_MAX_CONNECTIONS), to make room with.
+constexpr int kBleLinks = 2;
+static_assert(CONFIG_BT_NIMBLE_MAX_CONNECTIONS == kBleLinks + 1,
+              "an old sdkconfig: delete it (sdkconfig.defaults asks for 3 links)");
 
 void start_ble(const osc::Identity& identity, const std::string& name);
 
