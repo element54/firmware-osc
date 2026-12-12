@@ -16,6 +16,7 @@
 
 #include "board.hpp"
 #include "flash_storage.hpp"
+#include "osc/button.hpp"
 #include "osc/device.hpp"
 #include "osc/paged_storage.hpp"
 #include "osc/radios.hpp"
@@ -42,6 +43,11 @@ constexpr uint32_t kWatchdogMs = 1000;
 /// After `RESTART`: time for the response to reach the host over every
 /// link (TCP and Bluetooth LE send it from core 0).
 constexpr osc::Micros kRestartAfter = 500'000;
+
+#if !OSC_WIFI
+/// How often the BOOTSEL button is read.
+constexpr osc::Micros kButtonEvery = 50'000;
+#endif
 
 /// The USB link; core 0 numbers the TCP connections and Bluetooth LE
 /// links from 2 (wifi/channels.hpp).
@@ -94,6 +100,11 @@ struct Core {
   bool apply = false;
   /// Whether confirming firmware started on trial was tried.
   bool confirm_tried = false;
+#if !OSC_WIFI
+  /// BOOTSEL (on the Pico 2 W core 0 reads it, wifi/network.cpp).
+  osc::Button button{bootsel_pressed()};
+  osc::Micros button_at = 0;
+#endif
 #if OSC_WIFI
   /// The radios the setting `radios` allows, and those on now.
   osc::Radios allowed;
@@ -155,6 +166,25 @@ struct Core {
     publish_start(start);
 #endif
   }
+
+#if !OSC_WIFI
+  static bool bootsel_pressed() {
+    // Reading it makes the flash unreadable for a moment.
+    FlashLock lock;
+    return BOOTSEL;
+  }
+
+  /// BOOTSEL held 5 s clears a forgotten key (section 7.2 of OSRP).
+  void button_step() {
+    if (now() - button_at < kButtonEvery) return;
+    button_at = now();
+    if (button.update(bootsel_pressed(), now()) != osc::Button::Gesture::Long) return;
+    const bool cleared = device.clear_key();
+    device.log(cleared ? "warn" : "error",
+               cleared ? "BOOTSEL held: key cleared" : "BOOTSEL held: the key could not be cleared");
+    flush();
+  }
+#endif
 
   /// Firmware started on trial after an update (try before you buy) is
   /// kept once a host has opened a session with it (a valid HELLO): it
@@ -329,6 +359,9 @@ struct Core {
       reboot();
     }
     confirm();
+#if !OSC_WIFI
+    button_step();
+#endif
 #if OSC_WIFI
     follow_plan();
     if ((!name_posted || device.name() != announced_name) && post_name(device.name())) {
