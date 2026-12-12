@@ -23,8 +23,9 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
 
 ## What the host sends
 
-1. Check the image is for the board: `HELLO` and `INFO` say `board=`.
-   Each port names the file to send.
+1. Check the image is for the board: `HELLO` and `INFO` say `board=`,
+   the image says its board too (below, "The image mark"). Each port
+   names the file to send.
 2. Prove and send it:
 
    ```
@@ -48,6 +49,29 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
    it with `BYE` after holding it at least 10 seconds: only then does the
    controller keep the new firmware. A `BYE` sooner only starts the count
    afresh.
+
+## The image mark
+
+Every image of the Pico 2, the Pico 2 W and the Arduino Due (all
+builds) carries a mark of 48 bytes, once, at an offset that is a
+multiple of 4, so that a host can check the board and show the version
+before it sends an image:
+
+| Bytes | Field | Holds |
+| --- | --- | --- |
+| 0–15 | magic | `7F` `OSC image mark` `02` (16 bytes) |
+| 16–31 | board | the board as `HELLO` and `INFO` send it in `board=`, zero-padded |
+| 32–47 | version | the firmware version as `HELLO` and `INFO` send it in `fw=`, zero-padded |
+
+A text of 16 bytes has no terminating zero. The magic occurs nowhere
+else in an image: a host searches for it, takes an image only with
+exactly one mark, and compares the board with the device's `board=`.
+The device checks it again at `UPDATE APPLY`: an image without the mark,
+with the magic twice or for another board is refused (`ERR
+update_failed`). Boards are `pico2`, `pico2w` and `arduino-due`.
+
+The ESP32 images have their own mark instead (below): the board in
+`.rodata_custom_desc` and the version in ESP-IDF's app description.
 
 ## Keeping the new firmware
 
@@ -135,8 +159,8 @@ partitions and its boot ROM's "try before you buy":
   flagged "try before you buy". It is the only file of the build that
   carries the flag; `firmware.bin`, `firmware.uf2`, the ELF and
   `install.uf2` do not. `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
-  flag, for another RP2350 board build (`pico2` and `pico2w` are not
-  interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
+  flag, one whose image mark is missing or names another board (`pico2`
+  and `pico2w` are not interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
   images up to 2024 KB.
 - The image goes into the partition the firmware does not run from.
   `UPDATE BEGIN` erases that partition's first sector; each further
@@ -195,7 +219,8 @@ for flashing it the first time and for getting a Due back with bossac.
 - `APPLY` also checks that the image looks like a Due image linked for
   address 0 (its stack pointer in RAM, its reset handler inside it). A
   plain Arduino build, linked for 0x80000, is refused with
-  `ERR update_failed`.
+  `ERR update_failed`, and so is an image without the image mark of
+  `arduino-due` (each build of this firmware carries it, `due` too).
 - Then the Due sets GPNVM2 to the new bank and resets. The new firmware
   is on trial until it is kept by the rule above (`osc::KeepRule`): a
   host opens a session over USB with a valid `HELLO` and holds it for

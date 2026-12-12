@@ -81,7 +81,8 @@ USB with `KEY set`.
   until `APPLY`, so the partition never holds an image that could start
   before it was checked.
 - `UPDATE APPLY` checks the image once more: an RP2350 Arm image, flagged
-  "try before you buy" (`update.bin`, not `firmware.bin`), built for this board (`pico2` or `pico2w`;
+  "try before you buy" (`update.bin`, not `firmware.bin`), built for this board (`pico2` or `pico2w`,
+  as its image mark says, [docs/update.md](../../../docs/update.md#the-image-mark);
   else `ERR update_failed`). Then the outputs go to their safe levels, and
   0.5 s later the board restarts into the new image.
 - The boot ROM starts the new firmware on trial. It keeps itself once a
