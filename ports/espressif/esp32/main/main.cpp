@@ -24,6 +24,7 @@
 #include "osc/device.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
+#include "ota.hpp"
 #include "storage.hpp"
 #include "wifi.hpp"
 
@@ -125,6 +126,8 @@ struct Core {
   GpioHardware hardware;
   NvsStorage storage{"osc"};
   RadioSettings settings_port;
+  /// Before the device, which keeps a pointer to it.
+  OtaUpdater ota;
   osc::Device device;
   std::string announced_name;
   /// Whether the core knows the USB link as open.
@@ -138,6 +141,8 @@ struct Core {
   osc::Radios allowed;
   osc::Radios on;
   osc::RadioPlan plan;
+  /// Whether a host's HELLO confirmed the firmware (rollback, ota.hpp).
+  bool confirmed = false;
 
   explicit Core(const osc::Identity& identity)
       : me(identity), device(me, track_pins(), hardware, storage, features()) {}
@@ -147,6 +152,8 @@ struct Core {
     features.persist = true;
     features.settings = osc::radio_settings(true, true);
     features.settings_port = &settings_port;
+    // Capability `update` only with a second app slot (partitions.csv).
+    if (ota.available()) features.updater = &ota;
     return features;
   }
 
@@ -276,10 +283,19 @@ struct Core {
   }
 
   void flush() {
+    // A host reached this firmware and said HELLO: it works, keep it. Not
+    // sooner, so that an image no host can talk to rolls back at the next
+    // reset.
+    if (!confirmed && device.active()) {
+      confirmed = true;
+      confirm_running_firmware();
+    }
     send_out();
-    // `RESTART`; `Apply` and `Bootloader` need capabilities this port does
-    // not offer yet.
-    if (device.take_request() == osc::Request::Restart) restart();
+    // `RESTART`, or `UPDATE APPLY` (the new image is the one to start; the
+    // device is in the safe state). `Bootloader` needs a capability this
+    // port does not offer.
+    const osc::Request request = device.take_request();
+    if (request == osc::Request::Restart || request == osc::Request::Apply) restart();
   }
 
   /// A change at the device itself (messages.hpp).
@@ -429,6 +445,7 @@ extern "C" void app_main() {
   esp_log_level_set("osc-wifi", ESP_LOG_INFO);
   esp_log_level_set("osc-tcp", ESP_LOG_INFO);
   esp_log_level_set("osc-ble", ESP_LOG_INFO);
+  esp_log_level_set("osc-ota", ESP_LOG_INFO);
   // Above Wi-Fi's helpers, below the Wi-Fi driver itself.
   xTaskCreate(core_task, "osc-core", 8192, nullptr, 10, &channels.core);
 }

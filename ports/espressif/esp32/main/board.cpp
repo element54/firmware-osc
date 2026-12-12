@@ -49,14 +49,12 @@ constexpr gpio_num_t kExpanderSda = GPIO_NUM_42;
 constexpr gpio_num_t kExpanderScl = GPIO_NUM_41;
 constexpr uint8_t kExpanderAddress = 0x20;
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
-constexpr const char* kBoard = "waveshare-esp32-s3-eth-8di-8ro";
 #elif CONFIG_IDF_TARGET_ESP32C3
 // Left out: GPIO 0 (OSRP has no pin 0), 2 and 8 (strapping pins, often an
 // LED on 8), 9 (the BOOT button), 11 (flash supply), 12–17 (flash), 18 and
 // 19 (USB). 20 and 21 are the UART pins, free since there is no console.
 constexpr uint8_t kTrackPins[] = {1, 3, 4, 5, 6, 7, 10, 20, 21};
 constexpr gpio_num_t kBootButton = GPIO_NUM_9;
-constexpr const char* kBoard = CONFIG_IDF_TARGET;
 #elif CONFIG_IDF_TARGET_ESP32S3
 // Left out: GPIO 0 (OSRP has no pin 0; also the BOOT button), 3, 45 and 46
 // (strapping pins), 19 and 20 (USB), 26–32 (flash), 33–37 (octal flash or
@@ -66,7 +64,6 @@ constexpr const char* kBoard = CONFIG_IDF_TARGET;
 constexpr uint8_t kTrackPins[] = {1,  2,  4,  5,  6,  7,  8,  9,  10, 11, 12,
                                   13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47};
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
-constexpr const char* kBoard = CONFIG_IDF_TARGET;
 #else
 #error "OSC supports the ESP32-C3 and the ESP32-S3"
 #endif
@@ -114,7 +111,7 @@ osc::Identity identity() {
   char uid[13];
   std::snprintf(uid, sizeof uid, "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3],
                 mac[4], mac[5]);
-  return {esp_app_get_description()->version, kBoard, uid, esp_random()};
+  return {esp_app_get_description()->version, OSC_BOARD_NAME, uid, esp_random()};
 }
 
 void release_outputs() {

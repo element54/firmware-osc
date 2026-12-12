@@ -9,6 +9,15 @@
 
 #include "driver/gpio.h"
 #include "osc/device.hpp"
+#include "sdkconfig.h"
+
+/// The board in `HELLO` (`board=`), also written into the image so that an
+/// update for another board is refused (ota.cpp).
+#if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
+#define OSC_BOARD_NAME "waveshare-esp32-s3-eth-8di-8ro"
+#else
+#define OSC_BOARD_NAME CONFIG_IDF_TARGET
+#endif
 
 namespace osc {
 
