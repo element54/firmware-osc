@@ -4,7 +4,8 @@ ESP-IDF firmware: GPIO edges stamped in the interrupt, USB Serial/JTAG,
 [Wi-Fi](../../../docs/wifi.md) with a setup access point, TCP on port 7350,
 mDNS, [Bluetooth LE](../../../docs/bluetooth.md), storage in NVS, OSRP
 settings for the radios, which are switched off during a session over
-another transport.
+another transport, and [firmware update](../../../docs/update.md) over
+OSRP with rollback.
 
 ## Building and flashing
 
@@ -19,6 +20,13 @@ idf.py set-target esp32c3     # once; esp32s3 for an ESP32-S3
 idf.py build
 idf.py -p /dev/ttyACM0 flash  # the chip's own USB port
 ```
+
+`flash` writes the bootloader, the partition table (`partitions.csv`: two
+app slots of 1984 KB on 4 MB of flash; larger flash stays unused), the
+initial `otadata` and the app into `ota_0`, and leaves NVS as it is. A
+controller with firmware from before updates needs this once by cable;
+after that a host updates it over OSRP
+([firmware update](../../../docs/update.md)).
 
 Changing the chip means a new `set-target` (it starts the build afresh).
 CI builds both in Espressif's `espressif/idf` image and keeps the binaries as
@@ -47,8 +55,20 @@ The controller has OSRP settings (`SETTINGS`, `SET`; capability
 | `wifi_password` | secret, 63 bytes | Its password: empty for an open network, else 8 to 63 bytes. Never sent over TCP. |
 
 A host sets the key with `KEY set` over USB only; TCP and Bluetooth LE
-refuse it. Without a key, none of these settings can be changed over OSRP;
-the setup page and the BOOT button still work.
+refuse it. Without a key, none of these settings can be changed over OSRP
+and the firmware cannot be updated; the setup page and the BOOT button
+still work.
+
+## Firmware update
+
+Capability `update` (OSRP section 8; [firmware update](../../../docs/update.md)):
+a host with the key sends `build/osc.bin` over USB, TCP or Bluetooth LE in
+blocks of 160 bytes into the app slot the firmware does not run from.
+`UPDATE APPLY` refuses an image for another chip or board and one ESP-IDF
+finds broken; otherwise the controller restarts into it. The new firmware
+starts on trial and keeps itself at the first valid `HELLO` of a host;
+every reset before that (power, a crash, the button, the setup page) goes
+back to the old firmware (ESP-IDF's bootloader rollback).
 
 They are kept in NVS (namespace `osc`, key `settings`) with the
 configuration, the name and the key (`cfg`, `name`, `key`). A network that
@@ -82,8 +102,8 @@ of the setup access point can set it, as whoever can press the button can
 reset it. It is served only while the access point is open, and only to
 the devices that joined it (by the address its DHCP server gave them).
 
-Before every restart the firmware makes itself (`RESTART`, the button, the
-setup page) it lets go of the outputs: on the Waveshare board the relays go
+Before every restart the firmware makes itself (`RESTART`, `UPDATE APPLY`,
+the button, the setup page) it lets go of the outputs: on the Waveshare board the relays go
 off then, as at power-up, instead of keeping their level until the
 firmware is up again.
 
