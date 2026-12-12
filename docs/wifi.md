@@ -43,7 +43,8 @@ three TCP connections, the Pico 2 W two; one more closes the oldest one
 that is not active. The controller is safe (the track power off) without
 a session, so a session begins safe until its host switches the outputs
 on. A session ends with the host's `BYE`, a restart, or 60 seconds after
-the host's last line (`INFO` does not count); a connection that breaks
+the host's last line that counts (`INFO` and a `HELLO` not answered `OK`
+do not count); a connection that breaks
 does not end it, and its host resumes it (`HELLO 1 resume=…`) on a new
 connection, which keeps the track powered and closes the TCP connection
 or Bluetooth LE link before. A host that lost its session otherwise waits
@@ -54,5 +55,5 @@ not use, so that nobody else can reach it: over USB, Wi-Fi and Bluetooth
 LE; over TCP, Bluetooth LE; over Bluetooth LE, Wi-Fi (and the setup
 access point with it). This holds while the session lasts, also while its
 connection is broken, and the radios come back 30 seconds after it ends
-(`BYE`, or 60 seconds of silence), so the same host can come back first.
+(`BYE`, or 60 seconds without a line that counts), so the same host can come back first.
 USB is never off.

@@ -131,7 +131,7 @@ While a host holds a session, the radios it does not use are off, so
 nobody else reaches the controller to stop a race: over USB Wi-Fi and
 Bluetooth LE are off, over TCP Bluetooth LE, over Bluetooth LE Wi-Fi.
 30 seconds after the session ends (`BYE`, or 60 seconds without a line
-from its host; a broken connection leaves the session to be resumed) they
+from its host that counts, `INFO` and a refused `HELLO` not; a broken connection leaves the session to be resumed) they
 come back, so the same host can return; joining the network again then takes a
 few seconds and blocks core 0, Bluetooth LE and the button with it, for up
 to 20 seconds (Arduino-Pico's Wi-Fi joins only blocking, and gives up on a

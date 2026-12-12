@@ -45,8 +45,8 @@ a session starts only with a valid `HELLO`, and begins in the safe state
 pulling the cable, does not by itself make the outputs safe: the
 watchdog does, after the time the host configured (at most 60 s), so a
 host that comes back in time can resume its session. The session ends with
-`BYE`, a restart, or 60 s after the host's last line (`INFO` does not
-count); until then another program on the same port gets `ERR held` for
+`BYE`, a restart, or 60 s after the host's last line that counts (`INFO`
+and a `HELLO` not answered `OK` do not count); until then another program on the same port gets `ERR held` for
 its `HELLO`.
 
 Keep the port at any baud rate but 1200: the Arduino core restarts the

@@ -48,7 +48,8 @@ Bluetooth LE (two links at once). One host holds the session at a time:
 only its `HELLO` makes its connection the active one, every other
 connection is answered `INFO` and `HELLO` only, and a `HELLO` that would
 begin another session is answered `ERR held` until it ends (`BYE`, a
-restart, or 60 seconds after the host's last line; a broken connection
+restart, or 60 seconds after the host's last line that counts, which
+`INFO` and a `HELLO` not answered `OK` are not; a broken connection
 does not end it, its host resumes it on a new one).
 
 The controller has OSRP settings (`SETTINGS`, `SET`; capability

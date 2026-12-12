@@ -79,9 +79,10 @@ ESP-IDF's app description, the board right after it.
 A new firmware starts on trial. Every port keeps it by the same rule:
 once a host has opened a session with it by a valid `HELLO` and held it
 for 30 seconds without a break (on its connection, a line that counts
-at least every 2 seconds: `INFO` does not; a session left without its
-host, which lasts until it expires, does not either) and without a
-watchdog strike, or has ended such a session cleanly with
+at least every 2 seconds; `INFO` and a `HELLO` not answered `OK` never
+count, and a session left without its host, which lasts until it expires
+60 seconds after the host's last line that counts, does not either) and
+without a watchdog strike, or has ended such a session cleanly with
 `BYE` after holding it at least 10 seconds. Every port asks the core's
 `osc::KeepRule`. Not at `HELLO` already, so that a firmware that fails shortly
 after (a crash, a hang, a link that breaks) still falls back. Until it is

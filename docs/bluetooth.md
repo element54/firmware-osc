@@ -63,7 +63,8 @@ and a link that has not subscribed on an encrypted link within 5 seconds
 
 While a host holds a session over USB or TCP, the controller switches
 Bluetooth LE off (no advertising, no links) until 30 seconds after the
-session ends (`BYE`, or 60 seconds without a line from its host;
+session ends (`BYE`, or 60 seconds without a line from its host that counts: not
+`INFO`, not a `HELLO` refused;
 [Wi-Fi](wifi.md)); the setting `radios` can leave it off for
 good. During a session over Bluetooth LE, Wi-Fi is off instead.
 
