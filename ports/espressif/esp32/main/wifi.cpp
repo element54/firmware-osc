@@ -18,6 +18,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "links.hpp"
+#include "lwip/sockets.h"
 #include "mdns.h"
 #include "messages.hpp"
 #include "osc/name.hpp"
@@ -38,12 +39,23 @@ std::string device_name;
 std::mutex name_lock;
 
 esp_timer_handle_t join_timer;
-httpd_handle_t setup_server;
-std::atomic<bool> access_point{false};
+esp_netif_t* ap_netif;
 std::atomic<bool> announced{false};
 std::atomic<bool> started{false};
+
+/// Guards `powered` and `access_point` together: the core task (radios),
+/// the esp_timer task (join timeout) and the event task (joined) change
+/// them.
+std::mutex state_lock;
 /// Off while osc::RadioPlan wants Wi-Fi off.
 std::atomic<bool> powered{false};
+/// The setup access point is open; the setup page is served only then.
+std::atomic<bool> access_point{false};
+
+/// The setup page's server, started and stopped only by its own task
+/// (`page_task`), never by a task the page may wait for (ask_core).
+httpd_handle_t setup_server;
+TaskHandle_t page_task_handle;
 
 std::string lower(std::string text) {
   std::transform(text.begin(), text.end(), text.begin(),
@@ -102,7 +114,39 @@ std::string page(const std::string& body) {
          escape(me.firmware) + "</small></p></body></html>";
 }
 
+/// Whether `request` came to the setup access point while it is open,
+/// not over the network the controller joined.
+bool from_access_point(httpd_req_t* request) {
+  if (!access_point.load() || ap_netif == nullptr) return false;
+  esp_netif_ip_info_t ap = {};
+  if (esp_netif_get_ip_info(ap_netif, &ap) != ESP_OK) return false;
+  sockaddr_storage local = {};
+  socklen_t length = sizeof local;
+  const int fd = httpd_req_to_sockfd(request);
+  if (getsockname(fd, reinterpret_cast<sockaddr*>(&local), &length) != 0) return false;
+  if (local.ss_family == AF_INET) {
+    return reinterpret_cast<const sockaddr_in*>(&local)->sin_addr.s_addr == ap.ip.addr;
+  }
+#if CONFIG_LWIP_IPV6
+  if (local.ss_family == AF_INET6) {
+    // An IPv4 address mapped into IPv6: ::ffff:a.b.c.d.
+    const auto* v6 = reinterpret_cast<const sockaddr_in6*>(&local);
+    uint32_t v4;
+    std::memcpy(&v4, &v6->sin6_addr.s6_addr[12], sizeof v4);
+    static const uint8_t kMapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+    return std::memcmp(v6->sin6_addr.s6_addr, kMapped, sizeof kMapped) == 0 && v4 == ap.ip.addr;
+  }
+#endif
+  return false;
+}
+
+esp_err_t refuse(httpd_req_t* request) {
+  httpd_resp_send_err(request, HTTPD_403_FORBIDDEN, "Only on the setup access point");
+  return ESP_FAIL;
+}
+
 esp_err_t show_form(httpd_req_t* request) {
+  if (!from_access_point(request)) return refuse(request);
   const std::string html = page(
       "<p>Choose the Wi-Fi network this track controller joins.</p>"
       "<form method=\"post\" action=\"/\"><label for=\"s\">Network (SSID)</label>"
@@ -151,11 +195,10 @@ std::string form_value(const std::string& body, const std::string& key) {
   return {};
 }
 
-void restart(void*) {
-  esp_restart();
-}
-
 esp_err_t save_form(httpd_req_t* request) {
+  // The page changes the network without a proof, as a change at the
+  // device: only for who is at the device's own access point.
+  if (!from_access_point(request)) return refuse(request);
   std::string body;
   char buffer[128];
   while (body.size() < 512) {
@@ -185,13 +228,7 @@ esp_err_t save_form(httpd_req_t* request) {
                                 "</b>. If it cannot, this network comes back in a minute.</p>");
   httpd_resp_set_type(request, "text/html");
   httpd_resp_send(request, html.c_str(), static_cast<ssize_t>(html.size()));
-  // After the answer has gone out.
-  esp_timer_create_args_t args = {};
-  args.callback = restart;
-  args.name = "osc-restart";
-  esp_timer_handle_t timer;
-  esp_timer_create(&args, &timer);
-  esp_timer_start_once(timer, 1'500'000);
+  // The core task restarts in a moment, after the answer has gone out.
   return ESP_OK;
 }
 
@@ -219,10 +256,28 @@ void stop_setup_page() {
   setup_server = nullptr;
 }
 
+/// Serves the setup page while the access point is open and stops it
+/// otherwise; woken by `sync_page`.
+void page_task(void*) {
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    if (access_point.load()) {
+      start_setup_page();
+    } else {
+      stop_setup_page();
+    }
+  }
+}
+
+void sync_page() {
+  if (page_task_handle != nullptr) xTaskNotifyGive(page_task_handle);
+}
+
 // --- Station and access point ---------------------------------------------
 
+/// Under `state_lock`.
 void open_access_point() {
-  if (access_point.exchange(true)) return;
+  if (!powered.load() || access_point.load()) return;
   const std::string name = "OSC-" + me.uid.substr(me.uid.size() - 4);
   wifi_config_t config = {};
   std::memcpy(config.ap.ssid, name.data(), name.size());
@@ -232,18 +287,21 @@ void open_access_point() {
   config.ap.max_connection = 2;
   esp_wifi_set_mode(ssid.empty() ? WIFI_MODE_AP : WIFI_MODE_APSTA);
   esp_wifi_set_config(WIFI_IF_AP, &config);
-  start_setup_page();
+  access_point = true;
+  sync_page();
   ESP_LOGW(kTag, "setup access point %s open", name.c_str());
 }
 
+/// Under `state_lock`.
 void close_access_point() {
   if (!access_point.exchange(false)) return;
-  stop_setup_page();
-  esp_wifi_set_mode(WIFI_MODE_STA);
+  sync_page();
+  if (powered.load()) esp_wifi_set_mode(WIFI_MODE_STA);
 }
 
 void join_timed_out(void*) {
-  if (powered.load()) open_access_point();
+  std::lock_guard<std::mutex> guard(state_lock);
+  open_access_point();
 }
 
 void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
@@ -258,7 +316,10 @@ void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
     auto* got = static_cast<ip_event_got_ip_t*>(data);
     ESP_LOGW(kTag, "joined %s as " IPSTR, ssid.c_str(), IP2STR(&got->ip_info.ip));
     esp_timer_stop(join_timer);
-    close_access_point();
+    {
+      std::lock_guard<std::mutex> guard(state_lock);
+      close_access_point();
+    }
     announce();
   }
 }
@@ -275,7 +336,7 @@ void start_wifi(const osc::Identity& identity, const std::string& name, const st
   esp_netif_init();
   esp_event_loop_create_default();
   esp_netif_t* station = esp_netif_create_default_wifi_sta();
-  esp_netif_create_default_wifi_ap();
+  ap_netif = esp_netif_create_default_wifi_ap();
   esp_netif_set_hostname(station, ("osrp-" + lower(me.uid)).c_str());
   wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
   esp_wifi_init(&init);
@@ -286,25 +347,30 @@ void start_wifi(const osc::Identity& identity, const std::string& name, const st
   timer.callback = join_timed_out;
   timer.name = "osc-join";
   esp_timer_create(&timer, &join_timer);
+  xTaskCreate(page_task, "osc-page", 3072, nullptr, 4, &page_task_handle);
   started = true;
   wifi_power(true);
 }
 
 void wifi_power(bool on) {
-  if (!started.load() || powered.exchange(on) == on) return;
+  if (!started.load()) return;
+  {
+    std::lock_guard<std::mutex> guard(state_lock);
+    if (powered.load() == on) return;
+    if (!on) close_access_point();
+    powered = on;
+  }
   if (!on) {
     ESP_LOGI(kTag, "Wi-Fi off");
     esp_timer_stop(join_timer);
     tcp_close_all();
-    // The setup page stays up, unreachable without the radio: stopping it
-    // waits for its task, which may be waiting for this one (ask_core).
-    access_point = false;
     esp_wifi_stop();
     return;
   }
   if (ssid.empty()) {
     esp_wifi_set_mode(WIFI_MODE_AP);
     esp_wifi_start();
+    std::lock_guard<std::mutex> guard(state_lock);
     open_access_point();
   } else {
     wifi_config_t config = {};

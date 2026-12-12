@@ -31,6 +31,13 @@ namespace osc {
 
 Channels channels;
 
+namespace {
+/// Places in `channels.hosts` only connection changes may take: more than
+/// twice the connections there can be (USB is polled, not posted).
+constexpr UBaseType_t kReservedForLinks = 2 * (kTcpConnections + 1 + 2) + 2;
+constexpr UBaseType_t kHostQueue = 24 + kReservedForLinks;
+}  // namespace
+
 void post(HostMessage::Kind kind, osc::ConnId conn, std::string_view text, char level) {
   HostMessage message;
   message.kind = kind;
@@ -38,7 +45,19 @@ void post(HostMessage::Kind kind, osc::ConnId conn, std::string_view text, char 
   message.level = level;
   message.length = static_cast<uint16_t>(std::min(text.size(), osc::kMaxLine));
   std::memcpy(message.text, text.data(), message.length);
-  if (xQueueSend(channels.hosts, &message, 0) == pdTRUE) xTaskNotifyGive(channels.core);
+  if (kind == HostMessage::Kind::Opened || kind == HostMessage::Kind::Closed) {
+    // Never dropped, or the core would serve a connection that is gone (and
+    // keep the radios off for its session) or ignore one that is open. In
+    // the same queue as the lines, so that they keep their order.
+    while (xQueueSend(channels.hosts, &message, pdMS_TO_TICKS(100)) != pdTRUE) {
+      xTaskNotifyGive(channels.core);
+    }
+  } else {
+    // Lines and logs leave room for connection changes; a host asks again.
+    if (uxQueueSpacesAvailable(channels.hosts) <= kReservedForLinks) return;
+    if (xQueueSend(channels.hosts, &message, 0) != pdTRUE) return;
+  }
+  xTaskNotifyGive(channels.core);
 }
 
 bool ask_core(DeviceRequest& request) {
@@ -112,6 +131,9 @@ struct Core {
   bool usb_open = false;
   /// The TCP connections and Bluetooth LE links open, oldest first.
   std::vector<osc::ConnId> open;
+  /// When the setup page's change restarts the device; 0 for never.
+  osc::Micros restart_at = 0;
+  static constexpr osc::Micros kPageRestartDelay = 1'500'000;
   /// The radios the setting `radios` allows, and those on now.
   osc::Radios allowed;
   osc::Radios on;
@@ -144,11 +166,33 @@ struct Core {
     return std::find(open.begin(), open.end(), conn) != open.end();
   }
 
+  /// Closes the TCP connection or Bluetooth LE link `conn`.
+  static void close_link(osc::ConnId conn) {
+    if (transport_of(conn) == osc::Transport::Tcp) tcp_close(conn);
+    if (transport_of(conn) == osc::Transport::Ble) ble_disconnect(conn);
+  }
+
+  /// Whether the radio of `transport` is on now.
+  bool radio_on(osc::Transport transport) const {
+    return transport == osc::Transport::Tcp   ? on.wifi
+           : transport == osc::Transport::Ble ? on.ble
+                                              : true;
+  }
+
   /// Ends `conn` at the port's side: the device forgets it, the link closes.
   void end(osc::ConnId conn) {
     device.closed(conn, now());
     forget(conn);
-    tcp_close(conn);
+    close_link(conn);
+  }
+
+  /// Ends every connection over `transport` (its radio goes off): what
+  /// they posted before is dropped, as for any connection not open.
+  void end_all(osc::Transport transport) {
+    const std::vector<osc::ConnId> all = open;
+    for (osc::ConnId conn : all) {
+      if (transport_of(conn) == transport) end(conn);
+    }
   }
 
   void handle(const HostMessage& message) {
@@ -158,6 +202,11 @@ struct Core {
         // A new TCP connection, or a Bluetooth LE host that subscribed:
         // it becomes active only with HELLO.
         const osc::Transport transport = transport_of(message.conn);
+        if (!radio_on(transport)) {
+          // Its radio went off meanwhile (osc::RadioPlan): not served.
+          close_link(message.conn);
+          break;
+        }
         device.opened(message.conn, transport, now());
         open.push_back(message.conn);
         if (transport == osc::Transport::Tcp) {
@@ -194,8 +243,7 @@ struct Core {
     for (osc::ConnId ended : device.take_ended()) {
       // Another host took over: the device closed this connection already.
       forget(ended);
-      if (transport_of(ended) == osc::Transport::Tcp) tcp_close(ended);
-      if (transport_of(ended) == osc::Transport::Ble) ble_disconnect(ended);
+      close_link(ended);
     }
     std::string output = device.take_output(kUsbConn);
     if (!output.empty()) usb_send(output);
@@ -213,6 +261,14 @@ struct Core {
       ble_pump();
       vTaskDelay(pdMS_TO_TICKS(10));
     }
+    restart_now();
+  }
+
+  /// Restarts with every output let go first, as after power-up: the
+  /// relays on the Waveshare board's expander would keep their level
+  /// through the restart otherwise.
+  [[noreturn]] void restart_now() {
+    release_outputs();
     esp_restart();
   }
 
@@ -235,6 +291,8 @@ struct Core {
                                     {osc::kWifiPassword, request.password}},
                                    now());
         if (!request.ok && request.why.empty()) request.why = "Network or password not valid";
+        // After the page has gone out.
+        if (request.ok) restart_at = now() + kPageRestartDelay;
         break;
       }
       case DeviceRequest::Kind::Reset: {
@@ -260,13 +318,16 @@ struct Core {
   void move_old_network() {
     std::string ssid, password;
     if (!old_network(ssid, password)) return;
+    // A password the settings would refuse (1 to 7 bytes; WPA2 never took
+    // it either) drops the old network.
     const bool moved =
         setting(osc::kWifiSsid).empty() &&
+        osc::refuse_radio_settings({{osc::kWifiPassword, password}}).empty() &&
         device.change({{osc::kWifiSsid, ssid}, {osc::kWifiPassword, password}}, now());
     forget_old_network();
     if (moved) {
       ESP_LOGW(kTag, "Wi-Fi network moved into the settings");
-      esp_restart();
+      restart_now();
     }
   }
 
@@ -275,10 +336,12 @@ struct Core {
     const osc::Radios want = plan.update(allowed, device.holder(), now());
     if (want.wifi != on.wifi) {
       on.wifi = want.wifi;
+      if (!on.wifi) end_all(osc::Transport::Tcp);
       wifi_power(on.wifi);
     }
     if (want.ble != on.ble) {
       on.ble = want.ble;
+      if (!on.ble) end_all(osc::Transport::Ble);
       ble_power(on.ble);
     }
   }
@@ -326,6 +389,7 @@ struct Core {
       while (xQueueReceive(channels.requests, &request, 0) == pdTRUE) carry_out(*request);
       device.poll(now());
       flush();
+      if (restart_at != 0 && now() >= restart_at) restart();
       switch_radios();
       ble_pump();
       if (device.name() != announced_name) {
@@ -351,7 +415,7 @@ extern "C" void app_main() {
   using namespace osc;
   init_nvs();
   channels.edges = xQueueCreate(256, sizeof(EdgeMessage));
-  channels.hosts = xQueueCreate(24, sizeof(HostMessage));
+  channels.hosts = xQueueCreate(kHostQueue, sizeof(HostMessage));
   channels.requests = xQueueCreate(2, sizeof(DeviceRequest*));
   esp_log_set_vprintf(forward_log);
   esp_log_level_set("osc", ESP_LOG_INFO);

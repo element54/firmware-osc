@@ -117,6 +117,13 @@ osc::Identity identity() {
   return {esp_app_get_description()->version, kBoard, uid, esp_random()};
 }
 
+void release_outputs() {
+#if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
+  for (uint8_t port = 0; port < kRelays; ++port) expander.release(port);
+#endif
+  // The chip's own GPIOs float from the reset on by themselves.
+}
+
 uint32_t take_dropped_edges() {
   return dropped_edges.take();
 }

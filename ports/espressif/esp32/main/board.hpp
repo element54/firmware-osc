@@ -23,6 +23,12 @@ gpio_num_t boot_button();
 /// random boot number.
 osc::Identity identity();
 
+/// Lets go of every output before a restart the firmware makes itself:
+/// the Waveshare board's relays sit on an expander that keeps its outputs
+/// through a restart of the chip, so they go off now, as at power-up. Only
+/// from the core task.
+void release_outputs();
+
 /// Input edges dropped since the last call, because `channels.edges` was
 /// full; only from the core task.
 uint32_t take_dropped_edges();
