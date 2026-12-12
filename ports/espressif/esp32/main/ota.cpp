@@ -59,6 +59,7 @@ bool OtaUpdater::begin(uint32_t size) {
   if (slot_ == nullptr || size == 0 || size > slot_->size) return false;
   // The other slot holds the image to roll back to while this one is on
   // trial (esp_ota_begin would refuse as well; esp_partition_* does not).
+  // The core refuses first, with ERR busy (Updater::on_trial).
   if (running_firmware_on_trial()) {
     ESP_LOGE(kTag, "update refused: this firmware is on trial and not kept yet");
     return false;
@@ -132,6 +133,10 @@ bool OtaUpdater::activate() {
            app.version, slot_->label);
   on_ = false;
   return true;
+}
+
+bool OtaUpdater::on_trial() const {
+  return running_firmware_on_trial();
 }
 
 bool running_firmware_on_trial() {

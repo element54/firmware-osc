@@ -38,6 +38,9 @@ class OtaUpdater : public osc::Updater {
   bool read(uint32_t offset, uint8_t* data, std::size_t size) override;
   void abort() override;
   bool activate() override;
+  /// `running_firmware_on_trial()`: ESP-IDF's state of the running image,
+  /// so `trial=0` from the moment `keep_running_firmware` marked it valid.
+  bool on_trial() const override;
 
  private:
   const esp_partition_t* slot_ = nullptr;
@@ -49,7 +52,8 @@ class OtaUpdater : public osc::Updater {
 
 /// Whether the firmware running is a new image on trial (rollback): every
 /// reset before `keep_running_firmware` starts the old image again, and
-/// `begin` refuses an update meanwhile (it would overwrite the old image).
+/// the device refuses an update meanwhile with `ERR busy` (it would
+/// overwrite the old image).
 bool running_firmware_on_trial();
 
 /// Keeps the image on trial (the core task decides when: main.cpp);
