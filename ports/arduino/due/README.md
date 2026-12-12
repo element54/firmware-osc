@@ -98,8 +98,10 @@ pio run -e due_update -t upload --upload-port /dev/ttyACM0  # flash once, throug
   boots (GPNVM bit 2), so the same image runs from either bank. It takes
   at most 992 pages (248 KB, `CAP update max=253952`). A plain Arduino
   build (linked for `0x80000`) is refused as an update, and so is an
-  image without the image mark of `arduino-due` with its version, which
-  both builds carry ([docs/update.md](../../../docs/update.md#the-image-mark)).
+  image without the image mark of `arduino-due`, which both builds carry
+  ([docs/update.md](../../../docs/update.md#the-image-mark)). Only the
+  board is checked, not the version: an older or the same version is
+  taken too.
 - An update writes the bank the Due does not run from, in blocks of 128
   bytes, checks the SHA-256, sets GPNVM2 to that bank and resets. The new
   firmware is on trial until it is kept: a host holds a session over USB

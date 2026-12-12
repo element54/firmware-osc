@@ -70,8 +70,8 @@ The device checks it again at `UPDATE APPLY`: an image without the mark,
 with the magic twice or for another board is refused (`ERR
 update_failed`). Boards are `pico2`, `pico2w` and `arduino-due`.
 
-The ESP32 images have their own mark instead (below): the board in
-`.rodata_custom_desc` and the version in ESP-IDF's app description.
+The ESP32 images have their own mark instead (below): the version in
+ESP-IDF's app description, the board right after it.
 
 ## Keeping the new firmware
 
@@ -102,7 +102,12 @@ bytes; each 4 KB flash sector is erased when the first block reaches it.
 another chip, an image that is no OSC firmware and one for another board
 (each image carries its board name, e.g. `esp32c3` or
 `waveshare-esp32-s3-eth-8di-8ro`), then ESP-IDF checks the image itself
-(segments, checksum, SHA-256, chip revision).
+(segments, checksum, SHA-256, chip revision). The ESP32's mark is not
+the image mark of the other ports: ESP-IDF's app description
+(`esp_app_desc_t`, with the version) is followed in `.rodata_custom_desc`
+by the magic `OSCB` (4 bytes) and the board name (44 bytes, zero-padded),
+at the fixed offset 288 of the image (image header, first segment's
+header, app description).
 
 **Rollback.** A new firmware starts on trial and keeps itself by the rule
 above (`osc::KeepRule`: a session over USB, TCP or Bluetooth LE held 30
@@ -161,7 +166,10 @@ partitions and its boot ROM's "try before you buy":
   `install.uf2` do not. `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
   flag, one whose image mark is missing or names another board (`pico2`
   and `pico2w` are not interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
-  images up to 2024 KB.
+  images up to 2024 KB. Firmware from before the image mark with
+  version (whose mark ends in `01`) refuses every `update.bin` of today
+  for want of its old mark: flash such a board once over USB or BOOTSEL
+  (below, flashing by hand).
 - The image goes into the partition the firmware does not run from.
   `UPDATE BEGIN` erases that partition's first sector; each further
   sector is erased when its first block comes (up to 0.4 s for that
