@@ -44,7 +44,8 @@ log lines; the ROM's boot messages are not OSRP lines and hosts drop them.
 
 A host reaches the controller over USB, over TCP (up to three connections
 at once; a fourth closes the oldest one that is not active) and over
-Bluetooth LE (two links at once). One host holds the session at a time:
+Bluetooth LE (two links at once, and a third that, once subscribed,
+closes the oldest one that is not active). One host holds the session at a time:
 only its `HELLO` makes its connection the active one, every other
 connection is answered `INFO` and `HELLO` only, and a `HELLO` that would
 begin another session is answered `ERR held` until it ends (`BYE`, a

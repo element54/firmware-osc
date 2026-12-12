@@ -140,7 +140,9 @@ networks). A connection over a radio that is off is refused, also one that
 Bluetooth LE takes while core 0 is blocked. Radios left out of `radios` stay off. TCP takes two
 connections at once (a third closes the oldest one that is not active),
 Bluetooth LE two links, so a host can ask `INFO` while another holds the
-controller.
+controller; while both are taken, the oldest one that is not active is
+disconnected 10 seconds after it subscribed, so the session's host can
+always come back (BTstack takes no third link to make room with at once).
 
 ## Pins
 

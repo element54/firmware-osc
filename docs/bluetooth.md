@@ -10,7 +10,13 @@ service data OSRP section 3.2 asks for (the uid), so a host tells
 controllers apart before connecting, and two hosts can be connected at
 once, so that one can ask `INFO` while the other holds the controller, or
 a host resume its session before the controller notices that its link
-broke; one host holds it at a time.
+broke; one host holds it at a time. So that a host whose link broke
+unnoticed can always come back, even beside a stranger's link, the
+controller makes room as for TCP: the ESP32 takes a third link, and once
+it has subscribed disconnects the oldest link that is not active; the
+Pico 2 W, whose Bluetooth stack takes no third link, disconnects the
+oldest link that is not active 10 seconds after it subscribed while both
+links are taken.
 
 ## Pairing
 
