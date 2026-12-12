@@ -55,9 +55,8 @@ A new firmware starts on trial. Every port keeps it by the same rule:
 once a host has opened a session with it by a valid `HELLO` and held it
 for 30 seconds without a break (a valid line at least every 2 seconds)
 and without a watchdog strike, or has ended such a session cleanly with
-`BYE` after holding it at least 10 seconds. The ESP32 and the Pico ask the core's
-`osc::KeepRule`; the Due, which has a single connection, tells the same
-by itself. Not at `HELLO` already, so that a firmware that fails shortly
+`BYE` after holding it at least 10 seconds. Every port asks the core's
+`osc::KeepRule`. Not at `HELLO` already, so that a firmware that fails shortly
 after (a crash, a hang, a link that breaks) still falls back. Until it is
 kept, a restart may start the old firmware again (each port says when),
 and `UPDATE BEGIN` answers `ERR storage`: the place the new image would
@@ -198,20 +197,20 @@ for flashing it the first time and for getting a Due back with bossac.
   plain Arduino build, linked for 0x80000, is refused with
   `ERR update_failed`.
 - Then the Due sets GPNVM2 to the new bank and resets. The new firmware
-  is on trial until it is kept by the rule above, which the Due checks
-  itself (its one USB connection makes a session that ends while a line
-  is taken a `BYE`): a host opens a session over USB with a
-  valid `HELLO` and holds it for 30 s (a valid line at least every 2 s)
-  without the watchdog striking, or ends it with `BYE`. A gap, a strike
-  or a new `HELLO` starts the 30 s afresh. Until then each start counts,
+  is on trial until it is kept by the rule above (`osc::KeepRule`): a
+  host opens a session over USB with a valid `HELLO` and holds it for
+  30 s (a valid line at least every 2 s) without the watchdog striking,
+  or ends it with `BYE` after holding it at least 10 s. A gap, a strike
+  or a `BYE` sooner starts the count afresh. Until then each start counts,
   and the fourth start on trial boots the old firmware again, which is
   still in the other bank. While on trial, `UPDATE BEGIN` is refused
   (`ERR storage`): it would overwrite the way back. So after an update,
-  send `HELLO` first and keep the session for 30 s (or end it with `BYE`)
-  before the next update.
+  send `HELLO` first and keep the session for 30 s (or end it with `BYE`
+  after 10 s) before the next update.
 - The trial record is stored twice, so a power cut while it is written
   leaves the one before or after; a start that cannot count itself boots
-  the old firmware at once.
+  the old firmware at once. Keeping turns the record into `kept` before
+  both copies are erased, so no power cut brings a count back.
 - The chip itself has no fallback: an image that fails before it gets to
   count its starts (it hangs or crashes at once) leaves the Due stuck in
   it. The SHA-256 and the check of the vector table make that unlikely;

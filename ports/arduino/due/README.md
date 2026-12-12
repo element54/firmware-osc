@@ -102,8 +102,8 @@ pio run -e due_update -t upload --upload-port /dev/ttyACM0  # flash once, throug
   bytes, checks the SHA-256, sets GPNVM2 to that bank and resets. The new
   firmware is on trial until it is kept: a host holds a session over USB
   for 30 s after a valid `HELLO` without a break and without a watchdog
-  strike, or ends it with `BYE` (the rule of every port; the Due checks
-  it itself, since it has one connection). Its fourth start on trial
+  strike, or ends it with `BYE` after holding it at least 10 s (the rule
+  of every port, the core's `osc::KeepRule`). Its fourth start on trial
   without being kept boots the old firmware again.
   While on trial, `UPDATE BEGIN` answers `ERR storage`: send `HELLO`
   first and keep the session. See [docs/update.md](../../../docs/update.md).
