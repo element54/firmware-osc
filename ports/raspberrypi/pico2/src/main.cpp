@@ -20,6 +20,7 @@
 #include "osc/paged_storage.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
+#include "updater.hpp"
 #include "usb_link.hpp"
 #if OSC_WIFI
 #include "wifi/channels.hpp"
@@ -74,6 +75,8 @@ class RadioSettings : public osc::SettingsPort {
 
 struct Core {
   PinHardware hardware;
+  /// Before the device, which takes it in its features.
+  PicoUpdater updater;
   /// The first five sectors of the reserved area (flash_storage.hpp).
   PicoFlash flash{0, 5};
   osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}, {"settings", 1}, {"key", 1}}};
@@ -85,8 +88,12 @@ struct Core {
   /// Whether the core knows the USB link as open.
   bool usb_open = false;
   std::string line;
-  /// When to restart after `RESTART`; 0 for not.
+  /// When to restart after `RESTART` or `UPDATE APPLY`; 0 for not.
   osc::Micros restart_at = 0;
+  /// Into the new image (`UPDATE APPLY`).
+  bool apply = false;
+  /// Whether confirming firmware started on trial was tried.
+  bool confirm_tried = false;
 #if OSC_WIFI
   /// The radios the setting `radios` allows, and those on now.
   osc::Radios allowed;
@@ -105,6 +112,8 @@ struct Core {
   osc::Features features() {
     osc::Features features;
     features.persist = true;
+    // With it AUTH and KEY (over USB), and the key in sector 4.
+    if (updater.start()) features.updater = &updater;
 #if OSC_WIFI
     features.settings = settings();
     features.settings_port = &radio_settings;
@@ -145,6 +154,21 @@ struct Core {
     start.password = *device.setting(osc::kWifiPassword);
     publish_start(start);
 #endif
+  }
+
+  /// Firmware started on trial after an update (try before you buy) is
+  /// kept once a host has opened a session with it (a valid HELLO): it
+  /// starts, and a host reaches it over its link, so it can be updated
+  /// again. Until then any restart starts the old firmware again.
+  void confirm() {
+    if (confirm_tried || !updater.on_trial() || !device.holder()) return;
+    confirm_tried = true;
+    const bool kept = updater.confirm();
+    // The boot ROM stops the watchdog.
+    rp2040.wdt_begin(kWatchdogMs);
+    device.log(kept ? "info" : "error",
+               kept ? "new firmware kept" : "cannot keep the new firmware: the old one starts next");
+    flush();
   }
 
 #if OSC_WIFI
@@ -294,11 +318,17 @@ struct Core {
     device.edges_lost(take_dropped_edges());
     device.poll(now());
     flush();
-    // RESTART is the only request: no updater, no bootloader.
-    if (device.take_request() == osc::Request::Restart && restart_at == 0) {
+    // The device is in the safe state already; no bootloader.
+    const osc::Request request = device.take_request();
+    if ((request == osc::Request::Restart || request == osc::Request::Apply) && restart_at == 0) {
       restart_at = now() + kRestartAfter;
+      apply = request == osc::Request::Apply;
     }
-    if (restart_at != 0 && now() >= restart_at) reboot();
+    if (restart_at != 0 && now() >= restart_at) {
+      if (apply) updater.restart_into_image();
+      reboot();
+    }
+    confirm();
 #if OSC_WIFI
     follow_plan();
     if ((!name_posted || device.name() != announced_name) && post_name(device.name())) {

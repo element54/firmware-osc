@@ -19,12 +19,6 @@ namespace osc {
 
 namespace {
 
-#if OSC_WIFI
-constexpr const char* kBoard = "pico2w";
-#else
-constexpr const char* kBoard = "pico2";
-#endif
-
 // The GPIOs on the board's pins. Left out: GP0 (OSRP has no pin 0) and the
 // GPIOs the board keeps for itself, which are not on its pins: GP23–GP25
 // and GP29 (on the Pico 2 the power supply's mode, VBUS sense, the LED and
@@ -41,6 +35,15 @@ void edge_isr(void* arg) {
 }
 
 }  // namespace
+
+__attribute__((used)) const ImageMark kImageMark = {
+    {'\x7f', 'O', 'S', 'C', ' ', 'i', 'm', 'a', 'g', 'e', ' ', 'm', 'a', 'r', 'k', '\x01'},
+#if OSC_WIFI
+    "pico2w",
+#else
+    "pico2",
+#endif
+};
 
 std::vector<osc::PinInfo> track_pins() {
   std::vector<osc::PinInfo> pins;
@@ -65,7 +68,7 @@ std::string uid() {
 }
 
 osc::Identity identity() {
-  return {OSC_VERSION, kBoard, uid(), get_rand_32()};
+  return {OSC_VERSION, kImageMark.board, uid(), get_rand_32()};
 }
 
 bool take_edge(Edge& edge) {

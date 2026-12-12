@@ -17,6 +17,15 @@ namespace osc {
 /// board: GP1–GP22 and GP26–GP28.
 std::vector<osc::PinInfo> track_pins();
 
+/// In every image, once: what board it is for, so that the updater takes
+/// no image for another board (pico2 or pico2w). Found by `magic`, which
+/// nothing else in an image holds.
+struct alignas(4) ImageMark {
+  char magic[16];
+  char board[16];
+};
+extern const ImageMark kImageMark;
+
 /// The chip's unique id in upper-case hex (16 digits).
 std::string uid();
 
