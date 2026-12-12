@@ -10,7 +10,7 @@
 //
 // The chip has no fallback of its own: it boots whatever bank GPNVM2
 // names. So the new firmware is on trial (the `boot` record in `persist`)
-// until it is kept (DueKeepRule): a host held a session for 30 s after a
+// until it is kept (osc::KeepRule): a host held a session for 30 s after a
 // valid HELLO, or ended it with BYE. Each start counts, and the fourth
 // start on trial boots the old bank again.
 
@@ -55,8 +55,10 @@ class BootTrial {
   /// trial given up (this is the old firmware again).
   void at_start();
   bool on_trial() const { return on_trial_; }
-  /// The firmware is kept (DueKeepRule). If the record cannot be erased, it
-  /// is not tried again until the next start, which asks again.
+  /// The firmware is kept (osc::KeepRule): the record becomes `kept`
+  /// first, then both copies are erased, so a power cut in between never
+  /// brings back a count. If that fails, it is not tried again until the
+  /// next start, which asks again.
   void confirm();
   /// Before booting `bank`: its trial begins; `false` if the record cannot
   /// be stored (then the update is refused).
@@ -71,31 +73,6 @@ class BootTrial {
   int running_;
   bool on_trial_ = false;
   bool confirm_failed_ = false;
-};
-
-/// When a new firmware is kept: after a valid HELLO, the session held for
-/// 30 s on end (`Device::held`, a valid line at least every 2 s) without a
-/// watchdog strike, or a clean BYE. A strike, a gap or a new HELLO starts
-/// the 30 s afresh; a session that ends otherwise (the link closed) keeps
-/// nothing.
-class DueKeepRule {
- public:
-  static constexpr osc::Micros kKeepAfter = 30'000'000;
-
-  /// Called after each host line (`after_line`) and each round, with what
-  /// the device says; `true` once the firmware is to be kept. On the Due
-  /// the one USB link is the only connection, so a session that ends while
-  /// a line is taken was ended by BYE (a HELLO elsewhere cannot take it
-  /// over), and one that ends otherwise by the link closing. A watchdog
-  /// strike is the outputs going safe within the session: only HELLO, BYE
-  /// and the watchdog make them safe on the Due (it has no settings, and
-  /// no update runs on trial).
-  bool check(bool active, bool held, bool safe, bool after_line, osc::Micros now);
-
- private:
-  bool counting_ = false;
-  osc::Micros since_ = 0;
-  bool was_safe_ = true;
 };
 
 class DueUpdater : public osc::Updater {

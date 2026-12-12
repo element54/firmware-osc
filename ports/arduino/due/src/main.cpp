@@ -14,6 +14,7 @@
 
 #if OSC_UPDATE
 #include "eefc.hpp"
+#include "osc/keep.hpp"
 #include "updater.hpp"
 #endif
 
@@ -126,7 +127,7 @@ struct Core {
   int running = eefc::boot_bank();
   BootTrial trial{storage, running};
   DueUpdater updater{trial, running};
-  DueKeepRule keep_rule;
+  osc::KeepRule keep_rule;
   uint32_t armed_until = 0;
 #endif
   osc::Device device;
@@ -151,22 +152,14 @@ struct Core {
     return features;
   }
 
-  /// `after_line` right after a host line.
-  void flush(bool after_line) {
+  void flush() {
     const std::string output = device.take_output(kUsb);
     if (!output.empty()) usb_send(output);
 #if OSC_UPDATE
     // After an update: kept once a host held a session for 30 s or ended
-    // it with BYE (DueKeepRule). Until then UPDATE BEGIN is refused.
-    if (trial.on_trial()) {
-      const osc::Micros now = clock.now();
-      if (keep_rule.check(device.active().has_value(), device.held(now), device.in_safe_state(),
-                          after_line, now)) {
-        trial.confirm();
-      }
-    }
-#else
-    (void)after_line;
+    // it with BYE (osc::KeepRule). Until then UPDATE BEGIN is refused.
+    // Asked after each line too, so a BYE counts before the next line.
+    if (trial.on_trial() && keep_rule.update(device, clock.now())) trial.confirm();
 #endif
     // `Restart` comes when event numbers run out (RESTART is unsupported
     // without settings); `Apply` after UPDATE APPLY, with the outputs in
@@ -224,11 +217,11 @@ struct Core {
     }
     while (lines.next(line)) {
       device.receive(kUsb, line, clock.now());
-      flush(true);
+      flush();
     }
     device.edges_lost(take_dropped_edges());
     device.poll(clock.now());
-    flush(false);
+    flush();
 #if OSC_UPDATE
     if (bootloader_touch()) eefc::rom_bootloader();
     if (armed_until != 0 && static_cast<int32_t>(millis() - armed_until) >= 0) {

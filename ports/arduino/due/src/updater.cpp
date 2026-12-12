@@ -99,7 +99,12 @@ void BootTrial::at_start() {
 
 void BootTrial::confirm() {
   if (!on_trial_ || confirm_failed_) return;
-  if (erase()) {
+  // `kept` in the copy read first: from here on no count can come back,
+  // whatever erase a power cut interrupts (at_start drops a record it
+  // cannot read as a trial).
+  const bool kept = storage_.save("boot", "kept") && storage_.erase("boot2") &&
+                    storage_.erase("boot");
+  if (kept || erase()) {
     on_trial_ = false;
   } else {
     confirm_failed_ = true;
@@ -108,26 +113,6 @@ void BootTrial::confirm() {
 
 bool BootTrial::begin(int bank) {
   return save(record(bank, 0));
-}
-
-// ---------------------------------------------------------------------------
-// DueKeepRule
-
-bool DueKeepRule::check(bool active, bool held, bool safe, bool after_line, osc::Micros now) {
-  const bool struck = safe && !was_safe_;
-  was_safe_ = safe;
-  if (!active) {
-    // BYE after HELLO keeps it; the link closing does not.
-    const bool bye = counting_ && after_line;
-    counting_ = false;
-    return bye;
-  }
-  if (!counting_ || !held || struck) {
-    counting_ = true;
-    since_ = now;
-    return false;
-  }
-  return now - since_ >= kKeepAfter;
 }
 
 // ---------------------------------------------------------------------------
