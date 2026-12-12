@@ -99,8 +99,11 @@ std::vector<osc::PinInfo> track_pins() {
   return pins;
 }
 
+__attribute__((used)) const ImageMark kImageMark = image_mark("arduino-due", OSC_VERSION);
+
 osc::Identity identity() {
-  return {OSC_VERSION, "arduino-due", unique_id(), random_number()};
+  return {image_mark_text(kImageMark.version), image_mark_text(kImageMark.board), unique_id(),
+          random_number()};
 }
 
 bool take_edge(Edge& edge) {

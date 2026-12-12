@@ -6,6 +6,8 @@
 #include <string>
 #include <string_view>
 
+#include "board.hpp"
+
 namespace osc {
 
 namespace {
@@ -217,6 +219,12 @@ void DueUpdater::abort() {
 bool DueUpdater::activate() {
   if (!open_ || !flush_all()) return false;
   if (!looks_like_image(target(), size_)) return false;
+  // The image mark once, for this board.
+  if (check_image_mark(size_, kImageMark, [this](uint32_t at, uint8_t* bytes, std::size_t n) {
+        return read(at, bytes, n);
+      }) != MarkCheck::Ok) {
+    return false;
+  }
   if (!trial_.begin(target())) return false;
   open_ = false;
   return true;

@@ -6,7 +6,9 @@
 // linked for the boot alias at address 0, so the same image runs from
 // either bank. An image takes at most the first 992 pages (248 KB) of its
 // bank: the last 32 stay free in both banks, and those of the second hold
-// `persist` (flash_storage.hpp).
+// `persist` (flash_storage.hpp). `activate` takes only an image linked for
+// the boot alias that carries the image mark once, for this board
+// (`kImageMark`, board.hpp).
 //
 // The chip has no fallback of its own: it boots whatever bank GPNVM2
 // names. So the new firmware is on trial (the `boot` record in `persist`)

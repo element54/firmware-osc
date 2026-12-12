@@ -9,12 +9,18 @@
 #include <vector>
 
 #include "osc/device.hpp"
+#include "osc/image_mark.hpp"
 
 namespace osc {
 
 /// The pins a track may use, numbered and named as the Arduino does:
 /// D2–D53, and A0–A11 as 54–65.
 std::vector<osc::PinInfo> track_pins();
+
+/// In every image (both builds), once: the board (arduino-due) and the
+/// version (osc/image_mark.hpp), for a host to check before an update and
+/// for the updater at APPLY. Also the identity's board and version.
+extern const ImageMark kImageMark;
 
 /// Firmware version, board, uid (the chip's unique identifier in hex) and
 /// a random boot number.
