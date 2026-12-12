@@ -105,6 +105,9 @@ struct Core {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low,
                   clock.of(edge.at));
     }
+    // Inputs and their links at once, before host lines that may take long
+    // (storing in flash): a chaos button does not wait for them.
+    device.poll(clock.now());
     // The link is open while the host has the USB port configured (a bus
     // reset ends it; without VBUS sensing, an unplugged Due on its own
     // power keeps it open). It becomes active only with a valid HELLO, and
