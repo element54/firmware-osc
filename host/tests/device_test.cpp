@@ -1028,3 +1028,41 @@ TEST(a_session_begins_without_a_safe_event_of_its_own) {
   CHECK(hello.find("last=1 ") != std::string::npos);
   CHECK(hello.find("safe=1") != std::string::npos);
 }
+
+TEST(a_hello_sent_again_counts_for_the_session_and_being_in_touch) {
+  Bench bench;
+  osc::Device& device = *bench.device;
+  device.opened(1, Transport::Serial, bench.now);
+  device.receive(1, "C1 HELLO 1", bench.now);
+  bench.lines(1);
+  const Micros begun = bench.now;
+  bench.now += 59 * kSecond;
+  device.receive(1, "C1 HELLO 1", bench.now);  // Sent again: answered OK.
+  CHECK(bench.lines(1).back().fields[0] == "OK");
+  CHECK(device.in_touch(bench.now + kSecond));
+  device.poll(begun + osc::Device::kSessionFor);
+  CHECK(device.held());  // It counted: no expiry 60 s after the first.
+  device.poll(bench.now + osc::Device::kSessionFor - 1);
+  CHECK(device.held());
+  device.poll(bench.now + osc::Device::kSessionFor);
+  CHECK(!device.held());
+}
+
+TEST(a_refused_hello_keeps_the_kept_id) {
+  // The response to a resume is lost; a stranger is refused elsewhere; the
+  // host resumes with the id it came with.
+  Bench bench;
+  osc::Device& device = *bench.device;
+  device.opened(1, Transport::Tcp, bench.now);
+  device.opened(2, Transport::Tcp, bench.now);
+  device.opened(3, Transport::Tcp, bench.now);
+  device.opened(4, Transport::Tcp, bench.now);
+  const std::string first = session_of(bench.ask(1, "HELLO 1"));
+  CHECK(bench.ask(2, "HELLO 1 resume=" + first).rfind("OK ", 0) == 0);  // Lost.
+  CHECK(device.take_ended() == std::vector<ConnId>{1});
+  CHECK_EQ(bench.ask(3, "HELLO 1"), std::string("ERR held"));
+  // Refused on the active connection too: no line that counts.
+  CHECK_EQ(bench.ask(2, "HELLO 1"), std::string("ERR held"));
+  CHECK_EQ(bench.ask(2, "HELLO 2").rfind("ERR unsupported", 0), std::size_t(0));
+  CHECK(bench.ask(4, "HELLO 1 resume=" + first).rfind("OK ", 0) == 0);
+}
