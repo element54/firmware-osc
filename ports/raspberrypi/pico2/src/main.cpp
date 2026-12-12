@@ -62,7 +62,8 @@ constexpr std::size_t kTcpKept = 2;
 constexpr std::size_t kBleLinks = 2;
 /// While both links are taken, the oldest one that is not active goes
 /// this long after it opened, so that a host whose link broke unnoticed
-/// can always come back and resume its session (section 3).
+/// gets a slot to resume its session at least this often (a stranger who
+/// reconnects at once may still take it first).
 constexpr osc::Micros kBleCrowdedFor = 10'000'000;
 #endif
 

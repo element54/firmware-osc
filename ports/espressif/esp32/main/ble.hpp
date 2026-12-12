@@ -8,8 +8,9 @@
 // that a host can ask `INFO` while another holds the device, and NimBLE
 // takes one more: when it subscribes too, the core task disconnects the
 // oldest link that is not active (`Device::oldest_inactive`), as for TCP,
-// so that a host whose link broke unnoticed, beside a stranger's, can
-// always come back and resume its session.
+// so that a host whose link broke unnoticed, beside a stranger's, finds
+// room to resume its session (a stranger who reconnects at once may still
+// take the slot first).
 //
 // - The characteristics require an encrypted link. The device asks for
 //   security as soon as a link is made. A host pairs with Just Works and is

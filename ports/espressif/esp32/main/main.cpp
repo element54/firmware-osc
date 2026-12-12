@@ -230,7 +230,7 @@ struct Core {
           });
           const int kept = transport == osc::Transport::Tcp ? kTcpConnections : kBleLinks;
           // No room: the oldest connection that is not active goes, so the
-          // session's host can always come back.
+          // session's host finds room to resume.
           if (count > kept) {
             if (const auto oldest = device.oldest_inactive(transport)) end(*oldest);
           }

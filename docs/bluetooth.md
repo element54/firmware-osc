@@ -11,12 +11,16 @@ controllers apart before connecting, and two hosts can be connected at
 once, so that one can ask `INFO` while the other holds the controller, or
 a host resume its session before the controller notices that its link
 broke; one host holds it at a time. So that a host whose link broke
-unnoticed can always come back, even beside a stranger's link, the
-controller makes room as for TCP: the ESP32 takes a third link, and once
-it has subscribed disconnects the oldest link that is not active; the
-Pico 2 W, whose Bluetooth stack takes no third link, disconnects the
-oldest link that is not active 10 seconds after it subscribed while both
-links are taken.
+unnoticed finds room beside a stranger's link, the controller makes room
+as for TCP: the ESP32 takes a third link, and once it has subscribed
+disconnects the oldest link that is not active; the Pico 2 W, whose
+Bluetooth stack takes no third link, disconnects the oldest link that is
+not active 10 seconds after it subscribed while both links are taken, so
+a slot comes free at least every 10 seconds. This is no guarantee: a
+stranger who connects again at once, or connects without subscribing
+(held up to 5 seconds), can win the race for the free slot, so over
+Bluetooth LE a determined stranger nearby can delay a resume, as one
+could by jamming the radio. USB always works.
 
 ## Pairing
 

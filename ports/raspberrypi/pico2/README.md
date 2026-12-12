@@ -141,8 +141,10 @@ Bluetooth LE takes while core 0 is blocked. Radios left out of `radios` stay off
 connections at once (a third closes the oldest one that is not active),
 Bluetooth LE two links, so a host can ask `INFO` while another holds the
 controller; while both are taken, the oldest one that is not active is
-disconnected 10 seconds after it subscribed, so the session's host can
-always come back (BTstack takes no third link to make room with at once).
+disconnected 10 seconds after it subscribed, so a slot comes free for
+the session's host at least every 10 seconds (BTstack takes no third link
+to make room with at once); a stranger who reconnects at once can still
+win it ([docs/bluetooth.md](../../../docs/bluetooth.md)). USB always works.
 
 ## Pins
 
