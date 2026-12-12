@@ -114,30 +114,59 @@ std::string page(const std::string& body) {
          escape(me.firmware) + "</small></p></body></html>";
 }
 
+/// The IPv4 address of `address` (also one mapped into IPv6,
+/// ::ffff:a.b.c.d), in network order; `false` if it has none.
+bool ipv4_of(const sockaddr_storage& address, uint32_t& ip) {
+  if (address.ss_family == AF_INET) {
+    ip = reinterpret_cast<const sockaddr_in*>(&address)->sin_addr.s_addr;
+    return true;
+  }
+#if CONFIG_LWIP_IPV6
+  if (address.ss_family == AF_INET6) {
+    const auto* v6 = reinterpret_cast<const sockaddr_in6*>(&address);
+    static const uint8_t kMapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
+    if (std::memcmp(v6->sin6_addr.s6_addr, kMapped, sizeof kMapped) != 0) return false;
+    std::memcpy(&ip, &v6->sin6_addr.s6_addr[12], sizeof ip);
+    return true;
+  }
+#endif
+  return false;
+}
+
+/// Whether `peer` is a station associated with the setup access point, by
+/// the address its DHCP server gave it: so the request came in on the
+/// access point's interface (an answer to it goes out there too).
+bool station_of_access_point(uint32_t peer) {
+  wifi_sta_list_t stations = {};
+  if (esp_wifi_ap_get_sta_list(&stations) != ESP_OK || stations.num <= 0) return false;
+  esp_netif_pair_mac_ip_t pairs[ESP_WIFI_MAX_CONN_NUM] = {};
+  const int count = std::min<int>(stations.num, ESP_WIFI_MAX_CONN_NUM);
+  for (int i = 0; i < count; ++i) std::memcpy(pairs[i].mac, stations.sta[i].mac, 6);
+  if (esp_netif_dhcps_get_clients_by_mac(ap_netif, count, pairs) != ESP_OK) return false;
+  for (int i = 0; i < count; ++i) {
+    if (pairs[i].ip.addr != 0 && pairs[i].ip.addr == peer) return true;
+  }
+  return false;
+}
+
 /// Whether `request` came to the setup access point while it is open,
-/// not over the network the controller joined.
+/// not over the network the controller joined: sent to the access point's
+/// address, from a station associated with it.
 bool from_access_point(httpd_req_t* request) {
   if (!access_point.load() || ap_netif == nullptr) return false;
   esp_netif_ip_info_t ap = {};
   if (esp_netif_get_ip_info(ap_netif, &ap) != ESP_OK) return false;
+  const int fd = httpd_req_to_sockfd(request);
   sockaddr_storage local = {};
   socklen_t length = sizeof local;
-  const int fd = httpd_req_to_sockfd(request);
   if (getsockname(fd, reinterpret_cast<sockaddr*>(&local), &length) != 0) return false;
-  if (local.ss_family == AF_INET) {
-    return reinterpret_cast<const sockaddr_in*>(&local)->sin_addr.s_addr == ap.ip.addr;
-  }
-#if CONFIG_LWIP_IPV6
-  if (local.ss_family == AF_INET6) {
-    // An IPv4 address mapped into IPv6: ::ffff:a.b.c.d.
-    const auto* v6 = reinterpret_cast<const sockaddr_in6*>(&local);
-    uint32_t v4;
-    std::memcpy(&v4, &v6->sin6_addr.s6_addr[12], sizeof v4);
-    static const uint8_t kMapped[12] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff};
-    return std::memcmp(v6->sin6_addr.s6_addr, kMapped, sizeof kMapped) == 0 && v4 == ap.ip.addr;
-  }
-#endif
-  return false;
+  sockaddr_storage peer = {};
+  length = sizeof peer;
+  if (getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &length) != 0) return false;
+  uint32_t local_ip = 0;
+  uint32_t peer_ip = 0;
+  return ipv4_of(local, local_ip) && local_ip == ap.ip.addr && ipv4_of(peer, peer_ip) &&
+         station_of_access_point(peer_ip);
 }
 
 esp_err_t refuse(httpd_req_t* request) {
@@ -275,9 +304,16 @@ void sync_page() {
 
 // --- Station and access point ---------------------------------------------
 
-/// Under `state_lock`.
+// The flags are decided under `state_lock`; esp_wifi_* is called outside
+// it, since the Wi-Fi task may wait to post an event to the event task,
+// which may wait for the lock.
+
 void open_access_point() {
-  if (!powered.load() || access_point.load()) return;
+  {
+    std::lock_guard<std::mutex> guard(state_lock);
+    if (!powered.load() || access_point.load()) return;
+    access_point = true;
+  }
   const std::string name = "OSC-" + me.uid.substr(me.uid.size() - 4);
   wifi_config_t config = {};
   std::memcpy(config.ap.ssid, name.data(), name.size());
@@ -287,20 +323,22 @@ void open_access_point() {
   config.ap.max_connection = 2;
   esp_wifi_set_mode(ssid.empty() ? WIFI_MODE_AP : WIFI_MODE_APSTA);
   esp_wifi_set_config(WIFI_IF_AP, &config);
-  access_point = true;
   sync_page();
   ESP_LOGW(kTag, "setup access point %s open", name.c_str());
 }
 
-/// Under `state_lock`.
 void close_access_point() {
-  if (!access_point.exchange(false)) return;
+  bool wifi_on;
+  {
+    std::lock_guard<std::mutex> guard(state_lock);
+    if (!access_point.exchange(false)) return;
+    wifi_on = powered.load();
+  }
   sync_page();
-  if (powered.load()) esp_wifi_set_mode(WIFI_MODE_STA);
+  if (wifi_on) esp_wifi_set_mode(WIFI_MODE_STA);
 }
 
 void join_timed_out(void*) {
-  std::lock_guard<std::mutex> guard(state_lock);
   open_access_point();
 }
 
@@ -316,10 +354,7 @@ void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
     auto* got = static_cast<ip_event_got_ip_t*>(data);
     ESP_LOGW(kTag, "joined %s as " IPSTR, ssid.c_str(), IP2STR(&got->ip_info.ip));
     esp_timer_stop(join_timer);
-    {
-      std::lock_guard<std::mutex> guard(state_lock);
-      close_access_point();
-    }
+    close_access_point();
     announce();
   }
 }
@@ -354,12 +389,14 @@ void start_wifi(const osc::Identity& identity, const std::string& name, const st
 
 void wifi_power(bool on) {
   if (!started.load()) return;
+  bool page_off = false;
   {
     std::lock_guard<std::mutex> guard(state_lock);
     if (powered.load() == on) return;
-    if (!on) close_access_point();
     powered = on;
+    if (!on) page_off = access_point.exchange(false);
   }
+  if (page_off) sync_page();
   if (!on) {
     ESP_LOGI(kTag, "Wi-Fi off");
     esp_timer_stop(join_timer);
@@ -370,7 +407,6 @@ void wifi_power(bool on) {
   if (ssid.empty()) {
     esp_wifi_set_mode(WIFI_MODE_AP);
     esp_wifi_start();
-    std::lock_guard<std::mutex> guard(state_lock);
     open_access_point();
   } else {
     wifi_config_t config = {};
