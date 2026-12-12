@@ -79,7 +79,13 @@ GPIO 9 on the C3, GPIO 0 on the S3:
 The [setup page](../../../docs/wifi.md) changes the Wi-Fi network as the
 button does, at the device itself and without a proof: whoever is in range
 of the setup access point can set it, as whoever can press the button can
-reset it.
+reset it. It is served only while the access point is open, and only to
+the access point's own network.
+
+Before every restart the firmware makes itself (`RESTART`, the button, the
+setup page) it lets go of the outputs: on the Waveshare board the relays go
+off then, as at power-up, instead of keeping their level until the
+firmware is up again.
 
 ## Pins
 

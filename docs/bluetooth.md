@@ -25,7 +25,9 @@ lets a host pair only
   the ESP32, BOOTSEL on the Pico 2 W): for a second host, or one that lost
   its bond.
 
-Otherwise a pairing request is refused and the link disconnected. The
+Otherwise a pairing request is refused and the link disconnected (on the
+ESP32: a link that has not encrypted with a bond 2 seconds after
+connecting). The
 controller asks for security as soon as a host connects; most systems ask
 to pair then, or when the host first subscribes to the controller's
 characteristic.
