@@ -696,6 +696,10 @@ TEST(a_large_image_is_checked_in_steps_with_ticks_between) {
     // The same number again while it works is dropped.
     bench.device->receive(1, "C" + std::to_string(number) + " UPDATE " + step, bench.now);
     CHECK(bench.lines(1).empty());
+    // Other UPDATE commands wait for it: busy. (They take numbers of their
+    // own, which the test skips when it looks for the answer.)
+    CHECK_EQ(bench.ask(1, "UPDATE DATA 0 " + base64(std::vector<uint8_t>(128, 0))), std::string("ERR busy"));
+    CHECK_EQ(bench.ask(1, "UPDATE END"), std::string("ERR busy"));
     int polls = 0;
     std::vector<osc::Line> answer;
     while (answer.empty() && polls < 100) {
@@ -717,6 +721,12 @@ TEST(a_large_image_is_checked_in_steps_with_ticks_between) {
     if (answer.size() != 1) return;
     CHECK_EQ(answer[0].number, number);
     CHECK_EQ(answer[0].fields[0], std::string("OK"));
+    // Sent again after its answer, it is answered again, not carried out
+    // again (APPLY again would be not_configured).
+    bench.device->receive(1, "C" + std::to_string(number) + " UPDATE " + step, bench.now);
+    const auto again = bench.lines(1);
+    CHECK_EQ(again.size(), std::size_t(1));
+    if (again.size() == 1) CHECK_EQ(again[0].fields[0], std::string("OK"));
   }
   CHECK(updater.activated);
   CHECK(bench.device->take_request() == osc::Request::Apply);
@@ -849,4 +859,20 @@ TEST(an_update_under_way_ends_with_its_connection) {
   CHECK_EQ(updater.image.size(), std::size_t(3));
   bench.device->closed(1, bench.now);
   CHECK(updater.image.empty());
+}
+
+TEST(a_pulse_exactly_as_long_as_the_debounce_time_is_reported) {
+  // "That long counts" (section 4.4), whether the core looks between the
+  // edges or only after both.
+  for (const bool look_between : {false, true}) {
+    Bench bench;
+    configure(bench, {"IN 5 debounce=500"});
+    bench.ask(1, "START from=1");
+    bench.device->edge(5, osc::Level::Low, bench.now + 100);
+    if (look_between) bench.device->poll(bench.now + 600);
+    bench.device->edge(5, osc::Level::High, bench.now + 600);
+    bench.device->poll(bench.now + 1100);
+    CHECK(texts(bench.lines(1)) ==
+          (std::vector<std::string>{"E1 IN 5 L 1000100", "E2 IN 5 H 1000600"}));
+  }
 }

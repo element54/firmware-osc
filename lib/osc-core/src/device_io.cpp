@@ -560,8 +560,11 @@ void Device::edge(uint8_t pin, Level level, Micros at) {
   if (target == nullptr) return;
   // A change due before this edge was stable long enough: reported first,
   // so a pulse that reaches the core whole is not lost. One due now waits
-  // for `poll`, which reports changes of the same instant by pin.
+  // for `poll`, which reports changes of the same instant by pin; but this
+  // input's own change, due exactly now, has been stable for the debounce
+  // time ("that long counts") and goes before the edge that ends it.
   settle(at, false, at);
+  if (target->pending && target->last_edge + target->debounce_us == at) commit(*target, at);
   const Micros previous_edge = target->last_edge;
   target->raw = level;
   target->last_edge = at;
