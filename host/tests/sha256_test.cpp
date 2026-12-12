@@ -3,7 +3,10 @@
 // SHA-256 against the examples of FIPS 180-4 and HMAC-SHA256 against the
 // test cases of RFC 4231.
 
+#include <fstream>
+#include <sstream>
 #include <string>
+#include <algorithm>
 #include <vector>
 
 #include "check.hpp"
@@ -68,4 +71,46 @@ TEST(digests_compare_equal_only_when_equal) {
   CHECK(osc::same_digest(a, b));
   b[31] ^= 1;
   CHECK(!osc::same_digest(a, b));
+}
+
+TEST(sha256_and_hmac_match_random_data_checked_elsewhere) {
+  // Lengths around the block size, data fed in pieces of every size.
+  std::ifstream in(std::string(OSRP_TEST_DATA) + "/sha256.txt");
+  CHECK(in.good());
+  auto bytes = [](const std::string& hex) {
+    std::vector<uint8_t> out;
+    for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
+      out.push_back(static_cast<uint8_t>(std::stoul(hex.substr(i, 2), nullptr, 16)));
+    }
+    return out;
+  };
+  int cases = 0;
+  std::string line;
+  while (std::getline(in, line)) {
+    if (line.empty() || line[0] == '#') continue;
+    std::vector<std::string> columns;
+    std::size_t start = 0;
+    for (;;) {
+      const std::size_t space = line.find(' ', start);
+      columns.push_back(line.substr(start, space - start));
+      if (space == std::string::npos) break;
+      start = space + 1;
+    }
+    CHECK_EQ(columns.size(), std::size_t(4));
+    const auto key = bytes(columns[0]);
+    const auto data = bytes(columns[1]);
+    for (std::size_t piece = 1; piece <= 70; piece += 23) {
+      osc::Sha256 sha;
+      osc::HmacSha256 mac(key.data(), key.size());
+      for (std::size_t i = 0; i < data.size(); i += piece) {
+        const std::size_t n = std::min(piece, data.size() - i);
+        sha.add(data.data() + i, n);
+        mac.add(data.data() + i, n);
+      }
+      CHECK_EQ(hex(sha.finish()), columns[2]);
+      CHECK_EQ(hex(mac.finish()), columns[3]);
+    }
+    ++cases;
+  }
+  CHECK(cases >= 10);
 }
