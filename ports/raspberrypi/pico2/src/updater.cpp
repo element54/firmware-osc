@@ -248,26 +248,10 @@ bool PicoUpdater::check_header() const {
 }
 
 bool PicoUpdater::check_board() {
-  // Through a volatile pointer, so the compiler compares with the mark in
-  // memory instead of copying its bytes into the code, where the search
-  // would find them.
-  const ImageMark* volatile own = &kImageMark;
-  const ImageMark mark = *own;
-  // The mark is word-aligned; pieces overlap by a mark's size.
-  constexpr uint32_t kPiece = 1024;
-  uint8_t piece[kPiece + sizeof(ImageMark)];
-  for (uint32_t at = 0; at < size_; at += kPiece) {
-    watchdog_update();
-    const uint32_t n = std::min<uint32_t>(sizeof piece, size_ - at);
-    if (!read(at, piece, n)) return false;
-    for (uint32_t i = 0; i + sizeof(ImageMark) <= n && i < kPiece; i += 4) {
-      if (std::memcmp(piece + i, mark.magic, sizeof mark.magic) == 0 &&
-          std::memcmp(piece + i + sizeof mark.magic, mark.board, sizeof mark.board) == 0) {
-        return true;
-      }
-    }
-  }
-  return false;
+  return check_image_mark(size_, kImageMark, [this](uint32_t at, uint8_t* bytes, std::size_t n) {
+           watchdog_update();
+           return read(at, bytes, n);
+         }) == MarkCheck::Ok;
 }
 
 bool PicoUpdater::activate() {

@@ -13,7 +13,7 @@
 // never holds a startable image that was not checked, not even after an
 // update broken off or a power cut. `activate` takes only an RP2350 Arm
 // executable flagged try before you buy (as image.py builds it) for this
-// board (`kImageMark`).
+// board (the image mark `kImageMark` once, with this board).
 
 #pragma once
 

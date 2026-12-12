@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "osc/device.hpp"
+#include "osc/image_mark.hpp"
 
 namespace osc {
 
@@ -17,13 +18,9 @@ namespace osc {
 /// board: GP1–GP22 and GP26–GP28.
 std::vector<osc::PinInfo> track_pins();
 
-/// In every image, once: what board it is for, so that the updater takes
-/// no image for another board (pico2 or pico2w). Found by `magic`, which
-/// nothing else in an image holds.
-struct alignas(4) ImageMark {
-  char magic[16];
-  char board[16];
-};
+/// In every image, once: what board it is for (pico2 or pico2w) and its
+/// version (osc/image_mark.hpp), so that a host and the updater take no
+/// image for another board. Also the identity's board and version.
 extern const ImageMark kImageMark;
 
 /// The chip's unique id in upper-case hex (16 digits).

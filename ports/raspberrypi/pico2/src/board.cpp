@@ -36,14 +36,13 @@ void edge_isr(void* arg) {
 
 }  // namespace
 
-__attribute__((used)) const ImageMark kImageMark = {
-    {'\x7f', 'O', 'S', 'C', ' ', 'i', 'm', 'a', 'g', 'e', ' ', 'm', 'a', 'r', 'k', '\x01'},
+__attribute__((used)) const ImageMark kImageMark = image_mark(
 #if OSC_WIFI
     "pico2w",
 #else
     "pico2",
 #endif
-};
+    OSC_VERSION);
 
 std::vector<osc::PinInfo> track_pins() {
   std::vector<osc::PinInfo> pins;
@@ -68,7 +67,8 @@ std::string uid() {
 }
 
 osc::Identity identity() {
-  return {OSC_VERSION, kImageMark.board, uid(), get_rand_32()};
+  return {image_mark_text(kImageMark.version), image_mark_text(kImageMark.board), uid(),
+          get_rand_32()};
 }
 
 bool take_edge(Edge& edge) {
