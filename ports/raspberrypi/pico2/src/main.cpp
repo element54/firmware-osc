@@ -11,7 +11,6 @@
 #include <map>
 #include <optional>
 #include <string>
-#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -19,6 +18,7 @@
 #include "flash_storage.hpp"
 #include "osc/button.hpp"
 #include "osc/device.hpp"
+#include "osc/keep.hpp"
 #include "osc/paged_storage.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
@@ -49,10 +49,6 @@ constexpr osc::Micros kRestartAfter = 500'000;
 /// How often the BOOTSEL button is read.
 constexpr osc::Micros kButtonEvery = 50'000;
 #endif
-
-/// How long a host holds a session with firmware on trial before it is
-/// kept (or until a clean BYE).
-constexpr osc::Micros kTrialFor = 30'000'000;
 
 /// The USB link; core 0 numbers the TCP connections and Bluetooth LE
 /// links from 2 (wifi/channels.hpp).
@@ -105,14 +101,8 @@ struct Core {
   bool apply = false;
   /// Whether confirming firmware started on trial was tried.
   bool confirm_tried = false;
-  /// Since when a host has held a session with firmware on trial without
-  /// a break; 0 for not.
-  osc::Micros trial_since = 0;
-  /// The outputs were safe in the last round (a change to safe while held
-  /// is a watchdog strike, or a new HELLO).
-  bool trial_was_safe = true;
-  /// A host ended its session with BYE.
-  bool bye_seen = false;
+  /// When firmware on trial is kept.
+  osc::KeepRule keep_rule;
 #if !OSC_WIFI
   /// BOOTSEL (on the Pico 2 W core 0 reads it, wifi/network.cpp).
   osc::Button button{bootsel_pressed()};
@@ -199,39 +189,14 @@ struct Core {
   }
 #endif
 
-  /// A line from a host. Records a BYE: the active connection lost its
-  /// session but is still open (only BYE does that; a takeover makes
-  /// another one active, a closed connection is `closed`).
-  void receive(osc::ConnId id, std::string_view text) {
-    const std::optional<osc::ConnId> before = device.active();
-    device.receive(id, text, now());
-    if (before && *before == id && !device.active()) bye_seen = true;
-  }
-
   /// Firmware started on trial after an update (try before you buy) is
-  /// kept once a host has worked with it: a session (valid HELLO) held
-  /// for kTrialFor without a break (a line at least every 2 s, `held`)
-  /// and without a watchdog strike, or a session the host ended cleanly
-  /// with BYE. It then starts, reaches hosts over its links and stays
-  /// reachable, so it can be updated again. Until then any restart starts
-  /// the old firmware again, and UPDATE BEGIN is refused.
+  /// kept once the core's KeepRule says it works: a host held a session
+  /// with it for 30 s without a break and without a watchdog strike, or
+  /// ended a session cleanly with BYE. Until then any restart starts the
+  /// old firmware again, and UPDATE BEGIN is refused.
   void confirm() {
     if (confirm_tried || !updater.on_trial()) return;
-    const osc::Micros at = now();
-    const bool safe = device.in_safe_state();
-    const bool struck = safe && !trial_was_safe;
-    trial_was_safe = safe;
-    if (!bye_seen) {
-      if (!device.held(at) || struck) {
-        trial_since = 0;
-        return;
-      }
-      if (trial_since == 0) {
-        trial_since = at;
-        return;
-      }
-      if (at - trial_since < kTrialFor) return;
-    }
+    if (!keep_rule.update(device, now())) return;
     confirm_tried = true;
     const bool kept = updater.confirm();
     // The boot ROM stops the watchdog.
@@ -344,7 +309,7 @@ struct Core {
         links.erase(id);
         break;
       case HostMessage::Kind::Line:
-        receive(id, text);
+        device.receive(id, text, now());
         break;
       case HostMessage::Kind::Log:
         device.log(message.level, std::string(text));
@@ -371,7 +336,7 @@ struct Core {
       }
     }
     while (lines.next(line)) {
-      receive(kUsb, line);
+      device.receive(kUsb, line, now());
       flush();
     }
 #if OSC_WIFI
