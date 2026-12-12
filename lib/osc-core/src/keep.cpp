@@ -13,9 +13,15 @@ bool KeepRule::update(const Device& device, Micros now) {
     byes_ = device.byes();
   }
   if (device.byes() != byes_) {
-    // A session ended cleanly: a host worked with this firmware.
-    kept_ = true;
-    return true;
+    byes_ = device.byes();
+    // A session ended cleanly after a host worked with this firmware for a
+    // while; a BYE soon after HELLO only starts the count anew.
+    if (counting_ && now - since_ >= kByeAfter) {
+      kept_ = true;
+      return true;
+    }
+    counting_ = false;
+    return false;
   }
   const bool struck = device.watchdog_strikes() != strikes_;
   strikes_ = device.watchdog_strikes();

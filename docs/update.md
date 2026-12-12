@@ -44,15 +44,18 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
    enters the safe state, lets go of its outputs and restarts into the new
    firmware, which reports its new `fw` and `boot` in `HELLO`.
 4. Open a session with it at once (a valid `HELLO`) and hold it 30
-   seconds (any lines that keep the watchdog fed, e.g. `PING`), or end it
-   with `BYE`: only then does the controller keep the new firmware.
+   seconds (a valid line at least every 2 seconds, e.g. `PING`), or end
+   it with `BYE` after holding it at least 10 seconds: only then does the
+   controller keep the new firmware. A `BYE` sooner only starts the count
+   afresh.
 
 ## Keeping the new firmware
 
 A new firmware starts on trial. Every port keeps it by the same rule:
 once a host has opened a session with it by a valid `HELLO` and held it
-for 30 seconds without a break and without a watchdog strike, or has
-ended a session cleanly with `BYE`. The ESP32 and the Pico ask the core's
+for 30 seconds without a break (a valid line at least every 2 seconds)
+and without a watchdog strike, or has ended such a session cleanly with
+`BYE` after holding it at least 10 seconds. The ESP32 and the Pico ask the core's
 `osc::KeepRule`; the Due, which has a single connection, tells the same
 by itself. Not at `HELLO` already, so that a firmware that fails shortly
 after (a crash, a hang, a link that breaks) still falls back. Until it is
@@ -80,7 +83,7 @@ another chip, an image that is no OSC firmware and one for another board
 
 **Rollback.** A new firmware starts on trial and keeps itself by the rule
 above (`osc::KeepRule`: a session over USB, TCP or Bluetooth LE held 30
-seconds after a valid `HELLO`, or a `BYE`), marking itself valid for
+seconds after a valid `HELLO`, or a `BYE` after at least 10), marking itself valid for
 ESP-IDF's bootloader. Until then every reset (power off and on, a crash, the
 button, the setup page) starts the old firmware again, and `UPDATE BEGIN`
 is refused (`ERR storage`: the other slot holds the old firmware). So a
@@ -146,12 +149,13 @@ partitions and its boot ROM's "try before you buy":
   `osc::KeepRule` says so: a host has held a
   session with it (a valid `HELLO` over any link) for 30 seconds without
   a break (a line at least every 2 seconds) and without a watchdog
-  strike, or has ended a session cleanly with `BYE`, and logs `L info "new
+  strike, or has ended it cleanly with `BYE` after at least 10 seconds,
+  and logs `L info "new
   firmware kept"` if a session is still open. If it does not get that
   far (it crashes, hangs, cannot reach a host, or the board restarts
   first), the next start is the old firmware, which stays in its
   partition until the new one is kept. So after an update, hold a
-  session for 30 seconds (or end it with `BYE`) before anything restarts
+  session for 30 seconds (or end it with `BYE` after 10) before anything restarts
   the board.
 - While the running firmware is on trial (not kept yet), `UPDATE BEGIN`
   answers `ERR storage`: the other partition holds the firmware to fall

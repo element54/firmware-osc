@@ -116,10 +116,20 @@ TEST(keep_rule_starts_again_after_a_watchdog_strike) {
   CHECK(t.pass(6 * kSecond));
 }
 
-TEST(keep_rule_at_a_bye) {
+TEST(keep_rule_not_at_a_bye_soon_after_hello) {
   Trial t;
   t.say(2, "HELLO 1");
   CHECK(!t.pass(5 * kSecond, 2));
+  t.say(2, "BYE");
+  CHECK_EQ(t.device.byes(), uint32_t(1));
+  CHECK(!t.rule.update(t.device, t.now));
+  CHECK(!t.pass(60 * kSecond, 2, false));
+}
+
+TEST(keep_rule_at_a_bye) {
+  Trial t;
+  t.say(2, "HELLO 1");
+  CHECK(!t.pass(11 * kSecond, 2));
   CHECK_EQ(t.device.byes(), uint32_t(0));
   t.say(2, "BYE");
   CHECK_EQ(t.device.byes(), uint32_t(1));
@@ -140,6 +150,7 @@ TEST(keep_rule_ignores_what_came_before_it_looked) {
   t.say(1, "BYE");
   CHECK(!t.rule.update(t.device, t.now));
   t.say(1, "HELLO 1");
+  CHECK(!t.pass(11 * kSecond));
   t.say(1, "BYE");
   CHECK(t.rule.update(t.device, t.now));
 }
