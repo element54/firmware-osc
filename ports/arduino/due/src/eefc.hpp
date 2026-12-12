@@ -7,10 +7,12 @@
 // GPNVM2 chooses also shows at address 0 (the boot alias), and the update
 // build is linked there, so it runs from either bank.
 //
-// A controller at work makes its bank unreadable, so every command runs
-// from RAM, and with interrupts off when it is the bank the code runs from
-// (their handlers live in flash). Changing a GPNVM bit may remap address 0
-// at once: that, and the reset after it, run from RAM too.
+// A controller at work makes its bank unreadable. Page writes and reading
+// the GPNVM bits go through the ROM's IAP function, which waits for the
+// controller in ROM (the way the Arduino core and the default build write),
+// with interrupts off when it is the bank the code runs from (their
+// handlers live in flash). Changing a GPNVM bit may remap address 0 at
+// once: that, and the reset after it, run from RAM.
 
 #pragma once
 
@@ -27,7 +29,8 @@ const uint8_t* page_address(int bank, uint32_t page);
 
 /// Erases `page` of `bank` and writes 256 bytes of `data` to it, then reads
 /// it back; `false` if the controller refused or the page differs.
-/// `interrupts_off` for the bank the code runs from.
+/// `interrupts_off` for the bank the code runs from. (`persist` keeps its
+/// own write, DueFlash, unchanged from before.)
 bool write_page(int bank, uint32_t page, const uint8_t* data, bool interrupts_off);
 
 /// The bank the ROM booted (GPNVM2).
