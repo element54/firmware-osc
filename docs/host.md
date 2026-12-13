@@ -23,7 +23,7 @@ memory. `-DOSRP_VECTORS_DIR=<folder>` tests against another checkout of
 the vectors.
 
 `build/osc-host/osc_sim [port]` runs the core on TCP port 7350 (or the one
-given) with simulated pins (those an ESP32-C3 offers a track). It keeps two
+given) with simulated pins (1 to 16, named `GPIO1` to `GPIO16`). It keeps two
 TCP connections at once (a third closes the oldest one that is not
 active), has OSC's radio settings and takes firmware images into memory;
 `RESTART` and `UPDATE APPLY` start it afresh, keeping what it stored. Type

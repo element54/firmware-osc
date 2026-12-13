@@ -78,10 +78,10 @@ class SimHardware : public osc::fakes::FakeHardware {
   }
 };
 
-/// The pins of an ESP32-C3 that a track can use.
+/// The simulator's own pins, 1 to 16, each able to do everything.
 std::vector<osc::PinInfo> pins() {
   std::vector<osc::PinInfo> all;
-  for (uint8_t id : {1, 3, 4, 5, 6, 7, 10, 20, 21}) {
+  for (uint8_t id = 1; id <= 16; ++id) {
     all.push_back({id, "GPIO" + std::to_string(id), true, true, true, true});
   }
   return all;
