@@ -17,8 +17,8 @@ namespace osc {
 /// Writes an image to the slot the firmware does not run from, blocks in
 /// any order: each flash sector is erased when the first block reaches it,
 /// so no step takes longer than erasing two sectors. `activate` refuses an
-/// image for another chip, another project or another board (the board
-/// name each image carries right after its `esp_app_desc_t`), then lets
+/// image for another chip, another project or another board (the image
+/// mark `kImageMark` once, with this board; osc/image_mark.hpp), then lets
 /// ESP-IDF verify it and makes it the one to start.
 class OtaUpdater : public osc::Updater {
  public:

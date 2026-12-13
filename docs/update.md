@@ -53,8 +53,8 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
 
 ## The image mark
 
-Every image of the Pico 2, the Pico 2 W and the Arduino Due (all
-builds) carries a mark of 48 bytes, once, at an offset that is a
+Every image of the ESP32-C3, the ESP32-S3, the Pico 2, the Pico 2 W and
+the Arduino Due (all builds) carries a mark of 48 bytes, once, at an offset that is a
 multiple of 4, so that a host can check the board and show the version
 before it sends an image:
 
@@ -69,10 +69,9 @@ else in an image: a host searches for it, takes an image only with
 exactly one mark, and compares the board with the device's `board=`.
 The device checks it again at `UPDATE APPLY`: an image without the mark,
 with the magic twice or for another board is refused (`ERR
-update_failed`). Boards are `pico2`, `pico2w` and `arduino-due`.
-
-The ESP32 images have their own mark instead (below): the version in
-ESP-IDF's app description, the board right after it.
+update_failed`). Boards are `esp32c3`, `esp32s3`, `esp32-s3-8di-8ro`
+(the Waveshare ESP32-S3-ETH-8DI-8RO), `pico2`, `pico2w` and
+`arduino-due`.
 
 ## Keeping the new firmware
 
@@ -108,15 +107,11 @@ each, `partitions.csv`) and `otadata`, which says which one starts. An
 update goes to the slot the firmware does not run from, in blocks of 160
 bytes; each 4 KB flash sector is erased when the first block reaches it.
 `APPLY` refuses (`update_failed`, the old firmware stays) an image for
-another chip, an image that is no OSC firmware and one for another board
-(each image carries its board name, e.g. `esp32c3` or
-`waveshare-esp32-s3-eth-8di-8ro`), then ESP-IDF checks the image itself
-(segments, checksum, SHA-256, chip revision). The ESP32's mark is not
-the image mark of the other ports: ESP-IDF's app description
-(`esp_app_desc_t`, with the version) is followed in `.rodata_custom_desc`
-by the magic `OSCB` (4 bytes) and the board name (44 bytes, zero-padded),
-at the fixed offset 288 of the image (image header, first segment's
-header, app description).
+another chip (the image header's chip id), an image that is no OSC
+firmware (the project name in ESP-IDF's app description) and one whose
+image mark is missing or names another board (above, e.g. `esp32c3` or
+`esp32-s3-8di-8ro`), then ESP-IDF checks the image itself (segments,
+checksum, SHA-256, chip revision).
 
 **Rollback.** A new firmware starts on trial and keeps itself by the rule
 above (`osc::KeepRule`: a session over USB, TCP or Bluetooth LE held 30

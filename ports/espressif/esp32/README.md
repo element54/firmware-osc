@@ -83,8 +83,9 @@ radio that `radios` leaves out is never started.
 Capability `update` (OSRP section 8; [firmware update](../../../docs/update.md)):
 a host with the key sends `build/osc.bin` over USB, TCP or Bluetooth LE in
 blocks of 160 bytes into the app slot the firmware does not run from.
-`UPDATE APPLY` refuses an image for another chip or board and one ESP-IDF
-finds broken; otherwise the controller restarts into it. The new firmware
+`UPDATE APPLY` refuses an image for another chip or board (its image
+mark names the board as `board=` does: `esp32c3`, `esp32s3` or
+`esp32-s3-8di-8ro`) and one ESP-IDF finds broken; otherwise the controller restarts into it. The new firmware
 starts on trial and keeps itself once a host has held a session with it
 (a valid `HELLO`) 30 seconds without a break and without a watchdog strike, or ended one
 with `BYE` (`osc::KeepRule`); every reset before that (power, a crash, the button, the setup
@@ -140,7 +141,7 @@ Boards with inputs and relays of their own are chosen when building
 (`menuconfig`, "OSC board", or a defaults file in `boards/`).
 
 **Waveshare ESP32-S3-ETH-8DI-8RO and ESP32-S3-POE-ETH-8DI-8RO** (the same
-pins; module ESP32-S3-WROOM-1U-N16R8): built with
+pins; module ESP32-S3-WROOM-1U-N16R8; `board=esp32-s3-8di-8ro`): built with
 
 ```sh
 idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults" \

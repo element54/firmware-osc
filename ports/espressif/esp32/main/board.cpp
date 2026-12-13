@@ -7,7 +7,6 @@
 #include "ble.hpp"
 #include "bootloader_random.h"
 #include "driver/gpio.h"
-#include "esp_app_desc.h"
 #include "esp_mac.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -82,6 +81,8 @@ uint8_t port_of(uint8_t pin) {
 
 }  // namespace
 
+__attribute__((used)) const ImageMark kImageMark = image_mark(OSC_BOARD_NAME, OSC_VERSION);
+
 std::vector<osc::PinInfo> track_pins() {
   std::vector<osc::PinInfo> pins;
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
@@ -111,7 +112,8 @@ osc::Identity identity() {
   char uid[13];
   std::snprintf(uid, sizeof uid, "%02X%02X%02X%02X%02X%02X", mac[0], mac[1], mac[2], mac[3],
                 mac[4], mac[5]);
-  return {esp_app_get_description()->version, OSC_BOARD_NAME, uid, esp_random()};
+  return {image_mark_text(kImageMark.version), image_mark_text(kImageMark.board), uid,
+          esp_random()};
 }
 
 void release_outputs() {

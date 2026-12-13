@@ -20,27 +20,7 @@ namespace {
 constexpr const char* kTag = "osc-ota";
 constexpr uint32_t kSector = 4096;
 
-/// The board an image is for, right after its `esp_app_desc_t` (ESP-IDF's
-/// custom app description: `.rodata_custom_desc`), so that it is found at
-/// a fixed offset of every image.
-struct ImageBoard {
-  uint32_t magic;
-  char name[44];
-};
-constexpr uint32_t kImageBoardMagic = 0x4243534F;  // "OSCB"
-constexpr uint32_t kImageBoardOffset =
-    sizeof(esp_image_header_t) + sizeof(esp_image_segment_header_t) + sizeof(esp_app_desc_t);
-
 }  // namespace
-
-}  // namespace osc
-
-// Kept by `-u osc_image_board` (main/CMakeLists.txt) and by its use below.
-extern "C" const osc::ImageBoard osc_image_board
-    __attribute__((section(".rodata_custom_desc"), used)) = {osc::kImageBoardMagic,
-                                                             OSC_BOARD_NAME};
-
-namespace osc {
 
 OtaUpdater::OtaUpdater() : slot_(esp_ota_get_next_update_partition(nullptr)) {}
 
@@ -93,8 +73,9 @@ void OtaUpdater::abort() {
 
 bool OtaUpdater::activate() {
   if (!on_) return false;
-  // This chip, this firmware, this board: else the image would not start,
-  // or start without its pins. Refused here, the old image stays.
+  // This chip, this firmware, this board (the image mark once, with this
+  // board): else the image would not start, or start without its pins.
+  // Refused here, the old image stays.
   esp_image_header_t header;
   if (esp_partition_read(slot_, 0, &header, sizeof header) != ESP_OK ||
       header.magic != ESP_IMAGE_HEADER_MAGIC || header.chip_id != CONFIG_IDF_FIRMWARE_CHIP_ID) {
@@ -108,11 +89,12 @@ bool OtaUpdater::activate() {
     ESP_LOGE(kTag, "update refused: no OSC firmware");
     return false;
   }
-  ImageBoard board;
-  if (esp_partition_read(slot_, kImageBoardOffset, &board, sizeof board) != ESP_OK ||
-      board.magic != kImageBoardMagic ||
-      std::strncmp(board.name, osc_image_board.name, sizeof board.name) != 0) {
-    ESP_LOGE(kTag, "update refused: firmware for another board, not %s", osc_image_board.name);
+  const MarkCheck mark =
+      check_image_mark(size_, kImageMark, [this](uint32_t at, uint8_t* bytes, std::size_t n) {
+        return esp_partition_read(slot_, at, bytes, n) == ESP_OK;
+      });
+  if (mark != MarkCheck::Ok) {
+    ESP_LOGE(kTag, "update refused: no image mark for this board (%s)", OSC_BOARD_NAME);
     return false;
   }
   // Checks the image (segments, checksum, appended SHA-256, chip revision)

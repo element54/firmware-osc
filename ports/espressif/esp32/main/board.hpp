@@ -9,17 +9,24 @@
 
 #include "driver/gpio.h"
 #include "osc/device.hpp"
+#include "osc/image_mark.hpp"
 #include "sdkconfig.h"
 
-/// The board in `HELLO` (`board=`), also written into the image so that an
-/// update for another board is refused (ota.cpp).
+/// The board in `HELLO` (`board=`, at most 16 bytes), also in the image
+/// mark (`kImageMark`) so that an update for another board is refused
+/// (ota.cpp).
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
-#define OSC_BOARD_NAME "waveshare-esp32-s3-eth-8di-8ro"
+#define OSC_BOARD_NAME "esp32-s3-8di-8ro"
 #else
 #define OSC_BOARD_NAME CONFIG_IDF_TARGET
 #endif
 
 namespace osc {
+
+/// This image's mark: board `OSC_BOARD_NAME` and the firmware version
+/// (`OSC_VERSION`, the project's version; osc/image_mark.hpp), so that a
+/// host and the updater take no image for another board.
+extern const ImageMark kImageMark;
 
 /// The pins a track may use, numbered by GPIO; `board.cpp` says per chip
 /// which and why the others are left out.
