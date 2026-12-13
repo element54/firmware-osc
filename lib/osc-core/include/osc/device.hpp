@@ -194,9 +194,12 @@ class Device {
   /// An input pin changed to `level` at `at` (not debounced yet).
   void edge(uint8_t pin, Level level, Micros at);
   /// `count` input edges were lost before they reached the core (e.g. the
-  /// queue from the interrupt was full): told to the host in a log line.
-  /// The next edge of a pin still brings its level.
-  void edges_lost(uint32_t count);
+  /// queue from the interrupt was full): told to the host in a log line,
+  /// and every input is read again, so that none keeps an old level
+  /// (section 4.4). Call it once the edges queued are handed over, with
+  /// the count taken before that: an edge lost later is then told next
+  /// time, and no older one still queued undoes the level read.
+  void edges_lost(uint32_t count, Micros now);
   /// Debounces, ticks, sends events again and watches the host; call often.
   void poll(Micros now);
 
@@ -398,6 +401,8 @@ class Device {
   /// too), by the time they were due and then by pin; links switch at
   /// `now`.
   void settle(Micros before, bool inclusive, Micros now);
+  /// Takes the level every input reads at `now`, after edges were lost.
+  void read_inputs_again(Micros now);
   Level level_of(const Output& output) const;
   void drive(const Output& output);
   void commit(Input& input, Micros now);

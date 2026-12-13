@@ -195,11 +195,13 @@ struct Core {
   }
 
   void step() {
+    const uint32_t dropped = take_dropped_edges();
     Edge edge;
     while (take_edge(edge)) {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low,
                   clock.of(edge.at));
     }
+    device.edges_lost(dropped, clock.now());
     // Inputs and their links at once, before host lines that may take long
     // (storing in flash): a chaos button does not wait for them.
     device.poll(clock.now());
@@ -221,7 +223,6 @@ struct Core {
       device.receive(kUsb, line, clock.now());
       flush();
     }
-    device.edges_lost(take_dropped_edges());
     device.poll(clock.now());
     flush();
 #if OSC_UPDATE

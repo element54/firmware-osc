@@ -305,10 +305,12 @@ struct Core {
 #endif
 
   void step() {
+    const uint32_t dropped = take_dropped_edges();
     Edge edge;
     while (take_edge(edge)) {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low, edge.at);
     }
+    device.edges_lost(dropped, now());
     // Inputs and their links at once, before host lines that may take long
     // (storing in flash): a chaos button does not wait for them.
     device.poll(now());
@@ -336,7 +338,6 @@ struct Core {
     std::string password;
     if (take_action(action, ssid, password)) action_done(carry_out(action, ssid, password));
 #endif
-    device.edges_lost(take_dropped_edges());
     device.poll(now());
     flush();
     // The device is in the safe state already.

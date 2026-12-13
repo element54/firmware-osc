@@ -579,6 +579,20 @@ void Device::edge(uint8_t pin, Level level, Micros at) {
   }
 }
 
+void Device::read_inputs_again(Micros now) {
+  for (Input& input : config_.inputs) {
+    const Level level = hardware_.read(input.pin);
+    if (level == input.raw && !input.pending) continue;
+    // The debounce time runs anew: nothing tells whether the level held.
+    input.last_edge = now;
+    if (level == input.raw) continue;
+    input.raw = level;
+    input.pending = level != input.reported;
+    input.bounced = false;
+    input.first_edge = now;
+  }
+}
+
 void Device::settle(Micros before, bool inclusive, Micros now) {
   std::vector<std::pair<Micros, std::size_t>> due;
   for (std::size_t i = 0; i < config_.inputs.size(); ++i) {

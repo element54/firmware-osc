@@ -359,12 +359,13 @@ struct Core {
              static_cast<unsigned>(esp_get_free_heap_size()));
     for (;;) {
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
+      const uint32_t dropped = take_dropped_edges();
       EdgeMessage edge;
       while (xQueueReceive(channels.edges, &edge, 0) == pdTRUE) {
         device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low,
                     static_cast<osc::Micros>(edge.at));
       }
-      device.edges_lost(take_dropped_edges());
+      device.edges_lost(dropped, now());
       // Links on these edges (a chaos button) switch in poll(): at once,
       // before host lines and changes at the device, which may wait for
       // the flash.

@@ -4,6 +4,7 @@
 // do not reach: what the ports see of it (connections, requests, settings
 // they declare, the key) and the canonical form of a configuration.
 
+#include <algorithm>
 #include <memory>
 #include <string>
 #include <vector>
@@ -315,7 +316,7 @@ TEST(ticks_and_log_lines_go_only_to_the_active_connection) {
   bench.ask(2, "HELLO 1");
   bench.now += kSecond;
   device.poll(bench.now);
-  device.edges_lost(3);
+  device.edges_lost(3, bench.now);
   const auto lines = bench.lines(2, true);
   CHECK(lines.size() == 2);
   CHECK(lines[0].kind == osc::Kind::Tick);
@@ -985,6 +986,52 @@ TEST(a_pulse_exactly_as_long_as_the_debounce_time_is_reported) {
     bench.device->poll(bench.now + 1100);
     CHECK(texts(bench.lines(1)) ==
           (std::vector<std::string>{"E1 IN 5 L 1000100", "E2 IN 5 H 1000600"}));
+  }
+}
+
+TEST(a_level_whose_edge_was_lost_is_read_again) {
+  // A bouncing chaos switch: its release is among the edges lost.
+  Bench bench;
+  configure(bench, {"IN 5 debounce=500", "OUT 6 init=H safe=L", "LINK 5 6 when=L set=L mode=follow"});
+  bench.ask(1, "START from=1");
+  bench.ask(1, "OUT 6=H");
+  CHECK(bench.hardware.outputs[6] == osc::Level::High);
+  auto& device = *bench.device;
+  device.edge(5, osc::Level::Low, bench.now + 100);
+  device.poll(bench.now + 1000);
+  CHECK(bench.hardware.outputs[6] == osc::Level::Low);
+  bench.lines(1);
+
+  bench.hardware.levels[5] = osc::Level::High;
+  device.edges_lost(0, bench.now + 2000);
+  device.poll(bench.now + 3000);
+  CHECK(bench.hardware.outputs[6] == osc::Level::Low);
+  device.edges_lost(2, bench.now + 4000);
+  device.poll(bench.now + 4499);
+  CHECK(bench.hardware.outputs[6] == osc::Level::Low);
+  device.poll(bench.now + 4500);
+  CHECK(bench.hardware.outputs[6] == osc::Level::High);
+  const auto lines = texts(bench.lines(1));
+  CHECK(std::count(lines.begin(), lines.end(), "E3 IN 5 H 1004000") == 1);
+}
+
+TEST(a_change_under_way_settles_anew_after_lost_edges) {
+  for (const bool holds : {true, false}) {
+    Bench bench;
+    configure(bench, {"IN 5 debounce=500"});
+    bench.ask(1, "START from=1");
+    auto& device = *bench.device;
+    device.edge(5, osc::Level::Low, bench.now + 100);
+    bench.hardware.levels[5] = holds ? osc::Level::Low : osc::Level::High;
+    // Long enough since the last edge known, but others were lost.
+    device.edges_lost(1, bench.now + 900);
+    device.poll(bench.now + 1399);
+    const auto before = texts(bench.lines(1));
+    CHECK(std::none_of(before.begin(), before.end(),
+                       [](const std::string& line) { return line[0] == 'E'; }));
+    device.poll(bench.now + 1400);
+    const auto after = texts(bench.lines(1));
+    CHECK_EQ(std::count(after.begin(), after.end(), "E1 IN 5 L 1000100"), holds ? 1 : 0);
   }
 }
 
