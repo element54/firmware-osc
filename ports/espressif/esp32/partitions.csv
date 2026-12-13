@@ -2,10 +2,7 @@
 #
 # Two app slots for firmware updates over OSRP, on 4 MB of flash (the least
 # the supported boards have; larger flash leaves the rest unused). nvs and
-# phy_init keep the offsets and sizes of ESP-IDF's single-app layout that
-# earlier firmware used, so flashing this table once by cable keeps the
-# settings, the key and the Bluetooth bonds. ota_0 starts where the factory
-# app did; otadata sits at the end.
+# phy_init sit at ESP-IDF's default offsets; otadata sits at the end.
 # Name,   Type, SubType, Offset,   Size,     Flags
 nvs,      data, nvs,     0x9000,   0x6000,
 phy_init, data, phy,     0xf000,   0x1000,
