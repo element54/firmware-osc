@@ -36,6 +36,10 @@ constexpr uint16_t kNoHandle = BLE_HS_CONN_HANDLE_NONE;
 /// Links at once (CONFIG_BT_NIMBLE_MAX_CONNECTIONS): those kept and one
 /// to make room with (ble.hpp).
 constexpr int kLinks = CONFIG_BT_NIMBLE_MAX_CONNECTIONS;
+/// NimBLE asks for the MTU of sdkconfig.defaults; the pieces are sized for
+/// the core's.
+static_assert(CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU == osc::ble::kPreferredMtu,
+              "CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU is osc::ble::kPreferredMtu");
 
 osc::Identity me;
 /// The advertised name, "OSRP <name>" or "OSRP <uid>".

@@ -42,6 +42,13 @@ target_compile_definitions(osc_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}"
 add_test(NAME osc_tests COMMAND osc_tests)
 
 if(UNIX)
+  # The firmware version (the file VERSION at the repository's root), which
+  # the simulator sends with "-sim" appended.
+  set(OSC_VERSION_FILE "${CMAKE_CURRENT_SOURCE_DIR}/../VERSION")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${OSC_VERSION_FILE}")
+  file(READ "${OSC_VERSION_FILE}" OSC_VERSION)
+  string(STRIP "${OSC_VERSION}" OSC_VERSION)
   add_executable(osc_sim sim/main.cpp)
   target_link_libraries(osc_sim PRIVATE osc_core osc_fakes)
+  target_compile_definitions(osc_sim PRIVATE OSC_VERSION="${OSC_VERSION}")
 endif()

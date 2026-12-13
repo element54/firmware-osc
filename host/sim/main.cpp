@@ -139,7 +139,7 @@ int main(int argc, char** argv) {
     uint32_t boot = 0;
     hardware.random(reinterpret_cast<uint8_t*>(&boot), sizeof boot);
     auto made = std::make_unique<osc::Device>(
-        osc::Identity{"0.1.0-sim", "host-sim", "05C0510A70", boot}, pins(), hardware, storage,
+        osc::Identity{OSC_VERSION "-sim", "host-sim", "05C0510A70", boot}, pins(), hardware, storage,
         features);
     made->begin(now_us());
     made->opened(kSerial, osc::Transport::Serial, now_us());

@@ -24,8 +24,8 @@ namespace osc {
 
 namespace {
 
-/// Links at once: MAX_NR_HCI_CONNECTIONS of Arduino-Pico's BTstack.
-constexpr int kLinks = 2;
+static_assert(kBleLinks == MAX_NR_HCI_CONNECTIONS, "kBleLinks is BTstack's MAX_NR_HCI_CONNECTIONS");
+constexpr int kLinks = static_cast<int>(kBleLinks);
 constexpr std::size_t kMaxPiece = osc::ble::piece_size(osc::ble::kPreferredMtu);
 /// Advertising every 100 to 150 ms (units of 0.625 ms).
 constexpr uint16_t kAdvertiseMin = 160;

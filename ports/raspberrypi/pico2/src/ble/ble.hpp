@@ -28,11 +28,16 @@
 
 #pragma once
 
+#include <cstddef>
 #include <string>
 
 #include "osc/device.hpp"
 
 namespace osc {
+
+/// Links at once: MAX_NR_HCI_CONNECTIONS of Arduino-Pico's BTstack, built
+/// into its library, so there is no third link to make room with.
+constexpr std::size_t kBleLinks = 2;
 
 /// Sets up the GATT server and advertising; call on core 0 once, if the
 /// setting `radios` has Bluetooth on. Without, the other calls do nothing,

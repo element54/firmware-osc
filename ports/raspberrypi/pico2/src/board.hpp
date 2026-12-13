@@ -23,6 +23,10 @@ std::vector<osc::PinInfo> track_pins();
 /// image for another board. Also the identity's board and version.
 extern const ImageMark kImageMark;
 
+/// How often the BOOTSEL button is read (osc::Button), by core 1 on the
+/// Pico 2 and by core 0 on the Pico 2 W (wifi/network.cpp).
+constexpr uint32_t kButtonEveryMs = 50;
+
 /// The chip's unique id in upper-case hex (16 digits).
 std::string uid();
 

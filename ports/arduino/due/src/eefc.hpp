@@ -23,6 +23,12 @@ namespace osc::eefc {
 
 constexpr uint32_t kPageSize = 256;
 constexpr uint32_t kBankPages = 1024;
+/// The last pages of each bank, which no image reaches: those of the second
+/// bank hold what survives a restart (flash_storage.hpp), and the update
+/// build's images end before them (updater.hpp). Set once, by
+/// OSC_RESERVED_PAGES in platformio.ini, which alias_ld.py reads as well.
+constexpr uint32_t kReservedPages = OSC_RESERVED_PAGES;
+static_assert(kReservedPages > 0 && kReservedPages < kBankPages, "OSC_RESERVED_PAGES");
 
 /// Where `page` (0–1023) of `bank` (0 or 1) can be read.
 const uint8_t* page_address(int bank, uint32_t page);

@@ -32,7 +32,7 @@
 namespace osc {
 
 /// Pages of a bank an image may take.
-constexpr uint32_t kImagePages = eefc::kBankPages - 32;
+constexpr uint32_t kImagePages = eefc::kBankPages - eefc::kReservedPages;
 
 /// Whether `bank` holds what looks like an image of `size` bytes linked for
 /// the boot alias: a stack pointer in RAM, and the reset, NMI and hard

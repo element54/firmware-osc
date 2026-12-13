@@ -28,7 +28,6 @@ constexpr uint32_t kJoinTimeoutMs = setup::kJoinTimeoutMs;
 /// the setup page or a Bluetooth host is connected (a try blocks core 0,
 /// and with it Bluetooth's lines, for up to 20 s).
 constexpr uint32_t kRetryMs = 30'000;
-constexpr uint32_t kButtonEveryMs = 50;
 constexpr uint32_t kRestartAfterMs = 1500;
 
 osc::Identity me;

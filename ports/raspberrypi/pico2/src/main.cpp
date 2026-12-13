@@ -45,20 +45,12 @@ constexpr uint32_t kWatchdogMs = 1000;
 /// link (TCP and Bluetooth LE send it from core 0).
 constexpr osc::Micros kRestartAfter = 500'000;
 
-#if !OSC_RADIO
-/// How often the BOOTSEL button is read.
-constexpr osc::Micros kButtonEvery = 50'000;
-#endif
-
 /// The USB link; core 0 numbers the TCP connections and Bluetooth LE
 /// links from 2 (wifi/channels.hpp).
 constexpr osc::ConnId kUsb = 1;
 #if OSC_RADIO
 /// TCP connections the device keeps (section 3: at least two).
 constexpr std::size_t kTcpKept = 2;
-/// Bluetooth LE links at once (MAX_NR_HCI_CONNECTIONS of Arduino-Pico's
-/// BTstack, built into its library: no third link to make room with).
-constexpr std::size_t kBleLinks = 2;
 /// While both links are taken, the oldest one that is not active goes
 /// this long after it opened, so that a host whose link broke unnoticed
 /// gets a slot to resume its session at least this often (a stranger who
@@ -182,7 +174,7 @@ struct Core {
 
   /// BOOTSEL held 5 s clears a forgotten key (section 7.2 of OSRP).
   void button_step() {
-    if (now() - button_at < kButtonEvery) return;
+    if (now() - button_at < kButtonEveryMs * 1000) return;
     button_at = now();
     if (button.update(bootsel_pressed(), now()) != osc::Button::Gesture::Long) return;
     const bool cleared = device.clear_key();

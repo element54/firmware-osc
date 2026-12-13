@@ -13,14 +13,16 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "eefc.hpp"
 #include "osc/paged_storage.hpp"
 
 namespace osc {
 
-/// The last 32 of the second bank's 1024 pages, numbered from 0.
+/// The last 32 of the second bank's 1024 pages (eefc::kReservedPages),
+/// numbered from 0.
 class DueFlash : public osc::Flash {
  public:
-  static constexpr uint32_t kPages = 32;
+  static constexpr uint32_t kPages = eefc::kReservedPages;
 
   std::size_t page_size() const override;
   uint32_t pages() const override { return kPages; }
