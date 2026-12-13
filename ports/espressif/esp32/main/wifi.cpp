@@ -7,8 +7,8 @@
 #include <cstring>
 #include <mutex>
 #include <string>
-#include <vector>
 
+#include "discovery.hpp"
 #include "esp_event.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -20,7 +20,6 @@
 #include "freertos/task.h"
 #include "links.hpp"
 #include "lwip/sockets.h"
-#include "mdns.h"
 #include "messages.hpp"
 #include "osc/name.hpp"
 #include "osc/setup_page.hpp"
@@ -35,12 +34,9 @@ constexpr int64_t kJoinTimeout = int64_t{setup::kJoinTimeoutMs} * 1000;
 osc::Identity me;
 std::string ssid;
 std::string password;
-std::string device_name;
-std::mutex name_lock;
 
 esp_timer_handle_t join_timer;
 esp_netif_t* ap_netif;
-std::atomic<bool> announced{false};
 std::atomic<bool> started{false};
 
 /// Guards `powered` and `access_point` together: the core task (radios),
@@ -56,25 +52,6 @@ std::atomic<bool> access_point{false};
 /// (`page_task`), never by a task the page may wait for (ask_core).
 httpd_handle_t setup_server;
 TaskHandle_t page_task_handle;
-
-// --- mDNS ------------------------------------------------------------------
-
-void announce() {
-  if (announced.exchange(true)) return;
-  std::string name;
-  {
-    std::lock_guard<std::mutex> guard(name_lock);
-    name = device_name;
-  }
-  mdns_init();
-  mdns_hostname_set(osc::host_name(me.uid).c_str());
-  const std::string instance = osc::instance_name(me.uid, name);
-  mdns_instance_name_set(instance.c_str());
-  const std::vector<setup::TxtRecord> records = setup::txt_records(me, name);
-  std::vector<mdns_txt_item_t> txt;
-  for (const setup::TxtRecord& record : records) txt.push_back({record.key, record.value.c_str()});
-  mdns_service_add(instance.c_str(), "_osrp", "_tcp", osc::kTcpPort, txt.data(), txt.size());
-}
 
 // --- The setup page --------------------------------------------------------
 
@@ -277,15 +254,12 @@ void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
 
 }  // namespace
 
-void start_wifi(const osc::Identity& identity, const std::string& name, const std::string& network,
+void start_wifi(const osc::Identity& identity, const std::string& network,
                 const std::string& secret) {
   me = identity;
-  device_name = name;
   ssid = network;
   password = secret;
 
-  esp_netif_init();
-  esp_event_loop_create_default();
   esp_netif_t* station = esp_netif_create_default_wifi_sta();
   ap_netif = esp_netif_create_default_wifi_ap();
   esp_netif_set_hostname(station, osc::host_name(me.uid).c_str());
@@ -300,7 +274,6 @@ void start_wifi(const osc::Identity& identity, const std::string& name, const st
   esp_timer_create(&timer, &join_timer);
   xTaskCreate(page_task, "osc-page", 3072, nullptr, 4, &page_task_handle);
   started = true;
-  wifi_power(true);
 }
 
 void wifi_power(bool on) {
@@ -316,7 +289,7 @@ void wifi_power(bool on) {
   if (!on) {
     ESP_LOGI(kTag, "Wi-Fi off");
     esp_timer_stop(join_timer);
-    tcp_close_all();
+    tcp_close_wifi();
     esp_wifi_stop();
     return;
   }
@@ -343,22 +316,6 @@ void wifi_power(bool on) {
 
 bool wifi_running() {
   return started.load() && powered.load();
-}
-
-void announce_name(const std::string& name) {
-  {
-    std::lock_guard<std::mutex> guard(name_lock);
-    device_name = name;
-  }
-  if (!announced) return;
-  const std::string instance = osc::instance_name(me.uid, name);
-  mdns_instance_name_set(instance.c_str());
-  mdns_service_instance_name_set("_osrp", "_tcp", instance.c_str());
-  if (name.empty()) {
-    mdns_service_txt_item_remove("_osrp", "_tcp", "name");
-  } else {
-    mdns_service_txt_item_set("_osrp", "_tcp", "name", name.c_str());
-  }
 }
 
 }  // namespace osc

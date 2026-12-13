@@ -1,27 +1,34 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // OSC on the ESP32-C3 and ESP32-S3: the OSC core in one task, fed by the GPIO
-// interrupt, USB Serial/JTAG, TCP and Bluetooth LE (see messages.hpp). It
-// keeps the radio settings (osc::radio_settings) and switches the radios
-// as osc::RadioPlan says.
+// interrupt, USB Serial/JTAG, TCP (over Wi-Fi, and Ethernet on boards that
+// have it) and Bluetooth LE (see messages.hpp). It keeps the settings
+// (osc::radio_settings, osc::ethernet_settings) and switches the radios as
+// osc::RadioPlan says.
 
 #include <cstdarg>
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
+#include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "ble.hpp"
 #include "board.hpp"
 #include "button.hpp"
+#include "discovery.hpp"
 #include "esp_log.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "ethernet.hpp"
 #include "links.hpp"
 #include "messages.hpp"
 #include "osc/device.hpp"
+#include "osc/ethernet.hpp"
 #include "osc/keep.hpp"
+#include "osc/name.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
 #include "ota.hpp"
@@ -117,7 +124,7 @@ struct Core {
   const osc::Identity me;
   GpioHardware hardware;
   NvsStorage storage{"osc"};
-  osc::RadioSettingsPort settings_port;
+  osc::NetworkSettingsPort settings_port;
   /// Before the device, which keeps a pointer to it.
   OtaUpdater ota;
   osc::Device device;
@@ -147,6 +154,11 @@ struct Core {
     osc::Features features;
     features.persist = true;
     features.settings = osc::radio_settings(true, true);
+    if (kEthernet) {
+      for (osc::Setting& setting : osc::ethernet_settings()) {
+        features.settings.push_back(std::move(setting));
+      }
+    }
     features.settings_port = &settings_port;
     // Capability `update` only with a second app slot (partitions.csv).
     if (ota.available()) features.updater = &ota;
@@ -175,11 +187,9 @@ struct Core {
     if (transport_of(conn) == osc::Transport::Ble) ble_disconnect(conn);
   }
 
-  /// Whether the radio of `transport` is on now.
-  bool radio_on(osc::Transport transport) const {
-    return transport == osc::Transport::Tcp   ? on.wifi
-           : transport == osc::Transport::Ble ? on.ble
-                                              : true;
+  /// Whether `medium` is on now; USB and Ethernet always are.
+  bool medium_on(osc::Medium medium) const {
+    return medium == osc::Medium::Wifi ? on.wifi : medium == osc::Medium::Ble ? on.ble : true;
   }
 
   /// Ends `conn` at the port's side: the device forgets it, the link closes.
@@ -189,12 +199,12 @@ struct Core {
     close_link(conn);
   }
 
-  /// Ends every connection over `transport` (its radio goes off): what
-  /// they posted before is dropped, as for any connection not open.
-  void end_all(osc::Transport transport) {
+  /// Ends every connection over `medium` (its radio goes off): what they
+  /// posted before is dropped, as for any connection not open.
+  void end_all(osc::Medium medium) {
     const std::vector<osc::ConnId> all = open;
     for (osc::ConnId conn : all) {
-      if (transport_of(conn) == transport) end(conn);
+      if (medium_of(conn) == medium) end(conn);
     }
   }
 
@@ -208,7 +218,7 @@ struct Core {
         // A new TCP connection, or a Bluetooth LE host that subscribed:
         // it becomes active only with HELLO.
         const osc::Transport transport = transport_of(message.conn);
-        if (!radio_on(transport)) {
+        if (!medium_on(medium_of(message.conn))) {
           // Its radio went off meanwhile (osc::RadioPlan): not served.
           close_link(message.conn);
           break;
@@ -326,32 +336,46 @@ struct Core {
     if (request.kind == DeviceRequest::Kind::Reset) restart();
   }
 
+  /// The radios osc::RadioPlan wants on now. What the session runs over is
+  /// in its connection's number, also while that connection is broken.
+  osc::Radios wanted_radios() {
+    std::optional<osc::Medium> holder;
+    if (const auto conn = device.holder_conn()) holder = medium_of(*conn);
+    return plan.update(allowed, holder, now(), ethernet_cable());
+  }
+
   /// Switches the radios as osc::RadioPlan says.
   void switch_radios() {
-    const osc::Radios want = plan.update(allowed, device.holder(), now());
+    const osc::Radios want = wanted_radios();
     if (want.wifi != on.wifi) {
       on.wifi = want.wifi;
-      if (!on.wifi) end_all(osc::Transport::Tcp);
+      if (!on.wifi) end_all(osc::Medium::Wifi);
       wifi_power(on.wifi);
     }
     if (want.ble != on.ble) {
       on.ble = want.ble;
-      if (!on.ble) end_all(osc::Transport::Ble);
+      if (!on.ble) end_all(osc::Medium::Ble);
       ble_power(on.ble);
     }
   }
 
   void run() {
     device.begin(now());
-    // Off for good with the setting `radios`: never started. USB always
-    // works.
+    // Off for good with the setting `radios`: never started. USB and
+    // Ethernet always work.
     allowed = osc::allowed_radios(setting(osc::kRadios));
-    on = allowed;
     announced_name = device.name();
+    if (allowed.wifi || kEthernet) start_network(me, announced_name);
+    start_ethernet(osc::host_name(me.uid),
+                   osc::fixed_address(setting(osc::kEthAddress), setting(osc::kEthNetmask),
+                                      setting(osc::kEthGateway)));
+    // Beside Ethernet, Wi-Fi first waits for the cable.
+    on = wanted_radios();
     if (allowed.wifi) {
-      start_wifi(me, announced_name, setting(osc::kWifiSsid), setting(osc::kWifiPassword));
-      start_tcp();
+      start_wifi(me, setting(osc::kWifiSsid), setting(osc::kWifiPassword));
+      wifi_power(on.wifi);
     }
+    if (allowed.wifi || ethernet_cable().present) start_tcp();
     if (allowed.ble) start_ble(me, announced_name);
     start_usb();
     start_button();
@@ -393,7 +417,7 @@ struct Core {
       ble_pump();
       if (device.name() != announced_name) {
         announced_name = device.name();
-        if (allowed.wifi) announce_name(announced_name);
+        announce_name(announced_name);
         ble_set_name(announced_name);
       }
     }
@@ -419,6 +443,7 @@ extern "C" void app_main() {
   esp_log_set_vprintf(forward_log);
   esp_log_level_set("osc", ESP_LOG_INFO);
   esp_log_level_set("osc-wifi", ESP_LOG_INFO);
+  esp_log_level_set("osc-eth", ESP_LOG_INFO);
   esp_log_level_set("osc-tcp", ESP_LOG_INFO);
   esp_log_level_set("osc-ble", ESP_LOG_INFO);
   esp_log_level_set("osc-ota", ESP_LOG_INFO);

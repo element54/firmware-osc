@@ -3,3 +3,9 @@
 dependencies:
   idf: ">=6.0"
   espressif/mdns: "^1.8"
+  # The Ethernet chip of boards with one (OSC_ETHERNET), all with an
+  # ESP32-S3; linked only for them.
+  espressif/w5500:
+    version: "^2.0"
+    rules:
+      - if: "target == esp32s3"

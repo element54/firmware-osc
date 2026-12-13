@@ -9,6 +9,7 @@
 
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "ethernet.hpp"
 #include "freertos/message_buffer.h"
 #include "links.hpp"
 #include "lwip/sockets.h"
@@ -23,8 +24,8 @@ constexpr const char* kTag = "osc-tcp";
 constexpr int kSlots = kTcpConnections + 1;
 /// Bytes of text in one message to the TCP task.
 constexpr std::size_t kPiece = 256;
-/// A close request for every connection.
-constexpr osc::ConnId kAll = 0;
+/// A close request for every connection over Wi-Fi.
+constexpr osc::ConnId kAllWifi = kNoConn;
 
 /// What the core sends: messages of a connection number (2 bytes) and up
 /// to `kPiece` bytes of text, picked up by the TCP task.
@@ -147,7 +148,9 @@ void tcp_task(void*) {
         setsockopt(accepted, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
         free_slot->fd = accepted;
         free_slot->pending.clear();
-        free_slot->id = static_cast<osc::ConnId>(kTcpConns + next);
+        // The number says for good what the connection runs over.
+        free_slot->id =
+            static_cast<osc::ConnId>((over_ethernet(accepted) ? kEthConns : kWifiConns) + next);
         next = static_cast<osc::ConnId>((next + 1) % kConnsPerRange);
         free_slot->lines.reset(free_slot->id);
         post(HostMessage::Kind::Opened, free_slot->id);
@@ -171,7 +174,8 @@ void tcp_task(void*) {
       // takes it at once.
       take_outgoing();
       for (Client& client : clients) {
-        if (client.fd < 0 || (id != kAll && client.id != id)) continue;
+        if (client.fd < 0) continue;
+        if (id == kAllWifi ? medium_of(client.id) != osc::Medium::Wifi : client.id != id) continue;
         push(client);
         drop(client);
       }
@@ -191,8 +195,8 @@ void tcp_close(osc::ConnId conn) {
   if (closing != nullptr) xQueueSend(closing, &conn, pdMS_TO_TICKS(20));
 }
 
-void tcp_close_all() {
-  tcp_close(kAll);
+void tcp_close_wifi() {
+  tcp_close(kAllWifi);
 }
 
 void tcp_send(osc::ConnId conn, std::string_view text) {

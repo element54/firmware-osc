@@ -24,14 +24,15 @@ void usb_send(std::string_view text);
 constexpr int kTcpConnections = 3;
 
 /// Listens on TCP port 7350; each connection accepted is posted as opened
-/// with a number of its own (messages.hpp).
+/// with a number of its own, from the range of Wi-Fi or Ethernet
+/// (messages.hpp).
 void start_tcp();
 void tcp_send(osc::ConnId conn, std::string_view text);
 /// Closes the connection `conn` if it is still open, after what was sent
 /// to it before; the number names it, so a connection accepted meanwhile
 /// is never closed in its place.
 void tcp_close(osc::ConnId conn);
-/// Closes every TCP connection (Wi-Fi goes off).
-void tcp_close_all();
+/// Closes every TCP connection over Wi-Fi (it goes off).
+void tcp_close_wifi();
 
 }  // namespace osc

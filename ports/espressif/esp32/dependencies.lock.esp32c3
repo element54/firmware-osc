@@ -16,6 +16,6 @@ dependencies:
 direct_dependencies:
 - espressif/mdns
 - idf
-manifest_hash: bb0fb1e93371f9af46f7ad543f355788746af85680eac2fe0fc2db59a924f97d
+manifest_hash: 9fcc91efcdb47847f47fdf6e2f950231eed6bab9fcf136ddf19b566d0ba3c134
 target: esp32c3
 version: 3.0.0

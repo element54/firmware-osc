@@ -42,7 +42,7 @@ void button_task(void*) {
         ESP_LOGW(kTag, "BOOT pressed: Bluetooth pairing open for 2 minutes");
         break;
       case osc::Button::Gesture::Long: {
-        ESP_LOGW(kTag, "BOOT held: radio settings, key and Bluetooth bonds reset");
+        ESP_LOGW(kTag, "BOOT held: settings, key and Bluetooth bonds reset");
         // The core task carries it out and restarts.
         DeviceRequest reset;
         reset.kind = DeviceRequest::Kind::Reset;

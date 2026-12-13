@@ -16,4 +16,10 @@ config OSC_BOARD_WAVESHARE_ETH_8DI_8RO
 
 endchoice
 
+config OSC_ETHERNET
+    bool
+    default y if OSC_BOARD_WAVESHARE_ETH_8DI_8RO
+    help
+        The board has a W5500 (ethernet.cpp says on which pins).
+
 endmenu
