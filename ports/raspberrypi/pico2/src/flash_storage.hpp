@@ -22,8 +22,8 @@
 // error), so it reads the reserved area and the other partition by flash
 // offset, through the untranslated XIP alias. Flashing firmware, by UF2
 // file, picotool or an update over OSRP, leaves the reserved area alone.
-// On flash without the partition table (firmware before the A/B layout)
-// the area is at the same place.
+// On flash without the partition table (firmware flashed by hand before
+// `install.uf2`) the area is at the same place.
 //
 // The reserved area's eight 4 KB sectors:
 //

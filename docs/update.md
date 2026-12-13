@@ -130,10 +130,8 @@ firmware that was not kept, once. Settings, key, bonds,
 configuration and name live in NVS, not in the slots: the old firmware
 finds them as the new one left them.
 
-**Once by cable.** Firmware from before updates (no `update` in `CAP`)
-has a single app partition. The first firmware with
-updates has to be flashed once by cable, with its bootloader, partition
-table and `otadata`, as `idf.py flash` does:
+**Once by cable.** The first installation goes by cable: the bootloader,
+the partition table, `otadata` and the app, as `idf.py flash` does:
 
 ```sh
 idf.py -p /dev/ttyACM0 flash
@@ -146,10 +144,10 @@ or, in the folder of the files of a CI build (`flash_args`, `osc.bin`,
 python -m esptool --chip esp32c3 write-flash @flash_args   # or esp32s3
 ```
 
-Do not erase the flash (`erase-flash`): the NVS partition keeps its offset
-and size, so the settings, the key and the Bluetooth bonds stay. The app
-starts in `ota_0`, where the old one was. A controller whose partition
-table was not flashed has no second slot and offers no `update`.
+Flashing like this again later leaves NVS alone, so the settings, the
+key and the Bluetooth bonds stay (`erase-flash` would clear them with the
+whole flash). The app starts in `ota_0`. A controller whose partition table was
+not flashed has no second slot and offers no `update`.
 
 **The key** is cleared by holding the BOOT button 5 seconds, which also
 sets the radio settings back, forgets the Bluetooth bonds and restarts;

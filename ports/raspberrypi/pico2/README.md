@@ -31,8 +31,8 @@ CI keeps them as artifacts):
 | `firmware.uf2`, `firmware.bin` | The firmware to flash by hand (BOOTSEL drive, `pio run -t upload`), with or without the table; not flagged. |
 
 The flash holds two partitions, A and B, for two firmware images, and the
-area for what survives a restart outside both (below). A board flashed
-with firmware from before (no partition table) needs **`install.uf2`
+area for what survives a restart outside both (below). The first
+installation on a board (no partition table yet) is **`install.uf2`
 once**: hold the BOOTSEL button while plugging the board in, and copy
 `install.uf2` to the drive that appears. It writes the partition table
 and the firmware into partition A, and leaves the stored configuration,

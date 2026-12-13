@@ -23,9 +23,9 @@ idf.py -p /dev/ttyACM0 flash  # the chip's own USB port
 
 `flash` writes the bootloader, the partition table (`partitions.csv`: two
 app slots of 1984 KB on 4 MB of flash; larger flash stays unused), the
-initial `otadata` and the app into `ota_0`, and leaves NVS as it is. A
-controller with firmware from before updates needs this once by cable;
-after that a host updates it over OSRP
+initial `otadata` and the app into `ota_0`, and leaves NVS as it is. The
+first installation needs this once by cable; after that a host updates it
+over OSRP
 ([firmware update](../../../docs/update.md)).
 
 Changing the chip means a new `set-target` (it starts the build afresh).

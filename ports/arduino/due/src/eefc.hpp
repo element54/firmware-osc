@@ -29,8 +29,8 @@ const uint8_t* page_address(int bank, uint32_t page);
 
 /// Erases `page` of `bank` and writes 256 bytes of `data` to it, then reads
 /// it back; `false` if the controller refused or the page differs.
-/// `interrupts_off` for the bank the code runs from. (`persist` keeps its
-/// own write, DueFlash, unchanged from before.)
+/// `interrupts_off` for the bank the code runs from. (`persist` has its
+/// own write, DueFlash.)
 bool write_page(int bank, uint32_t page, const uint8_t* data, bool interrupts_off);
 
 /// The bank the ROM booted (GPNVM2).
