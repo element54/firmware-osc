@@ -44,6 +44,9 @@
 
 namespace osc {
 
+/// The TCP port OSRP listens on and announces by mDNS (sections 3 and 3.1).
+constexpr uint16_t kTcpPort = 7350;
+
 enum class Level : uint8_t { Low, High };
 enum class Pull : uint8_t { None, Up, Down };
 

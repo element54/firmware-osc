@@ -15,7 +15,6 @@ namespace osc {
 
 namespace {
 
-constexpr uint16_t kPort = 7350;
 /// The two the device keeps, and one more until core 1 has closed the
 /// oldest that is not active. A host beyond waits in lwIP's backlog.
 constexpr int kSlots = 3;
@@ -35,7 +34,7 @@ struct Slot {
   uint32_t last_progress = 0;
 };
 
-WiFiServer server(kPort);
+WiFiServer server(osc::kTcpPort);
 Slot slots[kSlots];
 
 Slot* slot_of(osc::ConnId id) {

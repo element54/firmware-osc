@@ -112,7 +112,7 @@ constexpr std::size_t kMaxClients = 2;
 }  // namespace
 
 int main(int argc, char** argv) {
-  const int port = argc > 1 ? std::atoi(argv[1]) : 7350;
+  const int port = argc > 1 ? std::atoi(argv[1]) : osc::kTcpPort;
   const int server = ::socket(AF_INET, SOCK_STREAM, 0);
   const int yes = 1;
   ::setsockopt(server, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof yes);

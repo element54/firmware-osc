@@ -32,7 +32,6 @@ constexpr uint32_t kJoinTimeoutMs = 20'000;
 /// the setup page or a Bluetooth host is connected (a try blocks core 0,
 /// and with it Bluetooth's lines, for up to 20 s).
 constexpr uint32_t kRetryMs = 30'000;
-constexpr uint16_t kOsrpPort = 7350;
 constexpr uint32_t kButtonEveryMs = 50;
 constexpr uint32_t kRestartAfterMs = 1500;
 
@@ -76,7 +75,7 @@ void announce() {
   if (service != nullptr || !name_known) return;
   MDNS.begin(host_name.c_str());
   service = MDNS.addService(osc::instance_name(me.uid, device_name).c_str(), "osrp", "tcp",
-                            kOsrpPort);
+                            osc::kTcpPort);
   MDNS.addServiceTxt(service, "proto", osc::Device::kProto);
   MDNS.addServiceTxt(service, "uid", me.uid.c_str());
   MDNS.addServiceTxt(service, "board", me.board.c_str());

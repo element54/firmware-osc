@@ -19,7 +19,6 @@ namespace osc {
 namespace {
 
 constexpr const char* kTag = "osc-tcp";
-constexpr uint16_t kPort = 7350;
 /// One more than the core keeps (links.hpp).
 constexpr int kSlots = kTcpConnections + 1;
 /// Bytes of text in one message to the TCP task.
@@ -114,7 +113,7 @@ int listen_on(uint16_t port) {
 }
 
 void tcp_task(void*) {
-  const int server = listen_on(kPort);
+  const int server = listen_on(osc::kTcpPort);
   if (server < 0) vTaskDelete(nullptr);
   osc::ConnId next = 0;
   char buffer[256];

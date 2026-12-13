@@ -30,7 +30,6 @@ namespace {
 
 constexpr const char* kTag = "osc-wifi";
 constexpr int64_t kJoinTimeout = 20'000'000;
-constexpr uint16_t kOsrpPort = 7350;
 
 osc::Identity me;
 std::string ssid;
@@ -84,7 +83,7 @@ void announce() {
       {"name", name.c_str()},
   };
   const std::size_t count = name.empty() ? 4 : 5;
-  mdns_service_add(instance.c_str(), "_osrp", "_tcp", kOsrpPort, txt, count);
+  mdns_service_add(instance.c_str(), "_osrp", "_tcp", osc::kTcpPort, txt, count);
 }
 
 // --- The setup page --------------------------------------------------------
