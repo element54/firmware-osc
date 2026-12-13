@@ -67,9 +67,7 @@ and the firmware cannot be updated; the setup page and the BOOT button
 still work.
 
 They are kept in NVS (namespace `osc`, key `settings`) with the
-configuration, the name and the key (`cfg`, `name`, `key`). A network that
-earlier firmware stored (namespace `wifi`) moves into the settings at the
-first start and the controller restarts once.
+configuration, the name and the key (`cfg`, `name`, `key`).
 
 While a host holds a session, the controller switches off the radios that
 session does not use, so that nobody else stops a race: a session over USB

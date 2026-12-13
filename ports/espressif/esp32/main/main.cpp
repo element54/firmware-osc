@@ -348,25 +348,6 @@ struct Core {
     if (request.kind == DeviceRequest::Kind::Reset) restart();
   }
 
-  /// Earlier firmware kept the Wi-Fi network in an NVS namespace of its
-  /// own; it moves into the settings once, and the device restarts so that
-  /// they are in force.
-  void move_old_network() {
-    std::string ssid, password;
-    if (!old_network(ssid, password)) return;
-    // A password the settings would refuse (1 to 7 bytes; WPA2 never took
-    // it either) drops the old network.
-    const bool moved =
-        setting(osc::kWifiSsid).empty() &&
-        osc::refuse_radio_settings({{osc::kWifiPassword, password}}).empty() &&
-        device.change({{osc::kWifiSsid, ssid}, {osc::kWifiPassword, password}}, now());
-    forget_old_network();
-    if (moved) {
-      ESP_LOGW(kTag, "Wi-Fi network moved into the settings");
-      restart_now();
-    }
-  }
-
   /// Switches the radios as osc::RadioPlan says.
   void switch_radios() {
     const osc::Radios want = plan.update(allowed, device.holder(), now());
@@ -384,7 +365,6 @@ struct Core {
 
   void run() {
     device.begin(now());
-    move_old_network();
     // Off for good with the setting `radios`: never started. USB always
     // works.
     allowed = osc::allowed_radios(setting(osc::kRadios));

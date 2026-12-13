@@ -22,7 +22,6 @@
 #include "mdns.h"
 #include "messages.hpp"
 #include "osc/name.hpp"
-#include "storage.hpp"
 
 namespace osc {
 
@@ -426,19 +425,6 @@ void wifi_power(bool on) {
 
 bool wifi_running() {
   return started.load() && powered.load();
-}
-
-bool old_network(std::string& old_ssid, std::string& old_password) {
-  NvsStorage old("wifi");
-  if (!old.load("ssid", old_ssid)) return false;
-  if (!old.load("password", old_password)) old_password.clear();
-  return true;
-}
-
-void forget_old_network() {
-  NvsStorage old("wifi");
-  old.erase("ssid");
-  old.erase("password");
 }
 
 void announce_name(const std::string& name) {

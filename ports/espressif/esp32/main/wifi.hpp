@@ -32,9 +32,4 @@ bool wifi_running();
 /// The device's name changed: announce the new one.
 void announce_name(const std::string& name);
 
-/// The network that earlier firmware kept in an NVS namespace of its
-/// own (moved into the settings once): `false` if there is none.
-bool old_network(std::string& ssid, std::string& password);
-void forget_old_network();
-
 }  // namespace osc
