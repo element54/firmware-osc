@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 
 #include "osc/line.hpp"
@@ -29,6 +30,22 @@ class LineReader {
     for (std::size_t i = 0; i < size; ++i) {
       if (push(data[i])) on_line(line());
     }
+  }
+
+  /// Reads from `stream` (`available()` and `read()`, as an Arduino
+  /// stream has them) up to the end of the next line: `true` with the line
+  /// in `line`, `false` once the stream has no more bytes for now.
+  template <typename Stream>
+  bool next_line(Stream& stream, std::string& line) {
+    while (stream.available() > 0) {
+      const int c = stream.read();
+      if (c < 0) break;
+      if (push(static_cast<char>(c))) {
+        line.assign(this->line());
+        return true;
+      }
+    }
+    return false;
   }
 
   /// Forgets a line begun, e.g. when a new host connects.

@@ -7,10 +7,7 @@
 
 #pragma once
 
-#include <string>
 #include <string_view>
-
-#include "osc/line_reader.hpp"
 
 namespace osc {
 
@@ -23,16 +20,5 @@ bool usb_connected();
 /// Sends `text`; what the host does not take within a few milliseconds is
 /// dropped, and the host asks for events again.
 void usb_send(std::string_view text);
-
-/// Collects the bytes received into lines.
-class UsbLines {
- public:
-  /// The next complete line, without its line end; `false` if there is
-  /// none yet.
-  bool next(std::string& line);
-
- private:
-  osc::LineReader reader_;
-};
 
 }  // namespace osc

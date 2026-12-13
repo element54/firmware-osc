@@ -20,6 +20,7 @@
 #include "osc/button.hpp"
 #include "osc/device.hpp"
 #include "osc/keep.hpp"
+#include "osc/line_reader.hpp"
 #include "osc/paged_storage.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
@@ -100,7 +101,8 @@ struct Core {
   RadioSettings radio_settings;
 #endif
   osc::Device device;
-  UsbLines lines;
+  /// The host's lines over USB.
+  osc::LineReader lines;
   /// Whether the core knows the USB link as open.
   bool usb_open = false;
   std::string line;
@@ -366,7 +368,7 @@ struct Core {
         device.closed(kUsb, now());
       }
     }
-    while (lines.next(line)) {
+    while (lines.next_line(Serial, line)) {
       device.receive(kUsb, line, now());
       flush();
     }

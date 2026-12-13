@@ -10,6 +10,7 @@
 #include "board.hpp"
 #include "flash_storage.hpp"
 #include "osc/device.hpp"
+#include "osc/line_reader.hpp"
 #include "usb_link.hpp"
 
 #if OSC_UPDATE
@@ -131,7 +132,8 @@ struct Core {
   uint32_t armed_until = 0;
 #endif
   osc::Device device;
-  UsbLines lines;
+  /// The host's lines over USB.
+  osc::LineReader lines;
   Clock clock;
   std::string line;
   /// Whether the core knows the USB link as open.
@@ -215,7 +217,7 @@ struct Core {
         device.closed(kUsb, clock.now());
       }
     }
-    while (lines.next(line)) {
+    while (lines.next_line(SerialUSB, line)) {
       device.receive(kUsb, line, clock.now());
       flush();
     }

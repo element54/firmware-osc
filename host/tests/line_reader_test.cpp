@@ -67,3 +67,31 @@ TEST(line_reader_takes_one_byte_at_a_time) {
   }
   CHECK_EQ(joined(lines), std::string("[C1 CAPS][C2 PINS]"));
 }
+
+namespace {
+
+/// What `next_line` reads from: `available()` and `read()` as an Arduino
+/// stream has them.
+struct FakeStream {
+  std::string bytes;
+  std::size_t at = 0;
+  int available() const { return static_cast<int>(bytes.size() - at); }
+  int read() { return at < bytes.size() ? static_cast<unsigned char>(bytes[at++]) : -1; }
+};
+
+}  // namespace
+
+TEST(line_reader_takes_lines_from_a_stream_one_at_a_time) {
+  osc::LineReader reader;
+  FakeStream stream{"C1 CAPS\r\nC2 PI"};
+  std::string line;
+  CHECK(reader.next_line(stream, line));
+  CHECK_EQ(line, std::string("C1 CAPS"));
+  // The rest stays begun until its line end comes.
+  CHECK(!reader.next_line(stream, line));
+  CHECK_EQ(stream.available(), 0);
+  stream.bytes += "NS\n";
+  CHECK(reader.next_line(stream, line));
+  CHECK_EQ(line, std::string("C2 PINS"));
+  CHECK(!reader.next_line(stream, line));
+}

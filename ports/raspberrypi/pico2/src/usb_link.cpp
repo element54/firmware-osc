@@ -41,16 +41,4 @@ void usb_send(std::string_view text) {
   }
 }
 
-bool UsbLines::next(std::string& line) {
-  while (Serial.available() > 0) {
-    const int c = Serial.read();
-    if (c < 0) break;
-    if (reader_.push(static_cast<char>(c))) {
-      line.assign(reader_.line());
-      return true;
-    }
-  }
-  return false;
-}
-
 }  // namespace osc

@@ -50,16 +50,4 @@ void usb_drain(uint32_t wait_us) {
   }
 }
 
-bool UsbLines::next(std::string& line) {
-  while (SerialUSB.available() > 0) {
-    const int c = SerialUSB.read();
-    if (c < 0) break;
-    if (reader_.push(static_cast<char>(c))) {
-      line.assign(reader_.line());
-      return true;
-    }
-  }
-  return false;
-}
-
 }  // namespace osc
