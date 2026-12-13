@@ -246,8 +246,6 @@ class Device {
   uint32_t watchdog_strikes() const { return watchdog_strikes_; }
   /// Sessions ended by `BYE` since `begin`.
   uint32_t byes() const { return byes_; }
-  /// The last event sequence number given.
-  uint32_t last_event() const { return last_seq_; }
   /// The value of a setting in force (for one with `restart`, the one it
   /// had at start), or null if there is no such setting.
   const std::string* setting(std::string_view key) const;

@@ -14,6 +14,21 @@
 #include "osc/sha256.hpp"
 #include "text.hpp"
 
+namespace osc {
+struct DeviceTestAccess {
+  /// The last event sequence number given.
+  static uint32_t last_event(const Device& device) { return device.last_seq_; }
+  /// As if the device had given `last` events, all acknowledged.
+  static void numbered_up_to(Device& device, uint32_t last) {
+    device.last_seq_ = last;
+    device.acked_ = last;
+    device.sent_upto_ = last;
+    device.highest_sent_ = last;
+    device.buffer_.clear();
+  }
+};
+}  // namespace osc
+
 using osc::ConnId;
 using osc::Micros;
 using osc::Transport;
@@ -348,7 +363,7 @@ TEST(settings_changed_at_the_device_are_events_and_stored) {
   CHECK(!bench.device->change({{"volume", "1"}}, bench.now));
   CHECK(bench.device->change({{"brightness", "50"}}, bench.now));
   CHECK(port.changed_keys == std::vector<std::string>{"brightness"});
-  CHECK_EQ(bench.device->last_event(), uint32_t{1});
+  CHECK_EQ(osc::DeviceTestAccess::last_event(*bench.device), uint32_t{1});
   // The port refuses a combination: nothing changes, and it says why.
   port.refusal = "too dark";
   std::string why;
@@ -356,7 +371,7 @@ TEST(settings_changed_at_the_device_are_events_and_stored) {
   CHECK_EQ(why, std::string("too dark"));
   CHECK_EQ(port.seen["brightness"], std::string("0"));
   CHECK_EQ(*bench.device->setting("brightness"), std::string("50"));
-  CHECK_EQ(bench.device->last_event(), uint32_t{1});
+  CHECK_EQ(osc::DeviceTestAccess::last_event(*bench.device), uint32_t{1});
   bench.power_on();
   CHECK_EQ(*bench.device->setting("brightness"), std::string("50"));
 }
@@ -547,19 +562,6 @@ TEST(a_session_id_is_random_and_shown_only_to_its_hello) {
 // Found by review: lines that feed nothing, limits, ordering, number wrap,
 // unknown fields, the order of errors, long checks done in steps.
 
-namespace osc {
-struct DeviceTestAccess {
-  /// As if the device had given `last` events, all acknowledged.
-  static void numbered_up_to(Device& device, uint32_t last) {
-    device.last_seq_ = last;
-    device.acked_ = last;
-    device.sent_upto_ = last;
-    device.highest_sent_ = last;
-    device.buffer_.clear();
-  }
-};
-}  // namespace osc
-
 namespace {
 
 std::vector<std::string> texts(const std::vector<osc::Line>& lines) {
@@ -689,13 +691,13 @@ TEST(no_event_is_numbered_past_the_last_number) {
   bench.device->poll(bench.now);
   // The IN takes the last number; its LINK is dropped and counted.
   CHECK(texts(bench.lines(1)) == (std::vector<std::string>{"E4294967295 IN 4 L 1000000"}));
-  CHECK_EQ(bench.device->last_event(), 0xFFFFFFFFu);
+  CHECK_EQ(osc::DeviceTestAccess::last_event(*bench.device), 0xFFFFFFFFu);
   CHECK(bench.device->take_request() == osc::Request::Restart);
   bench.device->receive(1, "A4294967295", bench.now);
   bench.device->edge(4, osc::Level::High, bench.now + 1);
   bench.device->poll(bench.now + 1);
   CHECK(bench.lines(1).empty());
-  CHECK_EQ(bench.device->last_event(), 0xFFFFFFFFu);
+  CHECK_EQ(osc::DeviceTestAccess::last_event(*bench.device), 0xFFFFFFFFu);
 }
 
 TEST(unknown_fields_after_the_arguments_are_ignored) {
