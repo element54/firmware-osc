@@ -13,9 +13,7 @@
 #include "osc/name.hpp"
 #include "osc/setup_page.hpp"
 #include "tcp_link.hpp"
-#if OSC_BLE
 #include "../ble/ble.hpp"
-#endif
 
 #include <LEAmDNS.h>
 #include <WebServer.h>
@@ -188,9 +186,7 @@ void wifi_step(uint32_t now) {
   }
   if (joined) return;
   if (!access_point && now - trying_since >= kJoinTimeoutMs) open_access_point();
-#if OSC_BLE
   if (ble_connected()) return;
-#endif
   if (now - last_attempt >= kRetryMs && (!access_point || WiFi.softAPgetStationNum() == 0)) {
     join();
   }
@@ -234,16 +230,12 @@ void button_step(uint32_t now) {
   last_button = now;
   switch (button.update(bootsel_pressed(), time_us_64())) {
     case osc::Button::Gesture::Short:
-#if OSC_BLE
       ble_open_pairing();
       log("warn", "BOOTSEL pressed: Bluetooth pairing open for 2 minutes");
-#endif
       break;
     case osc::Button::Gesture::Long: {
       const bool reset = ask_device(Action::Reset);
-#if OSC_BLE
       ble_forget_bonds();
-#endif
       log(reset ? "warn" : "error",
           reset ? "BOOTSEL held: Wi-Fi network, radios, key and Bluetooth bonds reset"
                 : "BOOTSEL held: the settings or the key could not be reset");
@@ -281,16 +273,12 @@ void network_step() {
   const uint32_t now = millis();
   const osc::Radios wanted = wanted_radios();
   if (wifi_enabled) wifi_switch(wanted.wifi, now);
-#if OSC_BLE
   ble_switch(wanted.ble);
-#endif
   if (wifi_enabled && wifi_on) wifi_step(now);
   if (take_name(device_name)) {
     name_known = true;
     announce_name();
-#if OSC_BLE
     ble_set_name(device_name);
-#endif
   }
   if (wifi_enabled && wifi_on) {
     if (joined) announce();
@@ -298,21 +286,17 @@ void network_step() {
     if (access_point) setup_server.handleClient();
     tcp_step();
   }
-#if OSC_BLE
   // Again: joining above may have blocked for seconds, while a host took
   // a session (core 1 drops the connections of a radio that is off anyway).
   ble_switch(wanted_radios().ble);
   ble_step();
-#endif
   // Connections the device ended; tcp_close and ble_close send what the
   // device sent before, as far as the link takes it at once.
   Source source = Source::Tcp;
   osc::ConnId conn = 0;
   while (take_close(source, conn)) {
     if (source == Source::Tcp) tcp_close(conn);
-#if OSC_BLE
     if (source == Source::Ble) ble_close(conn);
-#endif
   }
   flush_posts();
   button_step(now);

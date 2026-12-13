@@ -9,7 +9,7 @@
 #include <hardware/regs/addressmap.h>
 #include <hardware/watchdog.h>
 #include <pico/mutex.h>
-#if OSC_BLE
+#if OSC_RADIO
 #include <pico/cyw43_arch.h>
 #endif
 
@@ -57,7 +57,7 @@ void flash_program(uint32_t offset, const uint8_t* data, std::size_t size) {
 }
 
 FlashLock::FlashLock() {
-#if OSC_BLE
+#if OSC_RADIO
   async_context_t* stack = cyw43_arch_async_context();
   if (get_core_num() == 0 && stack != nullptr) {
     async_context_acquire_lock_blocking(stack);
@@ -69,7 +69,7 @@ FlashLock::FlashLock() {
 
 FlashLock::~FlashLock() {
   mutex_exit(&flash_mutex);
-#if OSC_BLE
+#if OSC_RADIO
   if (stack_locked_) async_context_release_lock(cyw43_arch_async_context());
 #endif
 }

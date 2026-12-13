@@ -37,7 +37,7 @@ void edge_isr(void* arg) {
 }  // namespace
 
 __attribute__((used)) const ImageMark kImageMark = image_mark(
-#if OSC_WIFI
+#if OSC_RADIO
     "pico2w",
 #else
     "pico2",

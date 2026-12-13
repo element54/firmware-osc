@@ -26,11 +26,9 @@
 #include "osc/settings.hpp"
 #include "updater.hpp"
 #include "usb_link.hpp"
-#if OSC_WIFI
+#if OSC_RADIO
 #include "wifi/channels.hpp"
 #include "wifi/network.hpp"
-#endif
-#if OSC_BLE
 #include "ble/ble.hpp"
 #endif
 
@@ -47,7 +45,7 @@ constexpr uint32_t kWatchdogMs = 1000;
 /// link (TCP and Bluetooth LE send it from core 0).
 constexpr osc::Micros kRestartAfter = 500'000;
 
-#if !OSC_WIFI
+#if !OSC_RADIO
 /// How often the BOOTSEL button is read.
 constexpr osc::Micros kButtonEvery = 50'000;
 #endif
@@ -55,7 +53,7 @@ constexpr osc::Micros kButtonEvery = 50'000;
 /// The USB link; core 0 numbers the TCP connections and Bluetooth LE
 /// links from 2 (wifi/channels.hpp).
 constexpr osc::ConnId kUsb = 1;
-#if OSC_WIFI
+#if OSC_RADIO
 /// TCP connections the device keeps (section 3: at least two).
 constexpr std::size_t kTcpKept = 2;
 /// Bluetooth LE links at once (MAX_NR_HCI_CONNECTIONS of Arduino-Pico's
@@ -72,14 +70,10 @@ osc::Micros now() {
   return time_us_64();
 }
 
-#if OSC_WIFI
+#if OSC_RADIO
 /// The Pico 2 W's settings: its radios and the Wi-Fi network.
 std::vector<osc::Setting> settings() {
-#if OSC_BLE
   return osc::radio_settings(true, true);
-#else
-  return osc::radio_settings(true, false);
-#endif
 }
 #endif
 
@@ -90,7 +84,7 @@ struct Core {
   /// The first five sectors of the reserved area (flash_storage.hpp).
   PicoFlash flash{0, 5};
   osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}, {"settings", 1}, {"key", 1}}};
-#if OSC_WIFI
+#if OSC_RADIO
   osc::RadioSettingsPort radio_settings;
 #endif
   osc::Device device;
@@ -107,12 +101,12 @@ struct Core {
   bool confirm_tried = false;
   /// When firmware on trial is kept.
   osc::KeepRule keep_rule;
-#if !OSC_WIFI
+#if !OSC_RADIO
   /// BOOTSEL (on the Pico 2 W core 0 reads it, wifi/network.cpp).
   osc::Button button{bootsel_pressed()};
   osc::Micros button_at = 0;
 #endif
-#if OSC_WIFI
+#if OSC_RADIO
   /// The radios the setting `radios` allows, and those on now.
   osc::Radios allowed;
   osc::RadioPlan plan;
@@ -134,7 +128,7 @@ struct Core {
     features.persist = true;
     // With it AUTH and KEY (over USB), and the key in sector 4.
     if (updater.start()) features.updater = &updater;
-#if OSC_WIFI
+#if OSC_RADIO
     features.settings = settings();
     features.settings_port = &radio_settings;
 #endif
@@ -142,7 +136,7 @@ struct Core {
   }
 
   void flush() {
-#if OSC_WIFI
+#if OSC_RADIO
     // Connections the device ended: the session was resumed on another.
     for (osc::ConnId ended : device.take_ended()) {
       const auto link = links.find(ended);
@@ -153,7 +147,7 @@ struct Core {
 #endif
     std::string output = device.take_output(kUsb);
     if (!output.empty()) usb_send(output);
-#if OSC_WIFI
+#if OSC_RADIO
     for (const auto& [id, source] : links) {
       output = device.take_output(id);
       if (!output.empty()) send(source, id, output);
@@ -163,7 +157,7 @@ struct Core {
 
   void begin() {
     device.begin(now());
-#if OSC_WIFI
+#if OSC_RADIO
     allowed = osc::allowed_radios(*device.setting(osc::kRadios));
     follow_plan();
     RadioStart start;
@@ -175,7 +169,7 @@ struct Core {
 #endif
   }
 
-#if !OSC_WIFI
+#if !OSC_RADIO
   static bool bootsel_pressed() {
     // Reading it makes the flash unreadable for a moment.
     FlashLock lock;
@@ -211,7 +205,7 @@ struct Core {
     flush();
   }
 
-#if OSC_WIFI
+#if OSC_RADIO
   /// What core 0 asked for the setup page or the BOOTSEL button.
   bool carry_out(Action action, const std::string& ssid, const std::string& password) {
     switch (action) {
@@ -230,7 +224,7 @@ struct Core {
   }
 #endif
 
-#if OSC_WIFI
+#if OSC_RADIO
   /// One TCP connection more than the device keeps: the oldest that is
   /// not active goes.
   void make_room() {
@@ -342,7 +336,7 @@ struct Core {
       device.receive(kUsb, line, now());
       flush();
     }
-#if OSC_WIFI
+#if OSC_RADIO
     HostMessage message;
     while (take_host_message(message)) {
       handle(message);
@@ -367,10 +361,10 @@ struct Core {
       reboot();
     }
     confirm();
-#if !OSC_WIFI
+#if !OSC_RADIO
     button_step();
 #endif
-#if OSC_WIFI
+#if OSC_RADIO
     follow_plan();
     make_ble_room();
     if ((!name_posted || device.name() != announced_name) && post_name(device.name())) {
@@ -399,7 +393,7 @@ void step_core() {
 
 }  // namespace osc
 
-#if OSC_WIFI
+#if OSC_RADIO
 
 // Each core gets a stack of 8 KB, rather than half of core 0's 8 KB each.
 bool core1_separate_stack = true;
@@ -407,10 +401,8 @@ bool core1_separate_stack = true;
 void setup() {
   // The radio settings live in the device, which core 1 starts.
   const osc::RadioStart& start = osc::wait_for_start();
-#if OSC_BLE
   // First: joining a network blocks for up to 20 s.
   if (start.ble) osc::start_ble();
-#endif
   osc::start_network(start);
 }
 
