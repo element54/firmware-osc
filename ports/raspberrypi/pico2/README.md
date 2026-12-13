@@ -115,7 +115,9 @@ partition table).
 At the device itself no proof is needed:
 
 - Pico 2 W: the [setup page](../../../docs/wifi.md) sets the Wi-Fi
-  network and password;
+  network and password; it is served only while the setup access point
+  is open, and only to requests sent to its address from its own subnet
+  (not the joined network's);
 - Pico 2 W: the BOOTSEL button: a short press lets a Bluetooth host pair
   for two minutes; holding it 5 seconds forgets the Wi-Fi network,
   switches every radio on again (`radios`), clears the key (a forgotten

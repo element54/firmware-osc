@@ -91,11 +91,38 @@ void send_page(int code, const std::string& html) {
   setup_server.send(code, "text/html", html.c_str(), html.size());
 }
 
+/// Whether the request the setup page serves came to the setup access
+/// point while it is open, not over the network the controller joined:
+/// sent to the access point's address, from an address in its subnet
+/// (the answer goes out there too) that is not in the joined network's.
+bool from_access_point() {
+  if (!access_point) return false;
+  WiFiClient& client = setup_server.client();
+  const IPAddress local = client.localIP();
+  const IPAddress peer = client.remoteIP();
+  const uint32_t ap = kAccessPoint.v4();
+  const uint32_t ap_mask = kAccessPointMask.v4();
+  if (!local.isV4() || !peer.isV4() || local.v4() != ap || (peer.v4() & ap_mask) != (ap & ap_mask)) {
+    return false;
+  }
+  if (WiFi.status() != WL_CONNECTED) return true;
+  const uint32_t mask = WiFi.subnetMask().v4();
+  return (peer.v4() & mask) != (WiFi.localIP().v4() & mask);
+}
+
+void refuse() {
+  setup_server.send(403, "text/plain", "Only on the setup access point");
+}
+
 void show_form() {
+  if (!from_access_point()) return refuse();
   send_page(200, setup::form_page(me, ssid));
 }
 
 void save_form() {
+  // The page changes the network without a proof, as a change at the
+  // device: only for who is at the device's own access point.
+  if (!from_access_point()) return refuse();
   const std::string new_ssid = setup_server.arg("ssid").c_str();
   const std::string new_password = setup_server.arg("password").c_str();
   const std::string why = setup::refuse_network(new_ssid, new_password);
