@@ -319,11 +319,7 @@ struct Core {
         break;
       }
       case DeviceRequest::Kind::Reset: {
-        std::vector<std::pair<std::string, std::string>> defaults;
-        for (const osc::Setting& setting : osc::radio_settings(true, true)) {
-          defaults.emplace_back(setting.key, setting.initial);
-        }
-        request.ok = device.change(defaults, now());
+        request.ok = device.reset_settings(now());
         request.ok = device.clear_key() && request.ok;
         ble_forget_bonds();
         if (!request.ok) ESP_LOGE(kTag, "could not reset everything");

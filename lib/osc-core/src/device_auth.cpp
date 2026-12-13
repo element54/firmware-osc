@@ -218,6 +218,12 @@ bool Device::change(const std::vector<std::pair<std::string, std::string>>& chan
   return true;
 }
 
+bool Device::reset_settings(Micros now) {
+  std::vector<std::pair<std::string, std::string>> defaults;
+  for (const Setting& setting : features_.settings) defaults.emplace_back(setting.key, setting.initial);
+  return change(defaults, now);
+}
+
 Device::Answer Device::restart(const std::vector<std::string>& words) {
   (void)words;
   if (features_.settings.empty()) return Answer{{}, make({"ERR", "unsupported"})};

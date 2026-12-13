@@ -211,6 +211,9 @@ class Device {
   /// storing fails.
   bool change(const std::vector<std::pair<std::string, std::string>>& changes, Micros now,
               std::string* why = nullptr);
+  /// Every setting back to its default (`Setting::initial`), at the device
+  /// itself, as `change` with all of them: `true` if done (or nothing to do).
+  bool reset_settings(Micros now);
   /// Removes the key, at the device itself (section 7.2: a forgotten key).
   bool clear_key();
 

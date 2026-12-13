@@ -208,10 +208,7 @@ struct Core {
       case Action::SetNetwork:
         return device.change({{osc::kWifiSsid, ssid}, {osc::kWifiPassword, password}}, now());
       case Action::Reset: {
-        const bool changed = device.change({{osc::kRadios, settings().front().initial},
-                                            {osc::kWifiSsid, ""},
-                                            {osc::kWifiPassword, ""}},
-                                           now());
+        const bool changed = device.reset_settings(now());
         const bool cleared = device.clear_key();
         return changed && cleared;
       }

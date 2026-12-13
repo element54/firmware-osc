@@ -395,6 +395,27 @@ TEST(radio_settings_port_refuses_a_short_wifi_password) {
   CHECK(!port.refuse({{"wifi_password", "short"}}).empty());
 }
 
+TEST(reset_settings_puts_every_setting_back_to_its_default) {
+  osc::RadioSettingsPort port;
+  osc::Features features;
+  features.settings = osc::radio_settings(true, true);
+  features.settings_port = &port;
+  Bench bench(features);
+  CHECK(bench.device->change(
+      {{"radios", "ble"}, {"wifi_ssid", "Track"}, {"wifi_password", "12345678"}}, bench.now));
+  CHECK(bench.device->reset_settings(bench.now));
+  // Stored, and in force after a restart.
+  bench.power_on();
+  for (const osc::Setting& setting : features.settings) {
+    CHECK_EQ(*bench.device->setting(setting.key), setting.initial);
+  }
+  // Already the defaults: nothing to do.
+  CHECK(bench.device->reset_settings(bench.now));
+  // A device without settings has nothing to reset.
+  Bench plain;
+  CHECK(plain.device->reset_settings(plain.now));
+}
+
 TEST(volatile_settings_say_so_and_never_wait_for_a_restart) {
   osc::Features features;
   osc::Setting s = brightness();
