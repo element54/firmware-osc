@@ -491,12 +491,6 @@ Device::Answer Device::io() const {
   return answer;
 }
 
-std::vector<uint8_t> Device::input_pins() const {
-  std::vector<uint8_t> pins;
-  for (const Input& input : config_.inputs) pins.push_back(input.pin);
-  return pins;
-}
-
 const PinInfo* Device::pin(uint8_t id) const {
   for (const PinInfo& info : pins_) {
     if (info.id == id) return &info;

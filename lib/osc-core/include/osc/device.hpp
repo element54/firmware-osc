@@ -238,8 +238,6 @@ class Device {
   /// last line that counts less than `kInTouchFor` ago (osc/keep.hpp).
   bool in_touch(Micros now) const;
 
-  /// The pins configured as inputs, whose edges the firmware must report.
-  std::vector<uint8_t> input_pins() const;
   /// `cfg` of the configuration in force: 16 hex digits or `none`.
   const std::string& cfg() const { return config_.cfg; }
   const std::string& name() const { return name_; }

@@ -55,10 +55,6 @@ constexpr std::size_t piece_size(uint16_t mtu) {
   return (mtu < kMinMtu ? kMinMtu : mtu) - 3u;
 }
 
-/// Bytes of a name in an advertising packet or a scan response: 31 less
-/// its length and type.
-constexpr std::size_t kMaxAdvertisedName = 29;
-
 /// The scan response (section 3.2): service data for the OSRP service (AD
 /// type 0x21: the UUID little-endian, the layout byte 0x01, the bytes of
 /// the `uid`), then `name` (the advertised name, osc/name.hpp) as far as
