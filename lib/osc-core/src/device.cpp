@@ -200,6 +200,11 @@ std::optional<Transport> Device::holder() const {
   return session_transport_;
 }
 
+std::optional<ConnId> Device::holder_conn() const {
+  if (session_.empty()) return std::nullopt;
+  return session_conn_;
+}
+
 std::optional<ConnId> Device::oldest_inactive(Transport transport) const {
   for (const Connection& c : connections_) {
     if (c.transport == transport && active_ != c.id) return c.id;
@@ -449,6 +454,7 @@ void Device::hello(Connection& conn, const Line& line, std::string_view content,
   if (self == nullptr) return;
   active_ = self->id;
   session_transport_ = self->transport;
+  session_conn_ = self->id;
   begin_afresh();
   self->need_checksum = line.has_checksum;
   hello_line_ = std::string(content);

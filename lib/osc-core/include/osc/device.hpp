@@ -235,6 +235,9 @@ class Device {
   /// last resumed it runs over, whether it is still open or not: a port
   /// may switch its other radios off meanwhile (osc/radios.hpp).
   std::optional<Transport> holder() const;
+  /// The number of that connection, for a port whose numbers say more than
+  /// the transport (e.g. TCP over Ethernet or Wi-Fi).
+  std::optional<ConnId> holder_conn() const;
   /// The connection over `transport` that has been open longest and is not
   /// active: the one to close when a new one finds no room.
   std::optional<ConnId> oldest_inactive(Transport transport) const;
@@ -455,6 +458,7 @@ class Device {
   std::string kept_;
   /// What the connection that began or last resumed the session runs over.
   Transport session_transport_ = Transport::Serial;
+  ConnId session_conn_ = 0;
   /// The last valid HELLO, without its checksum, while it may be sent again.
   std::string hello_line_;
   bool hello_repeatable_ = false;

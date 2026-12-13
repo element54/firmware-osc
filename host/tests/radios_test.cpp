@@ -2,12 +2,15 @@
 //
 // Which radios a port keeps on: those the setting `radios` allows, less
 // those a session on another transport switches off until 30 s after it
-// ends.
+// ends, and Wi-Fi beside an Ethernet cable.
 
 #include "check.hpp"
+#include "osc/ethernet.hpp"
 #include "osc/fakes.hpp"
 #include "osc/radios.hpp"
 
+using osc::Cable;
+using osc::Medium;
 using osc::Radios;
 using osc::RadioPlan;
 using osc::Transport;
@@ -87,4 +90,139 @@ TEST(radios_stay_off_while_a_broken_session_may_be_resumed_back_30_s_after_expir
   CHECK(on.wifi && !on.ble);
   on = plan.update({true, true}, device.holder(), 90 * kSecond);
   CHECK(on.wifi && on.ble);
+}
+
+// --- Ports with Ethernet ---------------------------------------------------
+
+namespace {
+constexpr Radios kBoth{true, true};
+constexpr Cable kNoChip{false, false, false};
+constexpr Cable kUnplugged{true, false, false};
+constexpr Cable kPlugged{true, true, false};
+constexpr Cable kReady{true, true, true};
+}  // namespace
+
+TEST(without_an_ethernet_chip_wifi_does_not_wait_for_a_cable) {
+  RadioPlan plan;
+  const Radios on = plan.update(kBoth, std::optional<Medium>(), 0, kNoChip);
+  CHECK(on.wifi && on.ble);
+}
+
+TEST(ethernet_and_wifi_sessions_are_told_apart) {
+  RadioPlan plan;
+  // Both are TCP for the device.
+  Radios on = plan.update(kBoth, Medium::Ethernet, 0, kNoChip);
+  CHECK(!on.wifi && !on.ble);
+  on = plan.update(kBoth, Medium::Wifi, kSecond, kNoChip);
+  CHECK(on.wifi && !on.ble);
+  on = plan.update(kBoth, Medium::Usb, 2 * kSecond, kNoChip);
+  CHECK(!on.wifi && !on.ble);
+  on = plan.update(kBoth, Medium::Ble, 3 * kSecond, kNoChip);
+  CHECK(!on.wifi && on.ble);
+}
+
+TEST(at_start_wifi_waits_for_a_cable) {
+  RadioPlan plan;
+  const osc::Micros start = kSecond;
+  Radios on = plan.update(kBoth, std::nullopt, start, kUnplugged);
+  CHECK(!on.wifi && on.ble);  // Bluetooth LE does not wait.
+  on = plan.update(kBoth, std::nullopt, start + RadioPlan::kCableWithin - 1, kUnplugged);
+  CHECK(!on.wifi);
+  on = plan.update(kBoth, std::nullopt, start + RadioPlan::kCableWithin, kUnplugged);
+  CHECK(on.wifi);
+}
+
+TEST(a_cable_found_at_start_gets_time_for_an_address) {
+  RadioPlan plan;
+  plan.update(kBoth, std::nullopt, 0, kUnplugged);
+  const osc::Micros up = 3 * kSecond;
+  CHECK(!plan.update(kBoth, std::nullopt, up, kPlugged).wifi);
+  CHECK(!plan.update(kBoth, std::nullopt, up + RadioPlan::kAddressWithin - 1, kPlugged).wifi);
+  // None came: Wi-Fi after all, until one does.
+  CHECK(plan.update(kBoth, std::nullopt, up + RadioPlan::kAddressWithin, kPlugged).wifi);
+  CHECK(plan.update(kBoth, std::nullopt, up + 100 * kSecond, kPlugged).wifi);
+  CHECK(!plan.update(kBoth, std::nullopt, up + 101 * kSecond, kReady).wifi);
+}
+
+TEST(the_address_comes_within_the_time_wifi_waits_for_it) {
+  // The link-local address is claimed within about 9 s once it is tried.
+  CHECK(osc::LinkLocalFallback::kAfter + 9 * kSecond < RadioPlan::kAddressWithin);
+}
+
+TEST(wifi_is_off_while_the_cable_has_an_address_and_back_soon_after) {
+  RadioPlan plan;
+  plan.update(kBoth, std::nullopt, 0, kUnplugged);
+  Radios on = plan.update(kBoth, std::nullopt, 10 * kSecond, kUnplugged);
+  CHECK(on.wifi);
+  on = plan.update(kBoth, std::nullopt, 20 * kSecond, kPlugged);
+  CHECK(on.wifi);  // Still needed: no address yet.
+  on = plan.update(kBoth, std::nullopt, 22 * kSecond, kReady);
+  CHECK(!on.wifi && on.ble);
+  on = plan.update(kBoth, std::nullopt, 500 * kSecond, kReady);
+  CHECK(!on.wifi);
+  const osc::Micros pulled = 600 * kSecond;
+  CHECK(!plan.update(kBoth, std::nullopt, pulled, kUnplugged).wifi);
+  CHECK(!plan.update(kBoth, std::nullopt, pulled + RadioPlan::kCableWithin - 1, kUnplugged).wifi);
+  CHECK(plan.update(kBoth, std::nullopt, pulled + RadioPlan::kCableWithin, kUnplugged).wifi);
+}
+
+TEST(a_cable_back_at_once_keeps_wifi_off) {
+  RadioPlan plan;
+  plan.update(kBoth, std::nullopt, 0, kReady);
+  plan.update(kBoth, std::nullopt, 100 * kSecond, kUnplugged);
+  plan.update(kBoth, std::nullopt, 103 * kSecond, kPlugged);
+  CHECK(!plan.update(kBoth, std::nullopt, 110 * kSecond, kPlugged).wifi);
+  CHECK(!plan.update(kBoth, std::nullopt, 112 * kSecond, kReady).wifi);
+}
+
+TEST(wifi_comes_back_when_the_address_is_lost_with_the_cable_in) {
+  RadioPlan plan;
+  plan.update(kBoth, std::nullopt, 0, kReady);
+  const osc::Micros lost = 1000 * kSecond;
+  CHECK(!plan.update(kBoth, std::nullopt, lost, kPlugged).wifi);
+  CHECK(!plan.update(kBoth, std::nullopt, lost + RadioPlan::kCableWithin - 1, kPlugged).wifi);
+  CHECK(plan.update(kBoth, std::nullopt, lost + RadioPlan::kCableWithin, kPlugged).wifi);
+}
+
+TEST(a_session_over_wifi_keeps_it_on_beside_the_cable_until_it_ends) {
+  RadioPlan plan;
+  plan.update(kBoth, std::nullopt, 0, kUnplugged);
+  CHECK(plan.update(kBoth, std::nullopt, 10 * kSecond, kUnplugged).wifi);
+  CHECK(plan.update(kBoth, Medium::Wifi, 20 * kSecond, kUnplugged).wifi);
+  CHECK(plan.update(kBoth, Medium::Wifi, 30 * kSecond, kReady).wifi);
+  CHECK(plan.update(kBoth, Medium::Wifi, 3000 * kSecond, kReady).wifi);
+  // The answer to BYE goes out first; then off, with no 30 s of waiting.
+  const osc::Micros ended = 3000 * kSecond;
+  CHECK(plan.update(kBoth, std::nullopt, ended + 1, kReady).wifi);
+  CHECK(plan.update(kBoth, std::nullopt, ended + RadioPlan::kWifiLinger - 1, kReady).wifi);
+  CHECK(!plan.update(kBoth, std::nullopt, ended + RadioPlan::kWifiLinger, kReady).wifi);
+}
+
+TEST(a_wifi_session_resumed_over_the_cable_switches_wifi_off) {
+  RadioPlan plan;
+  plan.update(kBoth, std::nullopt, 0, kUnplugged);
+  plan.update(kBoth, std::nullopt, 10 * kSecond, kUnplugged);
+  CHECK(plan.update(kBoth, Medium::Wifi, 20 * kSecond, kReady).wifi);
+  const Radios on = plan.update(kBoth, Medium::Ethernet, 21 * kSecond, kReady);
+  CHECK(!on.wifi && !on.ble);
+}
+
+TEST(an_ethernet_session_keeps_the_radios_off_after_the_cable_is_pulled) {
+  // As over USB: its host may resume it until it expires; 30 s later they
+  // are back.
+  RadioPlan plan;
+  plan.update(kBoth, Medium::Ethernet, 0, kReady);
+  Radios on = plan.update(kBoth, Medium::Ethernet, 50 * kSecond, kUnplugged);
+  CHECK(!on.wifi && !on.ble);
+  on = plan.update(kBoth, std::nullopt, 60 * kSecond, kUnplugged);
+  CHECK(!on.wifi && !on.ble);
+  on = plan.update(kBoth, std::nullopt, 90 * kSecond, kUnplugged);
+  CHECK(on.wifi && on.ble);
+}
+
+TEST(the_cable_never_switches_on_a_radio_not_allowed) {
+  RadioPlan plan;
+  plan.update({false, false}, std::nullopt, 0, kUnplugged);
+  const Radios on = plan.update({false, false}, std::nullopt, 100 * kSecond, kUnplugged);
+  CHECK(!on.wifi && !on.ble);
 }

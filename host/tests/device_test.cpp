@@ -202,6 +202,7 @@ TEST(only_a_resume_moves_the_session_to_another_connection) {
   device.opened(3, Transport::Ble, bench.now);
   CHECK(!device.active().has_value());
   CHECK(!device.holder().has_value());
+  CHECK(!device.holder_conn().has_value());
   // Anything but HELLO and INFO is dropped while not active.
   CHECK(bench.say(2, "PING").empty());
   CHECK_EQ(bench.say(2, "INFO").size(), std::size_t(1));
@@ -214,6 +215,7 @@ TEST(only_a_resume_moves_the_session_to_another_connection) {
   // A resume over serial moves the session: the TCP connection is ended.
   id = session_of(bench.ask(1, "HELLO 1 resume=" + id));
   CHECK(device.holder() == Transport::Serial);
+  CHECK(device.holder_conn() == ConnId{1});
   CHECK(device.take_ended() == std::vector<ConnId>{2});
   CHECK(bench.say(2, "INFO").empty());  // Gone for the device.
   // A resume over Bluetooth LE: the serial link stays open, not active.
@@ -237,11 +239,14 @@ TEST(the_holder_outlives_a_broken_connection_until_the_session_ends) {
   CHECK(!device.active().has_value());
   CHECK(device.held());
   CHECK(device.holder() == Transport::Tcp);
+  // Its number too, so that a port can tell what the session ran over.
+  CHECK(device.holder_conn() == ConnId{1});
   device.poll(bench.now + osc::Device::kSessionFor - 1);
   CHECK(device.holder() == Transport::Tcp);
   device.poll(bench.now + osc::Device::kSessionFor);
   CHECK(!device.held());
   CHECK(!device.holder().has_value());
+  CHECK(!device.holder_conn().has_value());
 }
 
 TEST(the_oldest_inactive_connection_makes_room) {
