@@ -17,6 +17,7 @@
 #include "check.hpp"
 #include "osc/device.hpp"
 #include "osc/fakes.hpp"
+#include "text.hpp"
 
 using osc::Level;
 using osc::Micros;
@@ -252,10 +253,8 @@ class Player {
       if (!device_ || !device_->change(changes, now_)) return fail("the device refused @change");
       collect();
     } else if (what == "nonce") {
-      std::vector<uint8_t> bytes;
-      for (std::size_t i = 0; i + 1 < w[1].size(); i += 2) {
-        bytes.push_back(static_cast<uint8_t>(std::stoul(w[1].substr(i, 2), nullptr, 16)));
-      }
+      std::vector<uint8_t> bytes(w[1].size() / 2);
+      if (!osc::text::parse_hex(w[1], bytes.data(), bytes.size())) return fail("@nonce not hex");
       hardware_.nonces.push_back(bytes);
     } else if (what == "level") {
       // As if it changed at the clock's time: an edge for a configured

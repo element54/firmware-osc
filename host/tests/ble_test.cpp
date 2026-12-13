@@ -10,17 +10,12 @@
 
 #include "check.hpp"
 #include "osc/ble.hpp"
+#include "text.hpp"
 
 namespace {
 
 std::string hex(const osc::ble::Uuid& uuid) {
-  static const char* digits = "0123456789abcdef";
-  std::string text;
-  for (uint8_t byte : uuid) {
-    text += digits[byte >> 4];
-    text += digits[byte & 15];
-  }
-  return text;
+  return osc::text::hex(uuid.data(), uuid.size());
 }
 
 constexpr osc::Micros kSecond = 1'000'000;
@@ -38,11 +33,11 @@ TEST(ble_uuids_are_those_of_the_specification) {
 TEST(ble_uuid_is_read_in_the_order_written) {
   osc::ble::Uuid uuid{};
   CHECK(osc::ble::parse_uuid(osc::ble::kService, uuid));
-  CHECK_EQ(hex(uuid), std::string("e851b854500b458eb8c2f2f49bc8574d"));
+  CHECK_EQ(hex(uuid), std::string("E851B854500B458EB8C2F2F49BC8574D"));
   CHECK_EQ(uuid[0], 0xe8);
   CHECK_EQ(uuid[15], 0x4d);
   CHECK(osc::ble::parse_uuid("C8FB700F-9B9B-4979-A065-A26059653A9D", uuid));
-  CHECK_EQ(hex(uuid), std::string("c8fb700f9b9b4979a065a26059653a9d"));
+  CHECK_EQ(hex(uuid), std::string("C8FB700F9B9B4979A065A26059653A9D"));
 }
 
 TEST(ble_uuid_refuses_what_is_not_one) {

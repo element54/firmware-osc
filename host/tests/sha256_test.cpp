@@ -11,17 +11,12 @@
 
 #include "check.hpp"
 #include "osc/sha256.hpp"
+#include "text.hpp"
 
 namespace {
 
 std::string hex(const osc::Digest& digest) {
-  static const char kHex[] = "0123456789abcdef";
-  std::string text;
-  for (uint8_t byte : digest) {
-    text.push_back(kHex[byte >> 4]);
-    text.push_back(kHex[byte & 0xF]);
-  }
-  return text;
+  return osc::text::hex(digest.data(), digest.size());
 }
 
 std::string hmac(const std::string& key, const std::string& data) {
@@ -34,35 +29,35 @@ std::string hmac(const std::string& key, const std::string& data) {
 
 TEST(sha256_matches_the_standard_examples) {
   CHECK_EQ(hex(osc::Sha256::of("")),
-           std::string("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"));
+           std::string("E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855"));
   CHECK_EQ(hex(osc::Sha256::of("abc")),
-           std::string("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"));
+           std::string("BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD"));
   CHECK_EQ(hex(osc::Sha256::of("abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
-           std::string("248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1"));
+           std::string("248D6A61D20638B8E5C026930C3E6039A33CE45964FF2167F6ECEDD419DB06C1"));
   // A million times "a", added in pieces that do not fit the blocks.
   osc::Sha256 sha;
   const std::string piece(1000, 'a');
   for (int i = 0; i < 1000; ++i) sha.add(piece);
   CHECK_EQ(hex(sha.finish()),
-           std::string("cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0"));
+           std::string("CDC76E5C9914FB9281A1C7E284D73E67F1809A48A497200E046D39CCC7112CD0"));
 }
 
 TEST(sha256_of_a_configuration_is_its_cfg) {
   // Section 4.3: the first 16 hex digits of the canonical form's SHA-256.
   const std::string form = "IN 4 pull=up debounce=500\nIN 46 debounce=20000\nOUT 5 init=H safe=L\n";
-  CHECK_EQ(hex(osc::Sha256::of(form)).substr(0, 16), std::string("024a23feb0af9c01"));
+  CHECK_EQ(hex(osc::Sha256::of(form)).substr(0, 16), std::string("024A23FEB0AF9C01"));
 }
 
 TEST(hmac_sha256_matches_rfc_4231) {
   CHECK_EQ(hmac(std::string(20, '\x0b'), "Hi There"),
-           std::string("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"));
+           std::string("B0344C61D8DB38535CA8AFCEAF0BF12B881DC200C9833DA726E9376C2E32CFF7"));
   CHECK_EQ(hmac("Jefe", "what do ya want for nothing?"),
-           std::string("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"));
+           std::string("5BDCC146BF60754E6A042426089575C75A003F089D2739839DEC58B964EC3843"));
   CHECK_EQ(hmac(std::string(20, '\xaa'), std::string(50, '\xdd')),
-           std::string("773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe"));
+           std::string("773EA91E36800E46854DB8EBD09181A72959098B3EF8C122D9635514CED565FE"));
   // A key longer than a block is hashed first.
   CHECK_EQ(hmac(std::string(131, '\xaa'), "Test Using Larger Than Block-Size Key - Hash Key First"),
-           std::string("60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"));
+           std::string("60E431591EE0B67F0D8A26AACBF5B77F8E0BC6213728C5140546040F0EE37F54"));
 }
 
 TEST(digests_compare_equal_only_when_equal) {
@@ -78,10 +73,8 @@ TEST(sha256_and_hmac_match_random_data_checked_elsewhere) {
   std::ifstream in(std::string(OSRP_TEST_DATA) + "/sha256.txt");
   CHECK(in.good());
   auto bytes = [](const std::string& hex) {
-    std::vector<uint8_t> out;
-    for (std::size_t i = 0; i + 1 < hex.size(); i += 2) {
-      out.push_back(static_cast<uint8_t>(std::stoul(hex.substr(i, 2), nullptr, 16)));
-    }
+    std::vector<uint8_t> out(hex.size() / 2);
+    CHECK(osc::text::parse_hex(hex, out.data(), out.size()));
     return out;
   };
   int cases = 0;
@@ -107,8 +100,8 @@ TEST(sha256_and_hmac_match_random_data_checked_elsewhere) {
         sha.add(data.data() + i, n);
         mac.add(data.data() + i, n);
       }
-      CHECK_EQ(hex(sha.finish()), columns[2]);
-      CHECK_EQ(hex(mac.finish()), columns[3]);
+      CHECK_EQ(hex(sha.finish()), osc::text::upper(columns[2]));
+      CHECK_EQ(hex(mac.finish()), osc::text::upper(columns[3]));
     }
     ++cases;
   }

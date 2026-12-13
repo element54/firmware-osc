@@ -47,6 +47,7 @@ bool key_value(std::string_view field, std::string_view& key, std::string_view& 
 
 namespace {
 const char kHex[] = "0123456789ABCDEF";
+}  // namespace
 
 int hex_digit(char c) {
   if (c >= '0' && c <= '9') return c - '0';
@@ -54,7 +55,6 @@ int hex_digit(char c) {
   if (c >= 'a' && c <= 'f') return c - 'a' + 10;
   return -1;
 }
-}  // namespace
 
 std::string hex(const uint8_t* bytes, std::size_t size) {
   std::string result;

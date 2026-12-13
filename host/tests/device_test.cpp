@@ -12,6 +12,7 @@
 #include "osc/device.hpp"
 #include "osc/fakes.hpp"
 #include "osc/sha256.hpp"
+#include "text.hpp"
 
 using osc::ConnId;
 using osc::Micros;
@@ -116,21 +117,14 @@ struct Bench {
     uint8_t key[32];
     for (int i = 0; i < 32; ++i) key[i] = static_cast<uint8_t>(i);
     osc::HmacSha256 mac(key, sizeof key);
-    for (std::size_t i = 0; i < nonce_hex.size(); i += 2) {
-      const auto byte = static_cast<uint8_t>(std::stoul(nonce_hex.substr(i, 2), nullptr, 16));
-      mac.add(&byte, 1);
-    }
+    std::vector<uint8_t> nonce(nonce_hex.size() / 2);
+    osc::text::parse_hex(nonce_hex, nonce.data(), nonce.size());
+    mac.add(nonce.data(), nonce.size());
     mac.add(kUid);
     mac.add("\n");
     mac.add(action);
     const osc::Digest digest = mac.finish();
-    static const char kHex[] = "0123456789ABCDEF";
-    std::string text;
-    for (uint8_t b : digest) {
-      text.push_back(kHex[b >> 4]);
-      text.push_back(kHex[b & 15]);
-    }
-    return text;
+    return osc::text::hex(digest.data(), digest.size());
   }
 
   /// Sets the key 00…1F over `conn` (a serial link) and asks for a nonce.
@@ -742,12 +736,7 @@ TEST(a_large_image_is_checked_in_steps_with_ticks_between) {
   osc::Sha256 sha;
   sha.add(image.data(), image.size());
   const osc::Digest digest = sha.finish();
-  static const char kHex[] = "0123456789ABCDEF";
-  std::string hex;
-  for (uint8_t b : digest) {
-    hex.push_back(kHex[b >> 4]);
-    hex.push_back(kHex[b & 15]);
-  }
+  const std::string hex = osc::text::hex(digest.data(), digest.size());
   const std::string nonce = bench.nonce(1);
   CHECK_EQ(bench.ask(1, "UPDATE BEGIN size=65536 sha256=" + hex + " proof=" +
                             bench.proof(nonce, "UPDATE " + hex + "\n")),

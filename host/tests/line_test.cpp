@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "check.hpp"
+#include "text.hpp"
 #include "osc/line.hpp"
 
 namespace {
@@ -33,13 +34,6 @@ std::vector<std::vector<std::string>> rows(const std::string& file) {
   return result;
 }
 
-std::string hex4(uint16_t value) {
-  static const char kHex[] = "0123456789ABCDEF";
-  std::string text;
-  for (int shift = 12; shift >= 0; shift -= 4) text.push_back(kHex[(value >> shift) & 0xF]);
-  return text;
-}
-
 const char kKinds[] = {'C', 'R', 'E', 'A', 'N', 'T', 'L'};
 
 }  // namespace
@@ -49,7 +43,7 @@ TEST(crc_matches_the_vectors) {
   CHECK(all.size() >= 5);
   for (const auto& row : all) {
     const std::string text = row.size() > 1 ? row[1] : "";
-    CHECK_EQ(hex4(osc::crc16(text)), row[0]);
+    CHECK_EQ(osc::text::hex(osc::crc16(text), 4), row[0]);
   }
 }
 

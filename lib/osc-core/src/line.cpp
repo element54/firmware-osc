@@ -2,6 +2,10 @@
 
 #include "osc/line.hpp"
 
+#include <algorithm>
+
+#include "text.hpp"
+
 namespace osc {
 
 const char* error_code(LineError error) {
@@ -31,12 +35,6 @@ uint16_t crc16(std::string_view bytes, uint16_t crc) {
 }
 
 namespace {
-
-int hex_value(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return c - 'a' + 10;
-}
 
 /// Printable ASCII but space.
 bool is_graphic(char c) {
@@ -139,12 +137,12 @@ LineError Line::parse(std::string_view text, Line& line) {
   const bool has_checksum = checksum_at != std::string_view::npos;
   if (has_checksum) {
     // Four upper-case hex digits, no more, no fewer.
-    if (checksum.size() != 4) return LineError::BadCrc;
-    uint16_t given = 0;
-    for (char c : checksum) {
-      if (!is_upper_hex(c)) return LineError::BadCrc;
-      given = static_cast<uint16_t>(given << 4 | hex_value(c));
+    uint8_t crc[2];
+    if (!std::all_of(checksum.begin(), checksum.end(), is_upper_hex) ||
+        !text::parse_hex(checksum, crc, sizeof crc)) {
+      return LineError::BadCrc;
     }
+    const auto given = static_cast<uint16_t>(crc[0] << 8 | crc[1]);
     if (crc16(text.substr(0, checksum_at)) != given) return LineError::BadCrc;
   }
   if (fields.empty() || quoted[0] || fields[0].empty()) return LineError::BadKind;
@@ -233,10 +231,7 @@ std::string Line::encode() const {
     const bool force = i < quoted.size() && quoted[i];
     text += force ? quote_always(fields[i]) : quote(fields[i]);
   }
-  static const char kHex[] = "0123456789ABCDEF";
-  const uint16_t crc = crc16(text);
-  text += " *";
-  for (int shift = 12; shift >= 0; shift -= 4) text.push_back(kHex[(crc >> shift) & 0xF]);
+  text += " *" + text::hex(crc16(text), 4);
   return text;
 }
 
