@@ -19,11 +19,27 @@ jobs:
       - name: Test the OSC core against the test vectors
         run: ctest --test-dir build/osc-host --output-on-failure
 
-  firmware-esp32c3:
-    name: Firmware (ESP32-C3)
+  firmware-esp32:
+    name: Firmware (${{ matrix.name }})
     runs-on: ubuntu-24.04
     # Espressif's own image: ESP-IDF and its tools, nothing to install.
     container: espressif/idf:v6.1.1
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: ESP32-C3
+            artifact: osc-esp32c3
+            target: esp32c3
+            defaults: sdkconfig.defaults
+          - name: ESP32-S3
+            artifact: osc-esp32s3
+            target: esp32s3
+            defaults: sdkconfig.defaults
+          - name: Waveshare ESP32-S3-ETH-8DI-8RO
+            artifact: osc-waveshare-eth-8di-8ro
+            target: esp32s3
+            defaults: sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults
     steps:
       - uses: actions/checkout@v7
         with:
@@ -33,10 +49,10 @@ jobs:
         shell: bash
         run: |
           . "$IDF_PATH/export.sh"
-          idf.py set-target esp32c3 build
+          idf.py -D SDKCONFIG_DEFAULTS="${{ matrix.defaults }}" set-target ${{ matrix.target }} build
       - uses: actions/upload-artifact@v7
         with:
-          name: osc-esp32c3
+          name: ${{ matrix.artifact }}
           path: |
             ports/espressif/esp32/build/osc.bin
             ports/espressif/esp32/build/bootloader/bootloader.bin
@@ -44,58 +60,43 @@ jobs:
             ports/espressif/esp32/build/ota_data_initial.bin
             ports/espressif/esp32/build/flash_args
 
-  firmware-esp32s3:
-    name: Firmware (ESP32-S3)
+  firmware-platformio:
+    name: Firmware (${{ matrix.name }})
     runs-on: ubuntu-24.04
-    container: espressif/idf:v6.1.1
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - name: Build the firmware
-        working-directory: ports/espressif/esp32
-        shell: bash
-        run: |
-          . "$IDF_PATH/export.sh"
-          idf.py set-target esp32s3 build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: osc-esp32s3
-          path: |
-            ports/espressif/esp32/build/osc.bin
-            ports/espressif/esp32/build/bootloader/bootloader.bin
-            ports/espressif/esp32/build/partition_table/partition-table.bin
-            ports/espressif/esp32/build/ota_data_initial.bin
-            ports/espressif/esp32/build/flash_args
-
-  firmware-waveshare-eth-8di-8ro:
-    name: Firmware (Waveshare ESP32-S3-ETH-8DI-8RO)
-    runs-on: ubuntu-24.04
-    container: espressif/idf:v6.1.1
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - name: Build the firmware
-        working-directory: ports/espressif/esp32
-        shell: bash
-        run: |
-          . "$IDF_PATH/export.sh"
-          idf.py -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults" \
-            set-target esp32s3 build
-      - uses: actions/upload-artifact@v7
-        with:
-          name: osc-waveshare-eth-8di-8ro
-          path: |
-            ports/espressif/esp32/build/osc.bin
-            ports/espressif/esp32/build/bootloader/bootloader.bin
-            ports/espressif/esp32/build/partition_table/partition-table.bin
-            ports/espressif/esp32/build/ota_data_initial.bin
-            ports/espressif/esp32/build/flash_args
-
-  firmware-arduino-due:
-    name: Firmware (Arduino Due)
-    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Arduino Due
+            port: ports/arduino/due
+            env: due
+            artifact: osc-arduino-due
+            files: |
+              ports/arduino/due/.pio/build/due/firmware.bin
+          - name: Arduino Due, update build
+            port: ports/arduino/due
+            env: due_update
+            artifact: osc-arduino-due-update
+            files: |
+              ports/arduino/due/.pio/build/due_update/firmware.bin
+          - name: Raspberry Pi Pico 2
+            port: ports/raspberrypi/pico2
+            env: pico2
+            artifact: osc-pico2
+            files: |
+              ports/raspberrypi/pico2/.pio/build/pico2/firmware.uf2
+              ports/raspberrypi/pico2/.pio/build/pico2/firmware.bin
+              ports/raspberrypi/pico2/.pio/build/pico2/install.uf2
+              ports/raspberrypi/pico2/.pio/build/pico2/update.bin
+          - name: Raspberry Pi Pico 2 W
+            port: ports/raspberrypi/pico2
+            env: pico2w
+            artifact: osc-pico2w
+            files: |
+              ports/raspberrypi/pico2/.pio/build/pico2w/firmware.uf2
+              ports/raspberrypi/pico2/.pio/build/pico2w/firmware.bin
+              ports/raspberrypi/pico2/.pio/build/pico2w/install.uf2
+              ports/raspberrypi/pico2/.pio/build/pico2w/update.bin
     steps:
       - uses: actions/checkout@v7
         with:
@@ -106,61 +107,9 @@ jobs:
       - name: Install PlatformIO
         run: pip install "platformio>=6.1,<7"
       - name: Build the firmware
-        working-directory: ports/arduino/due
-        run: pio run -e due -e due_update
+        working-directory: ${{ matrix.port }}
+        run: pio run -e ${{ matrix.env }}
       - uses: actions/upload-artifact@v7
         with:
-          name: osc-arduino-due
-          path: ports/arduino/due/.pio/build/due/firmware.bin
-      - uses: actions/upload-artifact@v7
-        with:
-          name: osc-arduino-due-update
-          path: ports/arduino/due/.pio/build/due_update/firmware.bin
-
-  firmware-pico2:
-    name: Firmware (Raspberry Pi Pico 2)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - name: Install PlatformIO
-        run: pip install "platformio>=6.1,<7"
-      - name: Build the firmware
-        working-directory: ports/raspberrypi/pico2
-        run: pio run -e pico2
-      - uses: actions/upload-artifact@v7
-        with:
-          name: osc-pico2
-          path: |
-            ports/raspberrypi/pico2/.pio/build/pico2/firmware.uf2
-            ports/raspberrypi/pico2/.pio/build/pico2/firmware.bin
-            ports/raspberrypi/pico2/.pio/build/pico2/install.uf2
-            ports/raspberrypi/pico2/.pio/build/pico2/update.bin
-
-  firmware-pico2w:
-    name: Firmware (Raspberry Pi Pico 2 W)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          submodules: true
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.13"
-      - name: Install PlatformIO
-        run: pip install "platformio>=6.1,<7"
-      - name: Build the firmware
-        working-directory: ports/raspberrypi/pico2
-        run: pio run -e pico2w
-      - uses: actions/upload-artifact@v7
-        with:
-          name: osc-pico2w
-          path: |
-            ports/raspberrypi/pico2/.pio/build/pico2w/firmware.uf2
-            ports/raspberrypi/pico2/.pio/build/pico2w/firmware.bin
-            ports/raspberrypi/pico2/.pio/build/pico2w/install.uf2
-            ports/raspberrypi/pico2/.pio/build/pico2w/update.bin
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
