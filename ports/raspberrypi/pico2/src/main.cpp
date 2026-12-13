@@ -171,7 +171,6 @@ struct Core {
   void begin() {
     device.begin(now());
 #if OSC_WIFI
-    move_old_network();
     allowed = osc::allowed_radios(*device.setting(osc::kRadios));
     follow_plan();
     RadioStart start;
@@ -220,28 +219,6 @@ struct Core {
   }
 
 #if OSC_WIFI
-  /// Firmware before the settings kept the Wi-Fi network in sectors 3
-  /// ("ssid") and 4 ("password") of the reserved area, where `settings`
-  /// and `key` are now. The key is always 64 hex digits, a password from
-  /// the old setup page at most 63 bytes: such a value there is the old
-  /// network, moved into the settings once, and the board restarts with
-  /// it. (The settings, unlike an old SSID, always end with a line end.)
-  void move_old_network() {
-    std::string password;
-    if (!storage.load("key", password) || password.size() == 64) return;
-    std::string ssid;
-    const bool old_ssid =
-        storage.load("settings", ssid) && ssid.find('\n') == std::string::npos;
-    bool moved = false;
-    if (old_ssid && !ssid.empty() &&
-        osc::refuse_radio_settings({{osc::kWifiPassword, password}}).empty()) {
-      moved = device.change({{osc::kWifiSsid, ssid}, {osc::kWifiPassword, password}}, now());
-    }
-    if (old_ssid && !moved) storage.erase("settings");
-    storage.erase("key");
-    if (moved) reboot();
-  }
-
   /// What core 0 asked for the setup page or the BOOTSEL button.
   bool carry_out(Action action, const std::string& ssid, const std::string& password) {
     switch (action) {

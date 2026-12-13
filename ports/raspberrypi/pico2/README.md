@@ -62,10 +62,7 @@ The configuration, name, settings and key live in a 32 KB area of flash
 outside both partitions; flashing new firmware, by update, upload or UF2
 file, leaves them (and the Bluetooth bonds) alone. Its eight 4 KB sectors:
 0 the name, 1–2 the configuration, 3 the settings, 4 the key, 5–6 the
-Bluetooth bonds (Pico 2 W), 7 free. Firmware before the settings kept the
-Wi-Fi network in sectors 3 and 4: the Pico 2 W moves it into the settings
-at its first start and restarts once; a password of 1 to 7 characters,
-which a network cannot have, is dropped, and the setup access point opens.
+Bluetooth bonds (Pico 2 W), 7 free.
 
 ## Firmware update
 

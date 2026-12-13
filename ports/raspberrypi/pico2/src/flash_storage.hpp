@@ -35,9 +35,6 @@
 // | 4 | `key` |
 // | 5–6 | BTstack's bonds (Pico 2 W, ble/bond_flash.cpp) |
 // | 7 | free |
-//
-// Firmware before the settings kept the Wi-Fi network in sectors 3 and 4;
-// the Pico 2 W moves it into the settings once (main.cpp).
 
 #pragma once
 
