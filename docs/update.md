@@ -147,9 +147,7 @@ python -m esptool --chip esp32c3 write-flash @flash_args   # or esp32s3
 ```
 
 Do not erase the flash (`erase-flash`): the NVS partition keeps its offset
-and size, so the settings, the key and the Bluetooth bonds stay. A build
-folder from before updates keeps its old `sdkconfig` (single app, no
-rollback); the build then stops with an error: delete `sdkconfig` (`idf.py fullclean` keeps it) and build again. The app
+and size, so the settings, the key and the Bluetooth bonds stay. The app
 starts in `ota_0`, where the old one was. A controller whose partition
 table was not flashed has no second slot and offers no `update`.
 

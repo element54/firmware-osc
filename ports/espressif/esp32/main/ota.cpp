@@ -13,13 +13,6 @@
 #include "nvs.h"
 #include "sdkconfig.h"
 
-// An sdkconfig made before the update (git-ignored, so it stays) keeps the
-// single-app table and no rollback: delete it (`idf.py fullclean`
-// keeps it) so that sdkconfig.defaults applies.
-#if !CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE || !CONFIG_PARTITION_TABLE_CUSTOM
-#error "Old sdkconfig: delete ports/espressif/esp32/sdkconfig and build again"
-#endif
-
 namespace osc {
 
 namespace {

@@ -28,10 +28,6 @@ controller with firmware from before updates needs this once by cable;
 after that a host updates it over OSRP
 ([firmware update](../../../docs/update.md)).
 
-An `sdkconfig` left from a build before updates (it is not checked in, so
-`git pull` keeps it) still has the single-app table and no rollback, and
-the build stops with an error saying so: delete `sdkconfig` (`idf.py fullclean` keeps it) once so that `sdkconfig.defaults` applies.
-
 Changing the chip means a new `set-target` (it starts the build afresh).
 CI builds both in Espressif's `espressif/idf` image and keeps the binaries as
 an artifact.

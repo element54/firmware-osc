@@ -41,7 +41,7 @@ namespace osc {
 /// (CONFIG_BT_NIMBLE_MAX_CONNECTIONS), to make room with.
 constexpr int kBleLinks = 2;
 static_assert(CONFIG_BT_NIMBLE_MAX_CONNECTIONS == kBleLinks + 1,
-              "an old sdkconfig: delete it (sdkconfig.defaults asks for 3 links)");
+              "sdkconfig differs from sdkconfig.defaults, which asks for 3 links");
 
 void start_ble(const osc::Identity& identity, const std::string& name);
 
