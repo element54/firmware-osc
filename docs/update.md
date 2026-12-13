@@ -171,10 +171,7 @@ partitions and its boot ROM's "try before you buy":
   `install.uf2` do not. `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
   flag, one whose image mark is missing or names another board (`pico2`
   and `pico2w` are not interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
-  images up to 2024 KB. Firmware from before the image mark with
-  version (whose mark ends in `01`) refuses every `update.bin` of today
-  for want of its old mark: flash such a board once over USB or BOOTSEL
-  (below, flashing by hand).
+  images up to 2024 KB.
 - The image goes into the partition the firmware does not run from.
   `UPDATE BEGIN` erases that partition's first sector; each further
   sector is erased when its first block comes (up to 0.4 s for that

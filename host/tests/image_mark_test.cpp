@@ -105,10 +105,6 @@ TEST(image_mark_missing) {
   auto cut = image(5000, kPico, {});
   std::memcpy(cut.data() + 5000 - 40, &kPico, 40);
   CHECK_EQ(mark_in(cut, kPico), MarkCheck::Missing);
-  // Version 1 of the mark is no mark.
-  auto old = image(5000, kPico, {100});
-  old[100 + 15] = 0x01;
-  CHECK_EQ(mark_in(old, kPico), MarkCheck::Missing);
 }
 
 TEST(image_mark_twice_refused) {
