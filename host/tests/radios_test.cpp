@@ -145,8 +145,10 @@ TEST(a_cable_found_at_start_gets_time_for_an_address) {
 }
 
 TEST(the_address_comes_within_the_time_wifi_waits_for_it) {
-  // The link-local address is claimed within about 9 s once it is tried.
-  CHECK(osc::LinkLocalFallback::kAfter + 9 * kSecond < RadioPlan::kAddressWithin);
+  // The link-local one, if nobody has it already, with a second to spare.
+  using osc::LinkLocalFallback;
+  CHECK(LinkLocalFallback::kAfter + LinkLocalFallback::kProbes * LinkLocalFallback::kProbeEvery +
+            kSecond < RadioPlan::kAddressWithin);
 }
 
 TEST(wifi_is_off_while_the_cable_has_an_address_and_back_soon_after) {

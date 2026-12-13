@@ -2,6 +2,9 @@
 
 #include "osc/ethernet.hpp"
 
+#include <algorithm>
+#include <iterator>
+
 #include "text.hpp"
 
 namespace osc {
@@ -108,19 +111,33 @@ uint32_t link_local_address(const uint8_t (&mac)[6], uint32_t attempt) {
   return 0xA9FE0100u + hash % (254u * 256u);
 }
 
-bool LinkLocalFallback::update(bool link, uint32_t address, Micros now) {
+LinkLocalFallback::LinkLocalFallback(const uint8_t (&mac)[6]) {
+  std::copy(std::begin(mac), std::end(mac), std::begin(mac_));
+}
+
+LinkLocalFallback::Step LinkLocalFallback::update(bool link, uint32_t address, bool answered,
+                                                  Micros now) {
+  const Step nothing{Step::Kind::None, 0};
   if (!link || address != 0) {
     waiting_ = false;
-    begun_ = false;
-    return false;
+    probes_ = 0;
+    return nothing;
   }
   if (!waiting_) {
     waiting_ = true;
     since_ = now;
   }
-  if (begun_ || now - since_ < kAfter) return false;
-  begun_ = true;
-  return true;
+  if (now - since_ < kAfter) return nothing;
+  if (probes_ > 0 && answered) {
+    ++attempt_;
+    probes_ = 0;
+  }
+  const uint32_t chosen = link_local_address(mac_, attempt_);
+  if (probes_ > 0 && now - probed_at_ < kProbeEvery) return nothing;
+  if (probes_ == kProbes) return {Step::Kind::Take, chosen};
+  ++probes_;
+  probed_at_ = now;
+  return {Step::Kind::Probe, chosen};
 }
 
 }  // namespace osc

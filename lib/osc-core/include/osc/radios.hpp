@@ -65,7 +65,7 @@ class RadioPlan {
  public:
   static constexpr Micros kBackAfter = 30'000'000;
   static constexpr Micros kCableWithin = 5'000'000;
-  static constexpr Micros kAddressWithin = 20'000'000;
+  static constexpr Micros kAddressWithin = 12'000'000;
   static constexpr Micros kWifiLinger = 1'000'000;
 
   /// The radios to have on now, of those `allowed`, while `holder`

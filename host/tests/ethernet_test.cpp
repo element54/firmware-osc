@@ -168,30 +168,75 @@ TEST(link_local_addresses_lie_in_the_range_hosts_may_choose) {
   CHECK(osc::link_local_address(mac, 0) != osc::link_local_address(other, 0));
 }
 
-TEST(a_link_local_address_is_tried_once_dhcp_gave_none) {
-  osc::LinkLocalFallback fallback;
-  const osc::Micros after = osc::LinkLocalFallback::kAfter;
-  CHECK(!fallback.update(false, 0, 0));
-  CHECK(!fallback.update(false, 0, 100 * kSecond));  // No cable.
+namespace {
+using Fallback = osc::LinkLocalFallback;
+using Kind = Fallback::Step::Kind;
+constexpr uint8_t kMac[6] = {0x7C, 0x1F, 0x0A, 0x93, 0xD2, 0xE4};
+}  // namespace
+
+TEST(a_link_local_address_is_probed_and_taken_once_dhcp_gave_none) {
+  Fallback fallback(kMac);
+  const uint32_t first = osc::link_local_address(kMac, 0);
+  CHECK(fallback.update(false, 0, false, 0).kind == Kind::None);
+  // No cable, however long.
+  CHECK(fallback.update(false, 0, false, 100 * kSecond).kind == Kind::None);
   const osc::Micros up = 200 * kSecond;
-  CHECK(!fallback.update(true, 0, up));
-  CHECK(!fallback.update(true, 0, up + after - 1));
-  CHECK(fallback.update(true, 0, up + after));
-  CHECK(!fallback.update(true, 0, up + after + 1));  // Once.
-  CHECK(!fallback.update(true, ip(169, 254, 7, 7), up + after + 8 * kSecond));
-  // A DHCP server appeared, and its lease ran out later: tried again.
-  const osc::Micros lost = up + 1000 * kSecond;
-  CHECK(!fallback.update(true, ip(192, 168, 1, 50), lost - 1));
-  CHECK(!fallback.update(true, 0, lost));
-  CHECK(fallback.update(true, 0, lost + after));
+  CHECK(fallback.update(true, 0, false, up).kind == Kind::None);
+  osc::Micros at = up + Fallback::kAfter;
+  CHECK(fallback.update(true, 0, false, at - 1).kind == Kind::None);
+  for (int i = 0; i < Fallback::kProbes; ++i) {
+    const Fallback::Step step = fallback.update(true, 0, false, at);
+    CHECK(step.kind == Kind::Probe);
+    CHECK_EQ(step.address, first);
+    at += Fallback::kProbeEvery;
+    CHECK(fallback.update(true, 0, false, at - 1).kind == Kind::None);
+  }
+  Fallback::Step step = fallback.update(true, 0, false, at);
+  CHECK(step.kind == Kind::Take);
+  CHECK_EQ(step.address, first);
+  // Until the interface has it.
+  CHECK(fallback.update(true, 0, false, at + 1).kind == Kind::Take);
+  CHECK(fallback.update(true, first, false, at + 2).kind == Kind::None);
+  // A DHCP server appeared, and its lease ran out later: from the start.
+  const osc::Micros lost = at + 1000 * kSecond;
+  CHECK(fallback.update(true, ip(192, 168, 1, 50), false, lost - 1).kind == Kind::None);
+  CHECK(fallback.update(true, 0, false, lost).kind == Kind::None);
+  CHECK(fallback.update(true, 0, false, lost + Fallback::kAfter).kind == Kind::Probe);
+}
+
+TEST(an_address_another_device_has_is_not_taken) {
+  Fallback fallback(kMac);
+  fallback.update(true, 0, false, 0);
+  osc::Micros at = Fallback::kAfter;
+  fallback.update(true, 0, false, at);
+  at += Fallback::kProbeEvery / 4;
+  // An answer: the next address at once, with all its probes.
+  for (int i = 0; i < Fallback::kProbes; ++i) {
+    const Fallback::Step step = fallback.update(true, 0, i == 0, at);
+    CHECK(step.kind == Kind::Probe);
+    CHECK_EQ(step.address, osc::link_local_address(kMac, 1));
+    at += Fallback::kProbeEvery;
+  }
+  // Also one to the last probe.
+  Fallback::Step step = fallback.update(true, 0, true, at);
+  CHECK(step.kind == Kind::Probe);
+  CHECK_EQ(step.address, osc::link_local_address(kMac, 2));
+}
+
+TEST(dhcp_ends_the_probing) {
+  Fallback fallback(kMac);
+  fallback.update(true, 0, false, 0);
+  CHECK(fallback.update(true, 0, false, Fallback::kAfter).kind == Kind::Probe);
+  const osc::Micros later = Fallback::kAfter + 10 * kSecond;
+  CHECK(fallback.update(true, ip(192, 168, 1, 50), false, later).kind == Kind::None);
 }
 
 TEST(the_wait_for_dhcp_begins_anew_with_the_cable) {
-  osc::LinkLocalFallback fallback;
-  const osc::Micros after = osc::LinkLocalFallback::kAfter;
-  fallback.update(true, 0, 0);
-  CHECK(!fallback.update(false, 0, after - 2));
-  CHECK(!fallback.update(true, 0, after - 1));
-  CHECK(!fallback.update(true, 0, after));
-  CHECK(fallback.update(true, 0, 2 * after - 1));
+  Fallback fallback(kMac);
+  const osc::Micros after = Fallback::kAfter;
+  fallback.update(true, 0, false, 0);
+  fallback.update(false, 0, false, after - 2);
+  fallback.update(true, 0, false, after - 1);
+  CHECK(fallback.update(true, 0, false, after).kind == Kind::None);
+  CHECK(fallback.update(true, 0, false, 2 * after - 1).kind == Kind::Probe);
 }

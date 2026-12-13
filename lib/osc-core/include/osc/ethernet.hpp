@@ -71,21 +71,45 @@ constexpr uint32_t kLinkLocalNetmask = 0xFFFF0000;
 /// the one for the next `attempt`.
 uint32_t link_local_address(const uint8_t (&mac)[6], uint32_t attempt);
 
-/// When to claim a link-local address: once the cable has been in for
-/// `kAfter` without an address. DHCP goes on asking meanwhile, and its
-/// address replaces the link-local one. Not for a fixed address.
+/// Falls back to a link-local address: once the cable has been in for
+/// `kAfter` without an address, it asks `kProbes` times by ARP who has the
+/// one chosen, takes another one if anybody answers, and else has the port
+/// take it. DHCP goes on asking meanwhile, and its address replaces the
+/// link-local one. Not for a fixed address.
 class LinkLocalFallback {
  public:
   static constexpr Micros kAfter = 6'000'000;
+  static constexpr Micros kProbeEvery = 1'000'000;
+  static constexpr int kProbes = 3;
 
-  /// Whether to begin claiming now; `address` is the interface's, 0 for
-  /// none. `true` once for each time without an address.
-  bool update(bool link, uint32_t address, Micros now);
+  struct Step {
+    enum class Kind : uint8_t {
+      None,
+      /// Ask by ARP who has `address`.
+      Probe,
+      /// Give `address` to the interface. Comes again until it has one, so
+      /// the port may let it wait.
+      Take,
+    };
+    Kind kind;
+    uint32_t address;
+  };
+
+  explicit LinkLocalFallback(const uint8_t (&mac)[6]);
+
+  /// What to do now, several times a second; `address` is the interface's,
+  /// 0 for none, `answered` whether another device answered for the
+  /// address probed last.
+  Step update(bool link, uint32_t address, bool answered, Micros now);
 
  private:
+  uint8_t mac_[6];
+  uint32_t attempt_ = 0;
   bool waiting_ = false;
-  bool begun_ = false;
   Micros since_ = 0;
+  /// Probes sent for this attempt, and when the last one was.
+  int probes_ = 0;
+  Micros probed_at_ = 0;
 };
 
 }  // namespace osc
