@@ -118,8 +118,8 @@ void Device::begin(Micros now) {
   while (start < stored.size()) {
     const std::size_t end = stored.find('\n', start);
     if (end == std::string::npos) break;
-    if (add_line(config, split_words(std::string_view(stored).substr(start, end - start)),
-                 true) != nullptr) {
+    if (add_line(config, split_words(std::string_view(stored).substr(start, end - start))) !=
+        nullptr) {
       return;  // A configuration that no longer fits is not used.
     }
     start = end + 1;

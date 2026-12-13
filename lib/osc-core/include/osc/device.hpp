@@ -363,10 +363,7 @@ class Device {
 
   /// Adds the line `words` (after `CFG`) to `config`; an error code if it
   /// does not fit.
-  /// `stored`: a line of a stored configuration, whose `WATCHDOG` above
-  /// the most (stored by an older firmware) comes into force with the most.
-  const char* add_line(Config& config, const std::vector<std::string>& words,
-                       bool stored = false) const;
+  const char* add_line(Config& config, const std::vector<std::string>& words) const;
   /// Checks `config` as a whole; an error code if it does not fit.
   const char* check(const Config& config) const;
   static std::string canonical(const Config& config);

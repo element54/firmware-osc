@@ -931,28 +931,19 @@ TEST(a_pulse_exactly_as_long_as_the_debounce_time_is_reported) {
 // One session at a time (sections 3 and 4.1), where the vectors do not
 // reach.
 
-TEST(a_stored_watchdog_above_the_most_comes_into_force_with_the_most) {
-  osc::Features features;
-  features.persist = true;
-  Bench bench(features);
-  // Stored by an older firmware, which took up to 600000.
-  bench.storage.values["cfg"] = "OUT 5 init=H safe=L\nWATCHDOG 600000\n";
-  bench.power_on();
-  bench.device->opened(1, Transport::Serial, bench.now);
-  const std::string stored_cfg = bench.device->cfg();
-  CHECK(stored_cfg != "none");
-  // Its cfg is that of the lines in force.
-  bench.ask(1, "HELLO 1");
-  bench.ask(1, "CFG BEGIN");
-  bench.ask(1, "CFG OUT 5 init=H safe=L");
-  bench.ask(1, "CFG WATCHDOG 60000");
-  CHECK_EQ(bench.ask(1, "CFG END"), "OK cfg=" + stored_cfg);
-  // And the watchdog strikes after 60 s.
-  CHECK_EQ(bench.ask(1, "OUT 5=H"), std::string("OK"));
-  bench.device->poll(bench.now + 60 * kSecond - 1);
-  CHECK(!bench.device->in_safe_state());
-  bench.device->poll(bench.now + 60 * kSecond);
-  CHECK(bench.device->in_safe_state());
+TEST(a_stored_watchdog_above_the_most_is_a_configuration_not_used) {
+  // Like any stored configuration that does not fit: the
+  // most is used, one more leaves none in force.
+  for (const char* watchdog : {"60000", "60001"}) {
+    osc::Features features;
+    features.persist = true;
+    Bench bench(features);
+    bench.storage.values["cfg"] = std::string("OUT 5 init=H safe=L\nWATCHDOG ") + watchdog + "\n";
+    bench.power_on();
+    bench.device->opened(1, Transport::Serial, bench.now);
+    const bool fits = std::string(watchdog) == "60000";
+    CHECK_EQ(bench.device->cfg() != "none", fits);
+  }
 }
 
 TEST(a_session_expires_before_a_line_is_read_watchdog_first) {

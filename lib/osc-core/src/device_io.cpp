@@ -112,8 +112,7 @@ Device::Answer Device::configure(const std::vector<std::string>& words, Micros n
   return Answer{{}, make({"OK"})};
 }
 
-const char* Device::add_line(Config& config, const std::vector<std::string>& words,
-                             bool stored) const {
+const char* Device::add_line(Config& config, const std::vector<std::string>& words) const {
   if (words.empty()) return "bad_args";
   const std::string& what = words[0];
   std::vector<std::pair<std::string_view, std::string_view>> fields;
@@ -213,14 +212,11 @@ const char* Device::add_line(Config& config, const std::vector<std::string>& wor
     config.links.push_back(link);
   } else if (what == "WATCHDOG") {
     uint64_t ms = 0;
-    if (words.size() != 2 ||
-        !text::parse_number(words[1], stored ? 0xFFFFFFFFull : kMaxWatchdogMs, ms) ||
+    if (words.size() != 2 || !text::parse_number(words[1], kMaxWatchdogMs, ms) ||
         ms < kMinWatchdogMs) {
       return "bad_args";
     }
-    // An older firmware took up to 600000 and stored it: in force with the
-    // most now (section 4.3), so the watchdog strikes before expiry.
-    config.watchdog_ms = static_cast<uint32_t>(std::min<uint64_t>(ms, kMaxWatchdogMs));
+    config.watchdog_ms = static_cast<uint32_t>(ms);
   } else {
     return "bad_args";
   }
