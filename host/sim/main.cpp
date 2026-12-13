@@ -129,9 +129,11 @@ int main(int argc, char** argv) {
   SimHardware hardware;
   osc::fakes::MemoryStorage storage;
   osc::fakes::MemoryUpdater updater(1 << 20, 128);
+  osc::RadioSettingsPort settings_port;
   osc::Features features;
   features.persist = true;
   features.settings = osc::radio_settings(true, true);
+  features.settings_port = &settings_port;
   features.updater = &updater;
   auto make_device = [&]() {
     uint32_t boot = 0;

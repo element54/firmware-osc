@@ -128,12 +128,8 @@ Device::Answer Device::set(const std::vector<std::string>& words, Micros now) {
     }
     std::vector<std::string> values = stored_;
     for (const auto& [index, value] : changes) values[index] = value;
-    if (features_.settings_port != nullptr) {
-      std::map<std::string, std::string> after;
-      for (std::size_t i = 0; i < values.size(); ++i) after[features_.settings[i].key] = values[i];
-      const std::string why = features_.settings_port->refuse(after);
-      if (!why.empty()) return err("bad_args", why);
-    }
+    const std::string why = refusal(values);
+    if (!why.empty()) return err("bad_args", why);
     if (!save_settings(values)) return err("storage");
     std::vector<std::string> now_in_force;
     for (std::size_t i = 0; i < values.size(); ++i) {
@@ -178,7 +174,15 @@ Device::Answer Device::set(const std::vector<std::string>& words, Micros now) {
   return Answer{{}, make({"OK"})};
 }
 
-bool Device::change(const std::vector<std::pair<std::string, std::string>>& changes, Micros now) {
+std::string Device::refusal(const std::vector<std::string>& values) const {
+  if (features_.settings_port == nullptr) return {};
+  std::map<std::string, std::string> after;
+  for (std::size_t i = 0; i < values.size(); ++i) after[features_.settings[i].key] = values[i];
+  return features_.settings_port->refuse(after);
+}
+
+bool Device::change(const std::vector<std::pair<std::string, std::string>>& changes, Micros now,
+                    std::string* why) {
   std::vector<std::string> values = stored_;
   for (const auto& [key, value] : changes) {
     const int index = setting_index(key);
@@ -188,6 +192,12 @@ bool Device::change(const std::vector<std::pair<std::string, std::string>>& chan
       return false;
     }
     values[static_cast<std::size_t>(index)] = normal;
+  }
+  // The port judges the settings together, as at `SET END`.
+  std::string refused = refusal(values);
+  if (!refused.empty()) {
+    if (why != nullptr) *why = std::move(refused);
+    return false;
   }
   if (values == stored_) return true;
   if (!save_settings(values)) return false;

@@ -111,4 +111,13 @@ std::vector<Setting> radio_settings(bool wifi, bool ble);
 /// is empty (an open network) or has 8 to 63 bytes (WPA2).
 std::string refuse_radio_settings(const std::map<std::string, std::string>& after);
 
+/// The `SettingsPort` of a port whose only settings are the radio settings:
+/// it refuses with `refuse_radio_settings`.
+class RadioSettingsPort : public SettingsPort {
+ public:
+  std::string refuse(const std::map<std::string, std::string>& after) override {
+    return refuse_radio_settings(after);
+  }
+};
+
 }  // namespace osc

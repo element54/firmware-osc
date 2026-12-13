@@ -355,8 +355,35 @@ TEST(settings_changed_at_the_device_are_events_and_stored) {
   CHECK(bench.device->change({{"brightness", "50"}}, bench.now));
   CHECK(port.changed_keys == std::vector<std::string>{"brightness"});
   CHECK_EQ(bench.device->last_event(), uint32_t{1});
+  // The port refuses a combination: nothing changes, and it says why.
+  port.refusal = "too dark";
+  std::string why;
+  CHECK(!bench.device->change({{"brightness", "0"}}, bench.now, &why));
+  CHECK_EQ(why, std::string("too dark"));
+  CHECK_EQ(port.seen["brightness"], std::string("0"));
+  CHECK_EQ(*bench.device->setting("brightness"), std::string("50"));
+  CHECK_EQ(bench.device->last_event(), uint32_t{1});
   bench.power_on();
   CHECK_EQ(*bench.device->setting("brightness"), std::string("50"));
+}
+
+TEST(radio_settings_port_refuses_a_short_wifi_password) {
+  osc::RadioSettingsPort port;
+  osc::Features features;
+  features.settings = osc::radio_settings(true, true);
+  features.settings_port = &port;
+  Bench bench(features);
+  std::string why;
+  CHECK(!bench.device->change({{"wifi_ssid", "Track"}, {"wifi_password", "1234567"}},
+                              bench.now, &why));
+  CHECK_EQ(why, osc::refuse_radio_settings({{"wifi_password", "1234567"}}));
+  CHECK_EQ(*bench.device->setting("wifi_ssid"), std::string(""));
+  why.clear();
+  CHECK(bench.device->change({{"wifi_ssid", "Track"}, {"wifi_password", "12345678"}},
+                             bench.now, &why));
+  CHECK(why.empty());
+  CHECK(port.refuse({{"wifi_password", ""}}).empty());
+  CHECK(!port.refuse({{"wifi_password", "short"}}).empty());
 }
 
 TEST(volatile_settings_say_so_and_never_wait_for_a_restart) {

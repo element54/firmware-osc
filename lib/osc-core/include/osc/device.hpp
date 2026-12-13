@@ -206,9 +206,11 @@ class Device {
   /// Settings changed at the device itself (a button, the setup page),
   /// values as `SET` takes them, an empty one clearing a secret: stored at
   /// once, a `SETTING` event for each that changed. `false`, changing
-  /// nothing, if a key or value is not one the device takes or storing
-  /// fails.
-  bool change(const std::vector<std::pair<std::string, std::string>>& changes, Micros now);
+  /// nothing, if a key or value is not one the device takes, the port
+  /// refuses the settings (`SettingsPort::refuse`, its reason in `why`) or
+  /// storing fails.
+  bool change(const std::vector<std::pair<std::string, std::string>>& changes, Micros now,
+              std::string* why = nullptr);
   /// Removes the key, at the device itself (section 7.2: a forgotten key).
   bool clear_key();
 
@@ -407,6 +409,9 @@ class Device {
   /// fails.
   const char* prove(const std::string& text, Micros now);
   bool save_settings(const std::vector<std::string>& values);
+  /// What the port says of `values` (every setting, in order): empty if it
+  /// takes them (`SettingsPort::refuse`).
+  std::string refusal(const std::vector<std::string>& values) const;
   int setting_index(std::string_view key) const;
   void drop_update();
   /// Starts hashing the image for `END` or `APPLY`; answers at once if

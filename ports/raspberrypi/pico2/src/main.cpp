@@ -81,13 +81,6 @@ std::vector<osc::Setting> settings() {
   return osc::radio_settings(true, false);
 #endif
 }
-
-class RadioSettings : public osc::SettingsPort {
- public:
-  std::string refuse(const std::map<std::string, std::string>& after) override {
-    return osc::refuse_radio_settings(after);
-  }
-};
 #endif
 
 struct Core {
@@ -98,7 +91,7 @@ struct Core {
   PicoFlash flash{0, 5};
   osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}, {"settings", 1}, {"key", 1}}};
 #if OSC_WIFI
-  RadioSettings radio_settings;
+  osc::RadioSettingsPort radio_settings;
 #endif
   osc::Device device;
   /// The host's lines over USB.

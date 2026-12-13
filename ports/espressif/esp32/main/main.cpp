@@ -9,7 +9,6 @@
 #include <cstdio>
 #include <algorithm>
 #include <cstring>
-#include <map>
 #include <string>
 #include <vector>
 
@@ -113,20 +112,12 @@ int forward_log(const char* format, va_list args) {
   return n;
 }
 
-/// What the device says about its settings (`SET END`).
-class RadioSettings : public osc::SettingsPort {
- public:
-  std::string refuse(const std::map<std::string, std::string>& after) override {
-    return osc::refuse_radio_settings(after);
-  }
-};
-
 /// The task that owns the device.
 struct Core {
   const osc::Identity me;
   GpioHardware hardware;
   NvsStorage storage{"osc"};
-  RadioSettings settings_port;
+  osc::RadioSettingsPort settings_port;
   /// Before the device, which keeps a pointer to it.
   OtaUpdater ota;
   osc::Device device;
@@ -319,13 +310,9 @@ struct Core {
   void carry_out(DeviceRequest& request) {
     switch (request.kind) {
       case DeviceRequest::Kind::WifiNetwork: {
-        const std::map<std::string, std::string> after = {
-            {osc::kWifiSsid, request.ssid}, {osc::kWifiPassword, request.password}};
-        request.why = osc::refuse_radio_settings(after);
-        request.ok = request.why.empty() &&
-                     device.change({{osc::kWifiSsid, request.ssid},
-                                    {osc::kWifiPassword, request.password}},
-                                   now());
+        request.ok = device.change(
+            {{osc::kWifiSsid, request.ssid}, {osc::kWifiPassword, request.password}}, now(),
+            &request.why);
         if (!request.ok && request.why.empty()) request.why = "Network or password not valid";
         // After the page has gone out.
         if (request.ok) restart_at = now() + kPageRestartDelay;
