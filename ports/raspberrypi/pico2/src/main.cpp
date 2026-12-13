@@ -93,10 +93,12 @@ struct Core {
   /// Whether the core knows the USB link as open.
   bool usb_open = false;
   std::string line;
-  /// When to restart after `RESTART` or `UPDATE APPLY`; 0 for not.
+  /// When to restart after `RESTART`, `UPDATE APPLY` or `BOOTLOADER`; 0
+  /// for not.
   osc::Micros restart_at = 0;
-  /// Into the new image (`UPDATE APPLY`).
-  bool apply = false;
+  /// What to restart into: the board as after power-up, the new image or
+  /// the boot ROM's USB drive.
+  osc::Request restart_into = osc::Request::None;
   /// Whether confirming firmware started on trial was tried.
   bool confirm_tried = false;
   /// When firmware on trial is kept.
@@ -128,6 +130,8 @@ struct Core {
     features.persist = true;
     // With it AUTH and KEY (over USB), and the key in sector 4.
     if (updater.start()) features.updater = &updater;
+    // BOOTLOADER: the boot ROM's USB drive, as with BOOTSEL held at power-up.
+    features.bootloader = true;
 #if OSC_RADIO
     features.settings = settings();
     features.settings_port = &radio_settings;
@@ -350,14 +354,15 @@ struct Core {
     device.edges_lost(take_dropped_edges());
     device.poll(now());
     flush();
-    // The device is in the safe state already; no bootloader.
+    // The device is in the safe state already.
     const osc::Request request = device.take_request();
-    if ((request == osc::Request::Restart || request == osc::Request::Apply) && restart_at == 0) {
+    if (request != osc::Request::None && restart_at == 0) {
       restart_at = now() + kRestartAfter;
-      apply = request == osc::Request::Apply;
+      restart_into = request;
     }
     if (restart_at != 0 && now() >= restart_at) {
-      if (apply) updater.restart_into_image();
+      if (restart_into == osc::Request::Apply) updater.restart_into_image();
+      if (restart_into == osc::Request::Bootloader) reboot_to_bootloader();
       reboot();
     }
     confirm();

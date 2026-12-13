@@ -108,9 +108,15 @@ The Pico 2 W offers OSRP's `settings` with OSC's radio settings, all
 `ble`; USB always works), `wifi_ssid` and `wifi_password` (a secret: set
 it over USB or Bluetooth LE, never over TCP). The Pico 2 has no settings.
 
-Changing settings and updating the firmware over OSRP need a key, set
-with `KEY set` over USB only (both boards, once the board has the
-partition table).
+Changing settings, updating the firmware and `BOOTLOADER` over OSRP
+need a key, set with `KEY set` over USB only (both boards; an update
+also needs the partition table).
+
+`BOOTLOADER` (OSRP section 8, with a proof) puts the outputs in their
+safe state and, 500 ms after the response, restarts the board into the
+boot ROM's USB drive, as if BOOTSEL had been held at power-up: a host can
+then copy a `.uf2` without anyone pressing the button. The firmware
+starts again at the next power-up or once a new image is copied.
 
 At the device itself no proof is needed:
 

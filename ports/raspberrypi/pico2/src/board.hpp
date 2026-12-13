@@ -47,6 +47,10 @@ uint32_t take_dropped_edges();
 /// write is under way (on either core).
 [[noreturn]] void reboot();
 
+/// Restarts into the boot ROM's USB drive (BOOTSEL mode), once no flash
+/// write is under way; the firmware starts again at the next power-up.
+[[noreturn]] void reboot_to_bootloader();
+
 /// Pins through the Pico SDK; an input's edges wait for `take_edge`. Only on
 /// the core that owns the device: the pin interrupts run there.
 class PinHardware : public osc::Hardware {

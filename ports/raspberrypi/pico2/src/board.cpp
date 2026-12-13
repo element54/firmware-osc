@@ -87,6 +87,13 @@ void reboot() {
   }
 }
 
+void reboot_to_bootloader() {
+  FlashLock lock;
+  rp2040.rebootToBootloader();
+  for (;;) {
+  }
+}
+
 void PinHardware::make_input(uint8_t pin, osc::Pull pull) {
   gpio_set_dir(pin, GPIO_IN);
   gpio_set_pulls(pin, pull == osc::Pull::Up, pull == osc::Pull::Down);
