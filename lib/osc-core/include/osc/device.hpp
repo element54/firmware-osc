@@ -158,9 +158,16 @@ class Device {
   static constexpr Micros kNonceFor = 60'000'000;
   /// `AUTH` is busy this long after a wrong proof.
   static constexpr Micros kBusyFor = 1'000'000;
+  /// `CFG WATCHDOG` in ms: without one, the least and the most it takes
+  /// (section 4.3).
   static constexpr uint32_t kDefaultWatchdogMs = 2000;
   static constexpr uint32_t kMinWatchdogMs = 1500;
   static constexpr uint32_t kMaxWatchdogMs = 60000;
+  // The watchdog strikes no later than the session expires (section 4.3).
+  static_assert(static_cast<Micros>(kMaxWatchdogMs) * 1000 <= kSessionFor,
+                "the watchdog strikes before the session expires");
+  static_assert(kMinWatchdogMs <= kDefaultWatchdogMs && kDefaultWatchdogMs <= kMaxWatchdogMs,
+                "the default watchdog lies within its limits");
   static constexpr uint32_t kMaxDebounce = 1'000'000;
   static constexpr std::size_t kMaxName = 32;
   /// `CFG LINK` lines one configuration takes (the specification sets no

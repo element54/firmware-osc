@@ -23,6 +23,7 @@ using osc::fakes::FakeHardware;
 using osc::fakes::MemoryStorage;
 
 constexpr Micros kSecond = 1'000'000;
+constexpr uint32_t kMaxWatchdogMs = osc::Device::kMaxWatchdogMs;
 constexpr const char* kUid = "7C1F0A93D2E4";
 
 std::vector<osc::PinInfo> pins() {
@@ -931,29 +932,36 @@ TEST(a_pulse_exactly_as_long_as_the_debounce_time_is_reported) {
 // One session at a time (sections 3 and 4.1), where the vectors do not
 // reach.
 
+TEST(the_watchdog_limits_are_those_of_the_specification) {
+  // Section 4.3: from 1500 to 60000, default 2000.
+  CHECK_EQ(osc::Device::kMinWatchdogMs, uint32_t(1500));
+  CHECK_EQ(osc::Device::kDefaultWatchdogMs, uint32_t(2000));
+  CHECK_EQ(osc::Device::kMaxWatchdogMs, uint32_t(60000));
+}
+
 TEST(a_stored_watchdog_above_the_most_is_a_configuration_not_used) {
-  // Like any stored configuration that does not fit: the
-  // most is used, one more leaves none in force.
-  for (const char* watchdog : {"60000", "60001"}) {
+  // Like any stored configuration that does not fit: the most is used,
+  // one more leaves none in force.
+  for (const uint32_t watchdog : {kMaxWatchdogMs, kMaxWatchdogMs + 1}) {
     osc::Features features;
     features.persist = true;
     Bench bench(features);
-    bench.storage.values["cfg"] = std::string("OUT 5 init=H safe=L\nWATCHDOG ") + watchdog + "\n";
+    bench.storage.values["cfg"] =
+        "OUT 5 init=H safe=L\nWATCHDOG " + std::to_string(watchdog) + "\n";
     bench.power_on();
     bench.device->opened(1, Transport::Serial, bench.now);
-    const bool fits = std::string(watchdog) == "60000";
-    CHECK_EQ(bench.device->cfg() != "none", fits);
+    CHECK_EQ(bench.device->cfg() != "none", watchdog <= kMaxWatchdogMs);
   }
 }
 
 TEST(a_session_expires_before_a_line_is_read_watchdog_first) {
   // No poll between the last line and one after the time is up.
   Bench bench;
-  configure(bench, {"OUT 5 init=L safe=L", "WATCHDOG 60000"});
+  configure(bench, {"OUT 5 init=L safe=L", "WATCHDOG " + std::to_string(kMaxWatchdogMs)});
   CHECK_EQ(bench.ask(1, "START from=1"), std::string("OK"));
   CHECK_EQ(bench.ask(1, "OUT 5=H"), std::string("OK"));
   bench.device->opened(2, Transport::Tcp, bench.now);
-  bench.now += 60 * kSecond;
+  bench.now += osc::Device::kSessionFor;
   CHECK(bench.ask(2, "INFO").find("held=0") != std::string::npos);
   CHECK(bench.device->in_safe_state());
   // The watchdog struck and reported it on the connection then active;

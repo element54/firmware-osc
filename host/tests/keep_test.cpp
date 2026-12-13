@@ -63,7 +63,7 @@ struct Trial {
   void configure(osc::ConnId conn) {
     say(conn, "CFG BEGIN");
     say(conn, "CFG OUT 5 init=L safe=L");
-    say(conn, "CFG WATCHDOG 1500");
+    say(conn, "CFG WATCHDOG " + std::to_string(osc::Device::kMinWatchdogMs));
     say(conn, "CFG END");
   }
 };
@@ -106,10 +106,13 @@ TEST(keep_rule_starts_again_after_a_watchdog_strike) {
   t.configure(1);
   t.say(1, "OUT 5=H");  // Outputs live: the watchdog watches.
   CHECK(!t.pass(10 * kSecond));
-  // A gap of 1.6 s: the watchdog (1.5 s) strikes, though the host still
-  // holds the device (2 s) when it speaks again.
+  // A gap 0.1 s past the watchdog (the least, 1.5 s): it strikes, though
+  // the host is still in touch (2 s) when it speaks again.
   const uint32_t before = t.device.watchdog_strikes();
-  CHECK(!t.pass(1'600'000, 1, false));
+  const Micros gap = static_cast<Micros>(osc::Device::kMinWatchdogMs) * 1000 + 100'000;
+  static_assert(osc::Device::kMinWatchdogMs * 1000 + 100'000 < osc::Device::kInTouchFor,
+                "still in touch after the gap");
+  CHECK(!t.pass(gap, 1, false));
   CHECK_EQ(t.device.watchdog_strikes(), before + 1);
   t.say(1, "PING");
   CHECK(!t.pass(25 * kSecond));
