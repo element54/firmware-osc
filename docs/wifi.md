@@ -6,13 +6,15 @@ Without a network stored, or when it cannot join for 20 s, the controller
 opens an open access point of its own, `OSC-<last four digits of the uid>`.
 Join it and open http://192.168.4.1/ to enter the network's name and
 password; the controller restarts and joins it, and the access point is
-gone. The Pico 2 W tries the stored network again every 30 s while nobody
+gone. On a board with [Ethernet](../ports/espressif/esp32/README.md#ethernet),
+Wi-Fi and the access point are off while the controller has an address over
+the cable: to set Wi-Fi up at its page, pull the cable. The Pico 2 W tries the stored network again every 30 s while nobody
 is on that page.
 
 The network and its password are the OSRP settings `wifi_ssid` and
 `wifi_password` (with `radios`, which radios may run), so a host with the
 controller's key can change them too (`SET … proof=…`; the password over
-USB or Bluetooth LE only, never over TCP). The setup page changes them at
+USB or Bluetooth LE only, never over TCP, Wi-Fi or Ethernet). The setup page changes them at
 the device itself, as a button would: it needs no key, since only who is
 in range of the setup access point reaches it (the page is served only
 while the access point is open, and only to devices that joined it). A password is empty (an
@@ -22,7 +24,7 @@ open network) or 8 to 63 characters. See the ports' READMEs
 
 Holding the board's button for 5 seconds forgets the network, and the
 [Bluetooth bonds](bluetooth.md) with it, switches every radio back on
-(the setting `radios`), clears the controller's key and restarts:
+(the setting `radios`), sets Ethernet back to DHCP, clears the controller's key and restarts:
 
 | Board | Button |
 | --- | --- |
@@ -51,9 +53,9 @@ or Bluetooth LE link before. A host that lost its session otherwise waits
 those 60 seconds, or the controller is restarted.
 
 During a session the controller switches off the radios the session does
-not use, so that nobody else can reach it: over USB, Wi-Fi and Bluetooth
-LE; over TCP, Bluetooth LE; over Bluetooth LE, Wi-Fi (and the setup
+not use, so that nobody else can reach it: over USB or Ethernet, Wi-Fi and
+Bluetooth LE; over Wi-Fi, Bluetooth LE; over Bluetooth LE, Wi-Fi (and the setup
 access point with it). This holds while the session lasts, also while its
 connection is broken, and the radios come back 30 seconds after it ends
 (`BYE`, or 60 seconds without a line that counts), so the same host can come back first.
-USB is never off.
+USB and Ethernet are never off.

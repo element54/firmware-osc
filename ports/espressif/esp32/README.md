@@ -4,14 +4,16 @@ ESP-IDF firmware: GPIO edges stamped in the interrupt, USB Serial/JTAG,
 [Wi-Fi](../../../docs/wifi.md) with a setup access point, TCP on port 7350,
 mDNS, [Bluetooth LE](../../../docs/bluetooth.md), storage in NVS, OSRP
 settings for the radios, which are switched off during a session over
-another transport, and [firmware update](../../../docs/update.md) over
+another transport, Ethernet on boards that have it
+([below](#ethernet)), and [firmware update](../../../docs/update.md) over
 OSRP with rollback.
 
 ## Building and flashing
 
 Needs [ESP-IDF](https://docs.espressif.com/projects/esp-idf/) 6.1 or
-newer. The mDNS component is fetched from the ESP Component Registry on the
-first build (`dependencies.lock.<target>`, one per chip, pins its version).
+newer. The mDNS component, and for the ESP32-S3 the driver of the Ethernet
+chip W5500, are fetched from the ESP Component Registry on the first build
+(`dependencies.lock.<target>`, one per chip, pins their versions).
 
 ```sh
 . $IDF_PATH/export.sh
@@ -38,8 +40,8 @@ log lines; the ROM's boot messages are not OSRP lines and hosts drop them.
 
 ## Connections, settings and radios
 
-A host reaches the controller over USB, over TCP (up to three connections
-at once; a fourth closes the oldest one that is not active) and over
+A host reaches the controller over USB, over TCP (by Wi-Fi or Ethernet, up
+to three connections at once together; a fourth closes the oldest one that is not active) and over
 Bluetooth LE (two links at once, and a third that, once subscribed,
 closes the oldest one that is not active, so the session's host finds
 room; a stranger who reconnects at once can still delay it over Bluetooth
@@ -52,8 +54,9 @@ restart, or 60 seconds after the host's last line that counts, which
 does not end it, its host resumes it on a new one).
 
 The controller has OSRP settings (`SETTINGS`, `SET`; capability
-`settings`), all in the group "Radio", all needing a key and a proof
-(`auth=1`) and taking effect after `RESTART` (`restart=1`):
+`settings`), in the group "Radio" (and "Ethernet" on boards that have it,
+[below](#ethernet)), all needing a key and a proof (`auth=1`) and taking
+effect after `RESTART` (`restart=1`):
 
 | Key | Type | What |
 | --- | --- | --- |
@@ -71,12 +74,51 @@ configuration, the name and the key (`cfg`, `name`, `key`).
 
 While a host holds a session, the controller switches off the radios that
 session does not use, so that nobody else stops a race: a session over USB
-switches Wi-Fi and Bluetooth LE off, one over TCP Bluetooth LE, one over
-Bluetooth LE Wi-Fi, also while its connection is broken. They come back
+or Ethernet switches Wi-Fi and Bluetooth LE off, one over Wi-Fi
+Bluetooth LE, one over Bluetooth LE Wi-Fi, also while its connection is broken. They come back
 30 seconds after the session ends. Wi-Fi is stopped (`esp_wifi_stop`, its TCP connections and the setup
 access point with it) and started again; Bluetooth LE stops advertising
 and disconnects its links, while the Bluetooth controller stays on. A
 radio that `radios` leaves out is never started.
+
+## Ethernet
+
+On the Waveshare board (a W5500 on SPI). There is nothing to switch on:
+plug in the cable, and the controller is on the network as over Wi-Fi, on
+the same TCP port 7350 and with the same mDNS name. The setting `radios`
+does not touch it, and it stays on during every session, as USB does.
+
+**The address** comes by DHCP. If no server answers within 6 seconds, the
+controller takes a link-local one (169.254.x.x) after asking whether
+another device has it, so a cable straight to a computer works too, and
+goes on asking for DHCP: an address from a server that appears later
+replaces it. That ends the TCP connections made to the link-local address;
+the session goes on, and its host resumes it at the new one. Or the address
+is fixed, by these settings (group "Ethernet"; a key, a proof and a
+restart, as for the radios):
+
+| Key | Type | What |
+| --- | --- | --- |
+| `eth_address` | text, 15 bytes | A fixed IPv4 address; empty (at first): DHCP, or link-local. |
+| `eth_netmask` | text, 15 bytes | Its netmask, 255.0.0.0 to 255.255.255.252; 255.255.255.0 at first. |
+| `eth_gateway` | text, 15 bytes | The router, another address in the same network; empty for none. |
+
+`SET END` refuses settings that do not fit together (`bad_args`, with the
+reason). While `eth_address` is empty the other two are not used.
+
+**Wi-Fi gives way to the cable.** While the controller has an address over
+Ethernet, Wi-Fi is off, the setup access point too; Bluetooth LE is not
+affected. At start, Wi-Fi waits 5 seconds for a cable, and with one up to
+12 seconds for an address. After the cable is pulled, Wi-Fi comes back 5
+seconds later; if the cable is back by then, it again waits for the
+address. A session over Wi-Fi keeps Wi-Fi on until it ends, also when a
+cable is plugged in meanwhile. A session over Ethernet ends as any other:
+after its cable is pulled the radios stay off until it expires (60 seconds
+after its host's last line that counts) and 30 seconds more, as over USB.
+
+Ethernet is TCP for OSRP: the key cannot be set and the Wi-Fi password not
+be sent over it. An Ethernet chip that does not answer is logged, and the
+controller goes on with Wi-Fi.
 
 ## Firmware update
 
@@ -101,7 +143,8 @@ GPIO 9 on the C3, GPIO 0 on the S3:
   ([Bluetooth LE](../../../docs/bluetooth.md)).
 - **Holding it 5 seconds** resets what could lock you out: the radio
   settings go back to their defaults (both radios on, no Wi-Fi network, so
-  the setup access point opens), the key is cleared (OSRP section 7.2: a
+  the setup access point opens, unless the controller has an address over
+  Ethernet), the Ethernet settings too (DHCP), the key is cleared (OSRP section 7.2: a
   forgotten key) and every Bluetooth bond is forgotten; then the
   controller restarts. The configuration and the name stay.
 
@@ -154,5 +197,6 @@ relays 1–8 as pins 49–56 (outputs only, `H` = relay on), which sit on a
 TCA9554 I/O expander on I2C. A link from an input to a relay therefore
 switches within a fraction of a millisecond rather than microseconds.
 Every other GPIO belongs to the board (Ethernet, RS485, LED, clock,
-buzzer, SD card). Ethernet is not used yet: the board joins Wi-Fi like any
-other.
+buzzer, SD card). Its [Ethernet](#ethernet) chip, a W5500, is on SPI: SCLK
+GPIO 15, MISO 14, MOSI 13, CS 16, INT 12, RST 39 (Waveshare's wiki page and
+demo). No other board's build has Ethernet.
