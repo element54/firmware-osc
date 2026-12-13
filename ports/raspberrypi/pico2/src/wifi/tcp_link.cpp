@@ -47,7 +47,7 @@ Slot* slot_of(osc::ConnId id) {
 void drop(Slot& slot, bool tell) {
   if (slot.id == 0) return;
   slot.client.stop();
-  if (tell) post(HostMessage::Kind::Closed, Source::Tcp, slot.id);
+  if (tell) post(HostMessage::Kind::Closed, Transport::Tcp, slot.id);
   slot.id = 0;
   slot.pending.clear();
   slot.pending_at = 0;
@@ -67,7 +67,7 @@ void accept() {
   free->lines.clear();
   free->last_progress = millis();
   // It becomes active only with a valid HELLO.
-  post(HostMessage::Kind::Opened, Source::Tcp, free->id);
+  post(HostMessage::Kind::Opened, Transport::Tcp, free->id);
 }
 
 void receive(Slot& slot) {
@@ -77,7 +77,7 @@ void receive(Slot& slot) {
     if (n <= 0) break;
     const osc::ConnId id = slot.id;
     slot.lines.feed(reinterpret_cast<const char*>(buffer), static_cast<std::size_t>(n),
-                    [id](std::string_view line) { post(HostMessage::Kind::Line, Source::Tcp, id, line); });
+                    [id](std::string_view line) { post(HostMessage::Kind::Line, Transport::Tcp, id, line); });
   }
 }
 

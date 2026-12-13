@@ -7,7 +7,7 @@
 // (osc::ble::scan_response). Two links kept at a time (`kBleLinks`), so
 // that a host can ask `INFO` while another holds the device, and NimBLE
 // takes one more: when it subscribes too, the core task disconnects the
-// oldest link that is not active (`Device::oldest_inactive`), as for TCP,
+// oldest link that is not active (`Device::to_close`), as for TCP,
 // so that a host whose link broke unnoticed, beside a stranger's, finds
 // room to resume its session (a stranger who reconnects at once may still
 // take the slot first).

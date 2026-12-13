@@ -37,13 +37,11 @@
 
 namespace osc {
 
-/// Where a host talks to the device from core 0.
-enum class Source : uint8_t { Tcp, Ble };
-
 struct HostMessage {
   enum class Kind : uint8_t { Line, Opened, Closed, Log };
   Kind kind;
-  Source source;
+  /// `Tcp` or `Ble`; none for `Log`.
+  Transport transport;
   /// The connection; none for `Log`.
   osc::ConnId conn;
   /// For `Log`: "error", "warn", "info" or "debug".
@@ -85,7 +83,7 @@ osc::ConnId new_conn_id();
 /// Hands the device a line, a connection change or a log message. When
 /// core 1 lags behind, a connection change waits on core 0 and is never
 /// dropped; lines and log messages may be.
-void post(HostMessage::Kind kind, Source source, osc::ConnId conn, std::string_view text = {},
+void post(HostMessage::Kind kind, Transport transport, osc::ConnId conn, std::string_view text = {},
           const char* level = "info");
 
 /// Hands on what had to wait; call often.
@@ -103,7 +101,7 @@ bool take_ble_output(osc::ConnId& conn, std::string& text);
 
 /// A connection the device ended (its session resumed on another, or one
 /// more TCP connection found no room); `false` if there is none.
-bool take_close(Source& source, osc::ConnId& conn);
+bool take_close(Transport& transport, osc::ConnId& conn);
 
 /// The device's name, if it changed since the last call.
 bool take_name(std::string& name);
@@ -126,11 +124,11 @@ bool take_host_message(HostMessage& message);
 
 /// Sends `text` on the TCP connection or Bluetooth LE link `conn`, if it
 /// is still there.
-void send(Source source, osc::ConnId conn, std::string_view text);
+void send(Transport transport, osc::ConnId conn, std::string_view text);
 
 /// Asks core 0 to close the TCP connection or disconnect the Bluetooth LE
 /// link `conn` (the device ended it).
-void close_link(Source source, osc::ConnId conn);
+void close_link(Transport transport, osc::ConnId conn);
 
 /// Tells core 0 the radios to have on now.
 void want_radios(osc::Radios radios);

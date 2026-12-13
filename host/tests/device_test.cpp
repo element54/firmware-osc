@@ -258,6 +258,27 @@ TEST(the_oldest_inactive_connection_makes_room) {
   CHECK(!device.oldest_inactive(Transport::Tcp).has_value());
 }
 
+TEST(a_connection_is_closed_only_when_there_are_more_than_kept) {
+  Bench bench;
+  osc::Device& device = *bench.device;
+  CHECK_EQ(device.count(Transport::Tcp), std::size_t{0});
+  device.opened(7, Transport::Tcp, bench.now);
+  device.opened(8, Transport::Tcp, bench.now);
+  device.opened(9, Transport::Ble, bench.now);
+  CHECK_EQ(device.count(Transport::Tcp), std::size_t{2});
+  CHECK_EQ(device.count(Transport::Ble), std::size_t{1});
+  CHECK_EQ(device.count(Transport::Serial), std::size_t{0});
+  CHECK(!device.to_close(Transport::Tcp, 2).has_value());
+  CHECK(device.to_close(Transport::Tcp, 1) == ConnId{7});
+  bench.ask(7, "HELLO 1");
+  // The active connection stays.
+  CHECK(device.to_close(Transport::Tcp, 1) == ConnId{8});
+  CHECK(!device.to_close(Transport::Ble, 1).has_value());
+  device.closed(8, bench.now);
+  CHECK_EQ(device.count(Transport::Tcp), std::size_t{1});
+  CHECK(!device.to_close(Transport::Tcp, 0).has_value());
+}
+
 TEST(a_host_is_in_touch_for_2_s_after_its_last_line_that_counts) {
   Bench bench;
   osc::Device& device = *bench.device;

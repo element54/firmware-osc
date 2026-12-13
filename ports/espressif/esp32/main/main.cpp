@@ -215,16 +215,11 @@ struct Core {
         }
         device.opened(message.conn, transport, now());
         open.push_back(message.conn);
-        if (transport == osc::Transport::Tcp || transport == osc::Transport::Ble) {
-          const auto count = std::count_if(open.begin(), open.end(), [transport](osc::ConnId conn) {
-            return transport_of(conn) == transport;
-          });
-          const int kept = transport == osc::Transport::Tcp ? kTcpConnections : kBleLinks;
-          // No room: the oldest connection that is not active goes, so the
-          // session's host finds room to resume.
-          if (count > kept) {
-            if (const auto oldest = device.oldest_inactive(transport)) end(*oldest);
-          }
+        // No room: the oldest connection that is not active goes, so the
+        // session's host finds room to resume.
+        const int kept = transport == osc::Transport::Tcp ? kTcpConnections : kBleLinks;
+        if (const auto oldest = device.to_close(transport, static_cast<std::size_t>(kept))) {
+          end(*oldest);
         }
         break;
       }

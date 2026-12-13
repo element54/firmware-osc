@@ -22,7 +22,7 @@ struct Chunk {
 };
 
 struct Close {
-  Source source;
+  Transport transport;
   osc::ConnId conn;
 };
 
@@ -67,11 +67,11 @@ osc::ConnId new_conn_id() {
   return static_cast<osc::ConnId>(kFirst + next_conn.fetch_add(1) % kCount);
 }
 
-void post(HostMessage::Kind kind, Source source, osc::ConnId conn, std::string_view text,
+void post(HostMessage::Kind kind, Transport transport, osc::ConnId conn, std::string_view text,
           const char* level) {
   HostMessage message;
   message.kind = kind;
-  message.source = source;
+  message.transport = transport;
   message.conn = conn;
   message.level = level;
   message.length = static_cast<uint16_t>(std::min(text.size(), osc::kMaxLine));
@@ -116,7 +116,7 @@ void send_to(osc::Ring<Chunk, N>& ring, osc::ConnId conn, std::string_view text)
 }  // namespace
 
 void post_log(const char* level, std::string_view text) {
-  post(HostMessage::Kind::Log, Source::Tcp, 0, text, level);
+  post(HostMessage::Kind::Log, Transport::Tcp, 0, text, level);
 }
 
 bool take_tcp_output(osc::ConnId& conn, std::string& text) {
@@ -127,10 +127,10 @@ bool take_ble_output(osc::ConnId& conn, std::string& text) {
   return take_from(to_ble, conn, text);
 }
 
-bool take_close(Source& source, osc::ConnId& conn) {
+bool take_close(Transport& transport, osc::ConnId& conn) {
   Close close;
   if (!closes.pop(close)) return false;
-  source = close.source;
+  transport = close.transport;
   conn = close.conn;
   return true;
 }
@@ -147,17 +147,17 @@ bool take_host_message(HostMessage& message) {
   return to_device.pop(message);
 }
 
-void send(Source source, osc::ConnId conn, std::string_view text) {
-  if (source == Source::Tcp) {
+void send(Transport transport, osc::ConnId conn, std::string_view text) {
+  if (transport == Transport::Tcp) {
     send_to(to_tcp, conn, text);
   } else {
     send_to(to_ble, conn, text);
   }
 }
 
-void close_link(Source source, osc::ConnId conn) {
+void close_link(Transport transport, osc::ConnId conn) {
   // The ring has room for more than core 0 keeps connections.
-  closes.push(Close{source, conn});
+  closes.push(Close{transport, conn});
 }
 
 const RadioStart& wait_for_start() {

@@ -207,6 +207,17 @@ std::optional<ConnId> Device::oldest_inactive(Transport transport) const {
   return std::nullopt;
 }
 
+std::size_t Device::count(Transport transport) const {
+  return static_cast<std::size_t>(
+      std::count_if(connections_.begin(), connections_.end(),
+                    [transport](const Connection& c) { return c.transport == transport; }));
+}
+
+std::optional<ConnId> Device::to_close(Transport transport, std::size_t kept) const {
+  if (count(transport) <= kept) return std::nullopt;
+  return oldest_inactive(transport);
+}
+
 bool Device::in_touch(Micros now) const {
   return !session_.empty() && active_.has_value() && now - last_count_ < kInTouchFor;
 }

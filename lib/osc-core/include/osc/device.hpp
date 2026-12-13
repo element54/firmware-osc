@@ -235,6 +235,12 @@ class Device {
   /// The connection over `transport` that has been open longest and is not
   /// active: the one to close when a new one finds no room.
   std::optional<ConnId> oldest_inactive(Transport transport) const;
+  /// The connections over `transport` the device has open.
+  std::size_t count(Transport transport) const;
+  /// With more than `kept` connections over `transport` open (a new one
+  /// found no room), the one to close: `oldest_inactive`, so the session's
+  /// host finds room to resume.
+  std::optional<ConnId> to_close(Transport transport, std::size_t kept) const;
   /// Whether the device has a session (`held=1` in `INFO`).
   bool held() const { return !session_.empty(); }
   /// Whether the session's host is on its active connection and sent its

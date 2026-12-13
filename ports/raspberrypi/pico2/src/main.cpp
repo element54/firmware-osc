@@ -107,7 +107,7 @@ struct Core {
   /// What the plan has on now.
   osc::Radios on;
   /// The connections open on core 0, and what they run over.
-  std::map<osc::ConnId, Source> links;
+  std::map<osc::ConnId, Transport> links;
   /// When each Bluetooth LE link opened.
   std::map<osc::ConnId, osc::Micros> ble_opened;
   /// The name core 0 announces by mDNS.
@@ -144,9 +144,9 @@ struct Core {
     std::string output = device.take_output(kUsb);
     if (!output.empty()) usb_send(output);
 #if OSC_RADIO
-    for (const auto& [id, source] : links) {
+    for (const auto& [id, transport] : links) {
       output = device.take_output(id);
-      if (!output.empty()) send(source, id, output);
+      if (!output.empty()) send(transport, id, output);
     }
 #endif
   }
@@ -221,14 +221,11 @@ struct Core {
   /// One TCP connection more than the device keeps: the oldest that is
   /// not active goes.
   void make_room() {
-    std::size_t tcp = 0;
-    for (const auto& link : links) tcp += link.second == Source::Tcp ? 1 : 0;
-    if (tcp <= kTcpKept) return;
-    const std::optional<osc::ConnId> oldest = device.oldest_inactive(osc::Transport::Tcp);
+    const std::optional<osc::ConnId> oldest = device.to_close(Transport::Tcp, kTcpKept);
     if (!oldest) return;
     device.closed(*oldest, now());
     links.erase(*oldest);
-    close_link(Source::Tcp, *oldest);
+    close_link(Transport::Tcp, *oldest);
   }
 
   /// Both Bluetooth LE links taken: the oldest that is not active (a
@@ -239,19 +236,19 @@ struct Core {
     for (auto it = ble_opened.begin(); it != ble_opened.end();) {
       it = links.count(it->first) != 0 ? std::next(it) : ble_opened.erase(it);
     }
-    if (ble_opened.size() < kBleLinks) return;
-    const std::optional<osc::ConnId> oldest = device.oldest_inactive(osc::Transport::Ble);
+    if (device.count(Transport::Ble) < kBleLinks) return;
+    const std::optional<osc::ConnId> oldest = device.oldest_inactive(Transport::Ble);
     if (!oldest) return;
     const auto opened = ble_opened.find(*oldest);
     if (opened == ble_opened.end() || now() - opened->second < kBleCrowdedFor) return;
     device.closed(*oldest, now());
     links.erase(*oldest);
     ble_opened.erase(opened);
-    close_link(Source::Ble, *oldest);
+    close_link(Transport::Ble, *oldest);
   }
 
-  static bool radio_on(const osc::Radios& radios, Source source) {
-    return source == Source::Tcp ? radios.wifi : radios.ble;
+  static bool radio_on(const osc::Radios& radios, Transport transport) {
+    return transport == Transport::Tcp ? radios.wifi : radios.ble;
   }
 
   /// HW-15: while a host holds a session, the radios it does not use are
@@ -282,17 +279,16 @@ struct Core {
       case HostMessage::Kind::Opened:
         // Over a radio that is off: refused, and its lines go nowhere (the
         // device does not know the connection).
-        if (!radio_on(on, message.source)) {
-          close_link(message.source, id);
+        if (!radio_on(on, message.transport)) {
+          close_link(message.transport, id);
           break;
         }
         // A new TCP connection, or a Bluetooth LE host that subscribed:
         // it becomes active only with a valid HELLO.
-        device.opened(id, message.source == Source::Tcp ? osc::Transport::Tcp : osc::Transport::Ble,
-                      now());
-        links[id] = message.source;
-        if (message.source == Source::Tcp) make_room();
-        if (message.source == Source::Ble) ble_opened[id] = now();
+        device.opened(id, message.transport, now());
+        links[id] = message.transport;
+        if (message.transport == Transport::Tcp) make_room();
+        if (message.transport == Transport::Ble) ble_opened[id] = now();
         break;
       case HostMessage::Kind::Closed:
         device.closed(id, now());

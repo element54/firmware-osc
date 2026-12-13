@@ -291,11 +291,11 @@ void network_step() {
   ble_step();
   // Connections the device ended; tcp_close and ble_close send what the
   // device sent before, as far as the link takes it at once.
-  Source source = Source::Tcp;
+  Transport transport = Transport::Tcp;
   osc::ConnId conn = 0;
-  while (take_close(source, conn)) {
-    if (source == Source::Tcp) tcp_close(conn);
-    if (source == Source::Ble) ble_close(conn);
+  while (take_close(transport, conn)) {
+    if (transport == Transport::Tcp) tcp_close(conn);
+    if (transport == Transport::Ble) ble_close(conn);
   }
   flush_posts();
   button_step(now);

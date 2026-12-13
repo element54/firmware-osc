@@ -20,7 +20,7 @@ void usb_send(std::string_view text);
 
 /// TCP connections open at once at most. The TCP task accepts one more
 /// while this many are open, so that the core can close the oldest that is
-/// not active (`Device::oldest_inactive`) when it finds no room.
+/// not active (`Device::to_close`) when it finds no room.
 constexpr int kTcpConnections = 3;
 
 /// Listens on TCP port 7350; each connection accepted is posted as opened

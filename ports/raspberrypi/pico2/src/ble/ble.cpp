@@ -277,11 +277,11 @@ void open_stream(Stream& stream, osc::ConnId conn) {
   stream.conn = conn;
   stream.lines.clear();
   stream.outbox.clear();
-  post(HostMessage::Kind::Opened, Source::Ble, conn);
+  post(HostMessage::Kind::Opened, Transport::Ble, conn);
 }
 
 void close_stream(Stream& stream) {
-  post(HostMessage::Kind::Closed, Source::Ble, stream.conn);
+  post(HostMessage::Kind::Closed, Transport::Ble, stream.conn);
   stream.conn = 0;
   stream.outbox.clear();
 }
@@ -330,7 +330,7 @@ void take_from_host() {
         if (!on || stream.conn != item.conn) break;
         const osc::ConnId conn = item.conn;
         stream.lines.feed(item.data, item.length, [conn](std::string_view line) {
-          post(HostMessage::Kind::Line, Source::Ble, conn, line);
+          post(HostMessage::Kind::Line, Transport::Ble, conn, line);
         });
         break;
       }
