@@ -140,13 +140,15 @@ bool PicoUpdater::begin(uint32_t size) {
   abort();
   size_ = size;
   head_.assign(kSectorSize, 0xFF);
-  erased_.assign((size + kSectorSize - 1) / kSectorSize, false);
+  eraser_.begin(size);
   {
     // At once: no old image stays startable under a new one's sectors.
     FlashLock lock;
-    flash_erase(target_start_);
+    eraser_.prepare(0, 1, [this](uint32_t) {
+      flash_erase(target_start_);
+      return true;
+    });
   }
-  erased_[0] = true;
   open_ = true;
   return true;
 }
@@ -165,13 +167,12 @@ bool PicoUpdater::write(uint32_t offset, const uint8_t* data, std::size_t size) 
       uint8_t bytes[kPageSize];
       std::memset(bytes, 0xFF, sizeof bytes);
       std::memcpy(bytes + (offset - page), data, n);
-      const uint32_t sector = offset / kSectorSize;
       {
         FlashLock lock;
-        if (!erased_[sector]) {
+        eraser_.prepare(offset, n, [this](uint32_t sector) {
           flash_erase(target_start_ + sector * kSectorSize);
-          erased_[sector] = true;
-        }
+          return true;
+        });
         flash_program(target_start_ + page, bytes, kPageSize);
       }
       uint8_t back[kPageSize];
@@ -206,8 +207,7 @@ void PicoUpdater::abort() {
   size_ = 0;
   head_.clear();
   head_.shrink_to_fit();
-  erased_.clear();
-  erased_.shrink_to_fit();
+  eraser_.clear();
 }
 
 bool PicoUpdater::check_header() const {

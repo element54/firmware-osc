@@ -18,7 +18,6 @@ namespace osc {
 namespace {
 
 constexpr const char* kTag = "osc-ota";
-constexpr uint32_t kSector = 4096;
 
 }  // namespace
 
@@ -37,23 +36,19 @@ bool OtaUpdater::begin(uint32_t size) {
     ESP_LOGE(kTag, "update refused: this firmware is on trial and not kept yet");
     return false;
   }
-  // Nothing erased yet: each sector when the first block reaches it, so
-  // that no command waits for the whole slot (seconds).
+  // Nothing erased yet: each sector when the first block reaches it.
   size_ = size;
-  erased_.assign((size + kSector - 1) / kSector, false);
+  eraser_.begin(size);
   on_ = true;
   return true;
 }
 
 bool OtaUpdater::write(uint32_t offset, const uint8_t* data, std::size_t size) {
-  if (!on_ || size == 0 || offset > size_ || size > size_ - offset) return false;
-  const uint32_t first = offset / kSector;
-  const uint32_t last = (offset + static_cast<uint32_t>(size) - 1) / kSector;
-  for (uint32_t sector = first; sector <= last; ++sector) {
-    if (erased_[sector]) continue;
-    if (esp_partition_erase_range(slot_, sector * kSector, kSector) != ESP_OK) return false;
-    erased_[sector] = true;
-  }
+  if (!on_ || size == 0) return false;
+  const bool erased = eraser_.prepare(offset, size, [this](uint32_t sector) {
+    return esp_partition_erase_range(slot_, sector * kSector, kSector) == ESP_OK;
+  });
+  if (!erased) return false;
   // A block that comes again brings the same bytes: written once more,
   // they change no bit. Other bytes would fail the SHA-256 at END.
   return esp_partition_write(slot_, offset, data, size) == ESP_OK;
@@ -68,7 +63,7 @@ void OtaUpdater::abort() {
   // What was written stays in the slot, which the bootloader does not start.
   on_ = false;
   size_ = 0;
-  erased_.clear();
+  eraser_.clear();
 }
 
 bool OtaUpdater::activate() {

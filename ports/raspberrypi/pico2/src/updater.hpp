@@ -21,6 +21,8 @@
 #include <cstdint>
 #include <vector>
 
+#include "flash_storage.hpp"
+#include "osc/sector_eraser.hpp"
 #include "osc/update.hpp"
 
 namespace osc {
@@ -71,7 +73,8 @@ class PicoUpdater : public osc::Updater {
   bool activated_ = false;
   uint32_t size_ = 0;
   std::vector<uint8_t> head_;
-  std::vector<bool> erased_;
+  /// Each sector of the partition erased when the first block reaches it.
+  SectorEraser eraser_{kSectorSize};
 };
 
 }  // namespace osc

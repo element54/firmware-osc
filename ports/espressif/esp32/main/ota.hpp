@@ -7,9 +7,9 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <vector>
 
 #include "esp_partition.h"
+#include "osc/sector_eraser.hpp"
 #include "osc/update.hpp"
 
 namespace osc {
@@ -46,8 +46,10 @@ class OtaUpdater : public osc::Updater {
   const esp_partition_t* slot_ = nullptr;
   uint32_t size_ = 0;
   bool on_ = false;
-  /// Per sector of the image: erased since `begin`.
-  std::vector<bool> erased_;
+  /// The flash's sector, the least it erases.
+  static constexpr uint32_t kSector = 4096;
+  /// Each sector of the image erased when the first block reaches it.
+  SectorEraser eraser_{kSector};
 };
 
 /// Whether the firmware running is a new image on trial (rollback): every
