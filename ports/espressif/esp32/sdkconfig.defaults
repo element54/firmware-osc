@@ -4,7 +4,8 @@ CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 # Two app slots for updates over OSRP (partitions.csv).
 CONFIG_PARTITION_TABLE_CUSTOM=y
 CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
-# A new image has to confirm itself (ota.cpp: at the first valid HELLO),
+# A new image has to confirm itself (main.cpp, once osc::KeepRule keeps
+# it: a host held a session for 30 s, or ended it with BYE after 10 s),
 # else the bootloader starts the old one again at the next reset.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
