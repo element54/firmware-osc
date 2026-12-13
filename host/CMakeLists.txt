@@ -33,7 +33,7 @@ add_executable(osc_tests tests/main.cpp tests/line_test.cpp tests/line_reader_te
                           tests/outbox_test.cpp tests/button_test.cpp tests/ble_test.cpp tests/name_test.cpp
                           tests/session_test.cpp tests/sha256_test.cpp
                           tests/radios_test.cpp tests/device_test.cpp tests/keep_test.cpp
-                          tests/image_mark_test.cpp)
+                          tests/image_mark_test.cpp tests/setup_page_test.cpp)
 target_link_libraries(osc_tests PRIVATE osc_core osc_fakes)
 target_compile_definitions(osc_tests PRIVATE OSRP_VECTORS="${OSRP_VECTORS_DIR}"
                                             OSRP_TEST_DATA="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")

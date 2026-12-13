@@ -4,9 +4,10 @@
 
 #include <algorithm>
 #include <atomic>
-#include <cctype>
 #include <cstring>
 #include <mutex>
+#include <string>
+#include <vector>
 
 #include "esp_event.h"
 #include "esp_http_server.h"
@@ -22,13 +23,14 @@
 #include "mdns.h"
 #include "messages.hpp"
 #include "osc/name.hpp"
+#include "osc/setup_page.hpp"
 
 namespace osc {
 
 namespace {
 
 constexpr const char* kTag = "osc-wifi";
-constexpr int64_t kJoinTimeout = 20'000'000;
+constexpr int64_t kJoinTimeout = int64_t{setup::kJoinTimeoutMs} * 1000;
 
 osc::Identity me;
 std::string ssid;
@@ -55,12 +57,6 @@ std::atomic<bool> access_point{false};
 httpd_handle_t setup_server;
 TaskHandle_t page_task_handle;
 
-std::string lower(std::string text) {
-  std::transform(text.begin(), text.end(), text.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return text;
-}
-
 // --- mDNS ------------------------------------------------------------------
 
 void announce() {
@@ -71,46 +67,16 @@ void announce() {
     name = device_name;
   }
   mdns_init();
-  mdns_hostname_set(("osrp-" + lower(me.uid)).c_str());
+  mdns_hostname_set(osc::host_name(me.uid).c_str());
   const std::string instance = osc::instance_name(me.uid, name);
   mdns_instance_name_set(instance.c_str());
-  mdns_txt_item_t txt[] = {
-      {"proto", osc::Device::kProto},
-      {"uid", me.uid.c_str()},
-      {"board", me.board.c_str()},
-      {"fw", me.firmware.c_str()},
-      {"name", name.c_str()},
-  };
-  const std::size_t count = name.empty() ? 4 : 5;
-  mdns_service_add(instance.c_str(), "_osrp", "_tcp", osc::kTcpPort, txt, count);
+  const std::vector<setup::TxtRecord> records = setup::txt_records(me, name);
+  std::vector<mdns_txt_item_t> txt;
+  for (const setup::TxtRecord& record : records) txt.push_back({record.key, record.value.c_str()});
+  mdns_service_add(instance.c_str(), "_osrp", "_tcp", osc::kTcpPort, txt.data(), txt.size());
 }
 
 // --- The setup page --------------------------------------------------------
-
-std::string escape(const std::string& text) {
-  std::string out;
-  for (char c : text) {
-    switch (c) {
-      case '&': out += "&amp;"; break;
-      case '<': out += "&lt;"; break;
-      case '>': out += "&gt;"; break;
-      case '"': out += "&quot;"; break;
-      default: out += c;
-    }
-  }
-  return out;
-}
-
-std::string page(const std::string& body) {
-  return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-         "<title>OSC setup</title><style>body{font-family:sans-serif;max-width:28em;"
-         "margin:2em auto;padding:0 1em}label{display:block;margin:1em 0 .3em}"
-         "input{width:100%;padding:.5em;box-sizing:border-box}button{margin-top:1.5em;"
-         "padding:.6em 1.2em}small{color:#666}</style></head><body><h1>OSC</h1>" +
-         body + "<p><small>uid " + me.uid + " &middot; " + escape(me.board) + " &middot; " +
-         escape(me.firmware) + "</small></p></body></html>";
-}
 
 /// The IPv4 address of `address` (also one mapped into IPv6,
 /// ::ffff:a.b.c.d), in network order; `false` if it has none.
@@ -172,54 +138,15 @@ esp_err_t refuse(httpd_req_t* request) {
   return ESP_FAIL;
 }
 
-esp_err_t show_form(httpd_req_t* request) {
-  if (!from_access_point(request)) return refuse(request);
-  const std::string html = page(
-      "<p>Choose the Wi-Fi network this track controller joins.</p>"
-      "<form method=\"post\" action=\"/\"><label for=\"s\">Network (SSID)</label>"
-      "<input id=\"s\" name=\"ssid\" maxlength=\"32\" required value=\"" +
-      escape(ssid) +
-      "\"><label for=\"p\">Password</label>"
-      "<input id=\"p\" name=\"password\" type=\"password\" minlength=\"8\" maxlength=\"63\">"
-      "<small>Empty for an open network, else 8 to 63 characters.</small>"
-      "<button type=\"submit\">Save and connect</button></form>");
+esp_err_t send_page(httpd_req_t* request, const char* status, const std::string& html) {
+  httpd_resp_set_status(request, status);
   httpd_resp_set_type(request, "text/html");
   return httpd_resp_send(request, html.c_str(), static_cast<ssize_t>(html.size()));
 }
 
-int hex_digit(char c) {
-  if (c >= '0' && c <= '9') return c - '0';
-  if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-  if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-  return -1;
-}
-
-/// The value of `key` in an `application/x-www-form-urlencoded` body.
-std::string form_value(const std::string& body, const std::string& key) {
-  std::size_t start = 0;
-  while (start <= body.size()) {
-    std::size_t end = body.find('&', start);
-    if (end == std::string::npos) end = body.size();
-    const std::string pair = body.substr(start, end - start);
-    const std::size_t eq = pair.find('=');
-    if (eq != std::string::npos && pair.substr(0, eq) == key) {
-      std::string value;
-      for (std::size_t i = eq + 1; i < pair.size(); ++i) {
-        if (pair[i] == '+') {
-          value += ' ';
-        } else if (pair[i] == '%' && i + 2 < pair.size() && hex_digit(pair[i + 1]) >= 0 &&
-                   hex_digit(pair[i + 2]) >= 0) {
-          value += static_cast<char>(hex_digit(pair[i + 1]) * 16 + hex_digit(pair[i + 2]));
-          i += 2;
-        } else {
-          value += pair[i];
-        }
-      }
-      return value;
-    }
-    start = end + 1;
-  }
-  return {};
+esp_err_t show_form(httpd_req_t* request) {
+  if (!from_access_point(request)) return refuse(request);
+  return send_page(request, HTTPD_200, setup::form_page(me, ssid));
 }
 
 esp_err_t save_form(httpd_req_t* request) {
@@ -238,25 +165,16 @@ esp_err_t save_form(httpd_req_t* request) {
   // whoever joins the setup access point can choose the network.
   DeviceRequest change;
   change.kind = DeviceRequest::Kind::WifiNetwork;
-  change.ssid = form_value(body, "ssid");
-  change.password = form_value(body, "password");
-  if (change.ssid.empty()) {
-    httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, "No network given");
-    return ESP_FAIL;
-  }
+  change.ssid = setup::form_value(body, "ssid");
+  change.password = setup::form_value(body, "password");
+  const std::string why = setup::refuse_network(change.ssid, change.password);
+  if (!why.empty()) return send_page(request, "400 Bad Request", setup::refused_page(me, why));
   if (!ask_core(change) || !change.ok) {
-    const std::string why = change.why.empty() ? "Not saved" : change.why;
-    httpd_resp_send_err(request, HTTPD_400_BAD_REQUEST, why.c_str());
-    return ESP_FAIL;
+    return send_page(request, "400 Bad Request",
+                     setup::refused_page(me, change.why.empty() ? "not stored" : change.why));
   }
-  const std::string new_ssid = change.ssid;
-  const std::string html = page("<p>Saved. The controller restarts and joins <b>" +
-                                escape(new_ssid) +
-                                "</b>. If it cannot, this network comes back in a minute.</p>");
-  httpd_resp_set_type(request, "text/html");
-  httpd_resp_send(request, html.c_str(), static_cast<ssize_t>(html.size()));
   // The core task restarts in a moment, after the answer has gone out.
-  return ESP_OK;
+  return send_page(request, HTTPD_200, setup::saved_page(me, change.ssid));
 }
 
 void start_setup_page() {
@@ -312,7 +230,7 @@ void open_access_point() {
     if (!powered.load() || access_point.load()) return;
     access_point = true;
   }
-  const std::string name = "OSC-" + me.uid.substr(me.uid.size() - 4);
+  const std::string name = osc::access_point_name(me.uid);
   wifi_config_t config = {};
   std::memcpy(config.ap.ssid, name.data(), name.size());
   config.ap.ssid_len = static_cast<uint8_t>(name.size());
@@ -370,7 +288,7 @@ void start_wifi(const osc::Identity& identity, const std::string& name, const st
   esp_event_loop_create_default();
   esp_netif_t* station = esp_netif_create_default_wifi_sta();
   ap_netif = esp_netif_create_default_wifi_ap();
-  esp_netif_set_hostname(station, ("osrp-" + lower(me.uid)).c_str());
+  esp_netif_set_hostname(station, osc::host_name(me.uid).c_str());
   wifi_init_config_t init = WIFI_INIT_CONFIG_DEFAULT();
   esp_wifi_init(&init);
   esp_wifi_set_storage(WIFI_STORAGE_RAM);

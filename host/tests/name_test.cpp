@@ -38,3 +38,11 @@ TEST(mdns_instance_name_is_the_advertised_name_cut_to_63_bytes) {
   CHECK_EQ(osc::instance_name("7C1F0A93D2E4", std::string(57, 'x') + "\xc3\xbc"),
            "OSRP " + std::string(57, 'x'));
 }
+
+TEST(host_and_access_point_names_come_from_the_uid) {
+  // The mDNS and DHCP host name: the uid in lower case.
+  CHECK_EQ(osc::host_name("7C1F0A93D2E4"), std::string("osrp-7c1f0a93d2e4"));
+  // The setup access point: the uid's last four digits.
+  CHECK_EQ(osc::access_point_name("7C1F0A93D2E4"), std::string("OSC-D2E4"));
+  CHECK_EQ(osc::access_point_name("A1"), std::string("OSC-A1"));
+}

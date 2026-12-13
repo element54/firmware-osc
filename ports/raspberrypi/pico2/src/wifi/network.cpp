@@ -2,8 +2,6 @@
 
 #include "network.hpp"
 
-#include <algorithm>
-#include <cctype>
 #include <cstdint>
 #include <string>
 
@@ -13,7 +11,7 @@
 #include "osc/button.hpp"
 #include "osc/device.hpp"
 #include "osc/name.hpp"
-#include "osc/settings.hpp"
+#include "osc/setup_page.hpp"
 #include "tcp_link.hpp"
 #if OSC_BLE
 #include "../ble/ble.hpp"
@@ -27,7 +25,7 @@ namespace osc {
 
 namespace {
 
-constexpr uint32_t kJoinTimeoutMs = 20'000;
+constexpr uint32_t kJoinTimeoutMs = setup::kJoinTimeoutMs;
 /// While it has not joined: how often it tries again, unless someone is on
 /// the setup page or a Bluetooth host is connected (a try blocks core 0,
 /// and with it Bluetooth's lines, for up to 20 s).
@@ -41,13 +39,17 @@ bool wifi_enabled = false;
 /// Whether it is on now (osc::RadioPlan: off while a host holds the
 /// device over USB or Bluetooth LE).
 bool wifi_on = true;
-std::string host_name;
+std::string hostname;
 std::string ssid;
 std::string password;
 std::string device_name;
 bool name_known = false;
 
 WebServer setup_server(80);
+/// The setup access point's address and subnet (Arduino-Pico's default
+/// differs).
+const IPAddress kAccessPoint(192, 168, 4, 1);
+const IPAddress kAccessPointMask(255, 255, 255, 0);
 bool access_point = false;
 bool joined = false;
 uint32_t trying_since = 0;
@@ -63,24 +65,16 @@ void log(const char* level, const std::string& text) {
   post_log(level, text);
 }
 
-std::string lower(std::string text) {
-  std::transform(text.begin(), text.end(), text.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-  return text;
-}
-
 // --- mDNS ------------------------------------------------------------------
 
 void announce() {
   if (service != nullptr || !name_known) return;
-  MDNS.begin(host_name.c_str());
+  MDNS.begin(hostname.c_str());
   service = MDNS.addService(osc::instance_name(me.uid, device_name).c_str(), "osrp", "tcp",
                             osc::kTcpPort);
-  MDNS.addServiceTxt(service, "proto", osc::Device::kProto);
-  MDNS.addServiceTxt(service, "uid", me.uid.c_str());
-  MDNS.addServiceTxt(service, "board", me.board.c_str());
-  MDNS.addServiceTxt(service, "fw", me.firmware.c_str());
-  if (!device_name.empty()) MDNS.addServiceTxt(service, "name", device_name.c_str());
+  for (const setup::TxtRecord& record : setup::txt_records(me, device_name)) {
+    MDNS.addServiceTxt(service, record.key, record.value.c_str());
+  }
 }
 
 void announce_name() {
@@ -93,62 +87,28 @@ void announce_name() {
 
 // --- The setup page --------------------------------------------------------
 
-std::string escape(const std::string& text) {
-  std::string out;
-  for (char c : text) {
-    switch (c) {
-      case '&': out += "&amp;"; break;
-      case '<': out += "&lt;"; break;
-      case '>': out += "&gt;"; break;
-      case '"': out += "&quot;"; break;
-      default: out += c;
-    }
-  }
-  return out;
-}
-
-std::string page(const std::string& body) {
-  return "<!DOCTYPE html><html><head><meta charset=\"utf-8\">"
-         "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
-         "<title>OSC setup</title><style>body{font-family:sans-serif;max-width:28em;"
-         "margin:2em auto;padding:0 1em}label{display:block;margin:1em 0 .3em}"
-         "input{width:100%;padding:.5em;box-sizing:border-box}button{margin-top:1.5em;"
-         "padding:.6em 1.2em}small{color:#666}</style></head><body><h1>OSC</h1>" +
-         body + "<p><small>uid " + me.uid + " &middot; " + escape(me.board) + " &middot; " +
-         escape(me.firmware) + "</small></p></body></html>";
-}
-
 void send_page(int code, const std::string& html) {
   setup_server.send(code, "text/html", html.c_str(), html.size());
 }
 
 void show_form() {
-  send_page(200, page("<p>Choose the Wi-Fi network this track controller joins.</p>"
-                      "<form method=\"post\" action=\"/\"><label for=\"s\">Network (SSID)</label>"
-                      "<input id=\"s\" name=\"ssid\" maxlength=\"32\" required value=\"" +
-                      escape(ssid) +
-                      "\"><label for=\"p\">Password</label>"
-                      "<input id=\"p\" name=\"password\" type=\"password\" maxlength=\"63\">"
-                      "<small>Empty for an open network, else 8 to 63 characters.</small>"
-                      "<button type=\"submit\">Save and connect</button></form>"));
+  send_page(200, setup::form_page(me, ssid));
 }
 
 void save_form() {
   const std::string new_ssid = setup_server.arg("ssid").c_str();
   const std::string new_password = setup_server.arg("password").c_str();
-  const std::string why = osc::refuse_radio_settings({{osc::kWifiPassword, new_password}});
-  if (new_ssid.empty() || new_ssid.size() > 32 || new_password.size() > 63 || !why.empty()) {
-    send_page(400, page("<p>SSID or password not valid" +
-                        (why.empty() ? std::string() : ": " + escape(why)) + ".</p>"));
+  const std::string why = setup::refuse_network(new_ssid, new_password);
+  if (!why.empty()) {
+    send_page(400, setup::refused_page(me, why));
     return;
   }
   // A change at the device itself: no proof, as with the button.
   if (!ask_device(Action::SetNetwork, new_ssid, new_password)) {
-    send_page(500, page("<p>The network could not be saved.</p>"));
+    send_page(500, setup::refused_page(me, "not stored"));
     return;
   }
-  send_page(200, page("<p>Saved. The controller restarts and joins <b>" + escape(new_ssid) +
-                      "</b>. If it cannot, this network comes back in a minute.</p>"));
+  send_page(200, setup::saved_page(me, new_ssid));
   // After the answer has gone out.
   restart_at = millis() + kRestartAfterMs;
   if (restart_at == 0) restart_at = 1;
@@ -158,10 +118,9 @@ void save_form() {
 
 void open_access_point() {
   if (access_point) return;
-  const std::string name = "OSC-" + me.uid.substr(me.uid.size() - 4);
-  const IPAddress address(192, 168, 4, 1);
+  const std::string name = osc::access_point_name(me.uid);
   WiFi.mode(ssid.empty() ? WIFI_AP : WIFI_AP_STA);
-  WiFi.softAPConfig(address, address, IPAddress(255, 255, 255, 0));
+  WiFi.softAPConfig(kAccessPoint, kAccessPoint, kAccessPointMask);
   if (!WiFi.softAP(String(name.c_str()))) {
     log("error", "cannot open the setup access point");
     return;
@@ -181,7 +140,7 @@ void close_access_point() {
 /// Blocks until it has joined, or for up to 20 s.
 void join() {
   WiFi.mode(access_point ? WIFI_AP_STA : WIFI_STA);
-  WiFi.setHostname(host_name.c_str());
+  WiFi.setHostname(hostname.c_str());
   WiFi.setTimeout(kJoinTimeoutMs);
   WiFi.beginNoBlock(ssid.c_str(), password.empty() ? nullptr : password.c_str());
   last_attempt = millis();
@@ -275,7 +234,7 @@ void button_step(uint32_t now) {
 void start_network(const RadioStart& start) {
   me = identity();
   button = osc::Button(bootsel_pressed());
-  host_name = "osrp-" + lower(me.uid);
+  hostname = osc::host_name(me.uid);
   wifi_enabled = start.wifi;
   if (!wifi_enabled) return;
   ssid = start.ssid;

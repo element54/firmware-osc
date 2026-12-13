@@ -27,4 +27,12 @@ constexpr std::size_t kMaxInstanceName = 63;
 /// The mDNS instance name: the advertised name cut to `kMaxInstanceName`.
 std::string instance_name(const std::string& uid, const std::string& name);
 
+/// The host name on Wi-Fi (DHCP and mDNS): `osrp-` and the uid in lower
+/// case.
+std::string host_name(const std::string& uid);
+
+/// The name of the setup access point: `OSC-` and the uid's last four hex
+/// digits.
+std::string access_point_name(const std::string& uid);
+
 }  // namespace osc
