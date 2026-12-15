@@ -490,7 +490,7 @@ void ble_switch(bool on) {
       }
     }
   }
-  log("info", on ? "Bluetooth LE on again" : "Bluetooth LE off while a host holds the device");
+  log("info", on ? "Bluetooth LE on again" : "Bluetooth LE off while a host is active over another link");
 }
 
 bool ble_connected() {

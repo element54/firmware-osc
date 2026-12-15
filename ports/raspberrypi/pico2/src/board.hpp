@@ -23,6 +23,10 @@ std::vector<osc::PinInfo> track_pins();
 /// image for another board. Also the identity's board and version.
 extern const ImageMark kImageMark;
 
+/// The watchdog: long enough for a flash write (it is fed before each
+/// erase); the loop otherwise comes round within milliseconds.
+constexpr uint32_t kWatchdogMs = 1000;
+
 /// How often the BOOTSEL button is read (osc::Button), by core 1 on the
 /// Pico 2 and by core 0 on the Pico 2 W (wifi/network.cpp).
 constexpr uint32_t kButtonEveryMs = 50;
@@ -51,10 +55,6 @@ uint32_t take_dropped_edges();
 /// write is under way (on either core).
 [[noreturn]] void reboot();
 
-/// Restarts into the boot ROM's USB drive (BOOTSEL mode), once no flash
-/// write is under way; the firmware starts again at the next power-up.
-[[noreturn]] void reboot_to_bootloader();
-
 /// Pins through the Pico SDK; an input's edges wait for `take_edge`. Only on
 /// the core that owns the device: the pin interrupts run there.
 class PinHardware : public osc::Hardware {
@@ -64,10 +64,6 @@ class PinHardware : public osc::Hardware {
   void release(uint8_t pin) override;
   void write(uint8_t pin, osc::Level level) override;
   osc::Level read(uint8_t pin) override;
-  /// The RP2350's true random number generator, through pico_rand and
-  /// conditioned with SHA-256: cryptographic quality, for session ids and
-  /// nonces.
-  void random(uint8_t* bytes, std::size_t size) override;
 };
 
 }  // namespace osc

@@ -4,10 +4,10 @@
 // RP2350's A/B partitions and "try before you buy": the image goes into
 // the partition the firmware does not run from; APPLY restarts into it by
 // a flash update boot, and the boot ROM starts it on trial. The new
-// firmware confirms itself (explicit buy, `confirm`) once a host has
-// opened a session (valid HELLO) with it; until then any restart (power,
-// watchdog, RESTART) starts the old firmware again, which stays in its
-// partition. The layout is in flash_storage.hpp.
+// firmware confirms itself (explicit buy, `keep`) when the core keeps it
+// (the first line 60 s after the HELLO of a host still active); until then
+// any restart (power, watchdog, RESTART) starts the old firmware again,
+// which stays in its partition. The layout is in flash_storage.hpp.
 //
 // The image's first sector stays in RAM until `activate`: the partition
 // never holds a startable image that was not checked, not even after an
@@ -34,13 +34,13 @@ class PicoUpdater : public osc::Updater {
   /// without install.uf2): no capability `update` then.
   bool start();
   /// Started on trial by a flash update boot and not confirmed yet
-  /// (`trial=1`); false from the moment `confirm` succeeds.
+  /// (`trial=1`); false from the moment `keep` succeeds.
   bool on_trial() const override { return on_trial_; }
   /// Confirms the running firmware (explicit buy): it starts from now on,
   /// and the old one is gone. With interrupts off and the other core idle
-  /// for an erase; the boot ROM turns the watchdog off, which the caller
-  /// starts again. `false` if the boot ROM refused.
-  bool confirm();
+  /// for an erase; the boot ROM turns the watchdog off, so it is started
+  /// again. A refusal is logged; the old firmware starts next.
+  void keep() override;
   /// After `Request::Apply`: restarts into the new image by a flash update
   /// boot. Should that fail, an ordinary restart (the old firmware).
   [[noreturn]] void restart_into_image();

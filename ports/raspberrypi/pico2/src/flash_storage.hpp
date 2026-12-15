@@ -30,9 +30,9 @@
 // | Sector | What |
 // | --- | --- |
 // | 0 | `name` |
-// | 1–2 | `cfg` |
+// | 1–2 | `own` (the configuration of the own operation; earlier firmware kept `cfg` there) |
 // | 3 | `settings` (the radio settings, with the Wi-Fi network) |
-// | 4 | `key` |
+// | 4 | `key` of earlier firmware, erased at the start |
 // | 5–6 | BTstack's bonds (Pico 2 W, ble/bond_flash.cpp) |
 // | 7 | free |
 

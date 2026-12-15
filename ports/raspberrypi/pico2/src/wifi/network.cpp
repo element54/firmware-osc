@@ -23,10 +23,11 @@ namespace osc {
 
 namespace {
 
+/// How long one try to join may block.
 constexpr uint32_t kJoinTimeoutMs = setup::kJoinTimeoutMs;
-/// While it has not joined: how often it tries again, unless someone is on
-/// the setup page or a Bluetooth host is connected (a try blocks core 0,
-/// and with it Bluetooth's lines, for up to 20 s).
+/// While it has not joined: how often it tries again, unless a Bluetooth
+/// host is connected (a try blocks core 0, and with it Bluetooth's lines,
+/// for up to 20 s).
 constexpr uint32_t kRetryMs = 30'000;
 constexpr uint32_t kRestartAfterMs = 1500;
 
@@ -49,7 +50,6 @@ const IPAddress kAccessPoint(192, 168, 4, 1);
 const IPAddress kAccessPointMask(255, 255, 255, 0);
 bool access_point = false;
 bool joined = false;
-uint32_t trying_since = 0;
 uint32_t last_attempt = 0;
 
 MDNSResponder::hMDNSService service = nullptr;
@@ -143,7 +143,7 @@ void save_form() {
 void open_access_point() {
   if (access_point) return;
   const std::string name = osc::access_point_name(me.uid);
-  WiFi.mode(ssid.empty() ? WIFI_AP : WIFI_AP_STA);
+  WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(kAccessPoint, kAccessPoint, kAccessPointMask);
   if (!WiFi.softAP(String(name.c_str()))) {
     log("error", "cannot open the setup access point");
@@ -163,7 +163,7 @@ void close_access_point() {
 
 /// Blocks until it has joined, or for up to 20 s.
 void join() {
-  WiFi.mode(access_point ? WIFI_AP_STA : WIFI_STA);
+  WiFi.mode(WIFI_STA);
   WiFi.setHostname(hostname.c_str());
   WiFi.setTimeout(kJoinTimeoutMs);
   WiFi.beginNoBlock(ssid.c_str(), password.empty() ? nullptr : password.c_str());
@@ -176,19 +176,15 @@ void wifi_step(uint32_t now) {
   if (up && !joined) {
     joined = true;
     log("warn", "joined " + ssid + " as " + WiFi.localIP().toString().c_str());
-    close_access_point();
     if (service != nullptr) MDNS.notifyAPChange();
   } else if (!up && joined) {
     joined = false;
-    trying_since = now;
     log("warn", "left " + ssid);
   }
-  if (joined) return;
-  if (!access_point && now - trying_since >= kJoinTimeoutMs) open_access_point();
-  if (ble_connected()) return;
-  if (now - last_attempt >= kRetryMs && (!access_point || WiFi.softAPgetStationNum() == 0)) {
-    join();
-  }
+  // A network that is set is only ever joined again, never replaced by the
+  // setup access point: whoever is near may not choose another.
+  if (joined || ble_connected()) return;
+  if (now - last_attempt >= kRetryMs) join();
 }
 
 /// Off: no station, no access point, no TCP, no mDNS, so nobody reaches
@@ -199,12 +195,11 @@ void wifi_switch(bool on, uint32_t now) {
   wifi_on = on;
   if (on) {
     log("info", "Wi-Fi on again");
-    trying_since = now;
     last_attempt = now - kRetryMs;
     if (ssid.empty()) open_access_point();
     return;
   }
-  log("info", "Wi-Fi off while a host holds the device");
+  log("info", "Wi-Fi off while a host is active over another link");
   tcp_close_all();
   if (service != nullptr) {
     MDNS.end();
@@ -221,9 +216,9 @@ bool bootsel_pressed() {
   return BOOTSEL;
 }
 
-/// A short press lets a Bluetooth host pair for two minutes; holding it
-/// for 5 s forgets the network, switches every radio on again, clears the
-/// key, forgets the Bluetooth bonds and restarts.
+/// A short press lets a Bluetooth host pair for two minutes and is an
+/// action at the device; holding it for 5 s forgets the network, switches
+/// every radio on again, forgets the Bluetooth bonds and restarts.
 void button_step(uint32_t now) {
   if (now - last_button < kButtonEveryMs) return;
   last_button = now;
@@ -231,13 +226,14 @@ void button_step(uint32_t now) {
     case osc::Button::Gesture::Short:
       ble_open_pairing();
       log("warn", "BOOTSEL pressed: Bluetooth pairing open for 2 minutes");
+      ask_device(Action::Act);
       break;
     case osc::Button::Gesture::Long: {
       const bool reset = ask_device(Action::Reset);
       ble_forget_bonds();
       log(reset ? "warn" : "error",
-          reset ? "BOOTSEL held: Wi-Fi network, radios, key and Bluetooth bonds reset"
-                : "BOOTSEL held: the settings or the key could not be reset");
+          reset ? "BOOTSEL held: Wi-Fi network, radios and Bluetooth bonds reset"
+                : "BOOTSEL held: the settings could not be reset");
       restart_at = now + 200;
       if (restart_at == 0) restart_at = 1;
       break;
@@ -260,7 +256,6 @@ void start_network(const RadioStart& start) {
   setup_server.on("/", HTTP_GET, show_form);
   setup_server.on("/", HTTP_POST, save_form);
   start_tcp();
-  trying_since = millis();
   if (ssid.empty()) {
     open_access_point();
   } else {
@@ -285,8 +280,8 @@ void network_step() {
     if (access_point) setup_server.handleClient();
     tcp_step();
   }
-  // Again: joining above may have blocked for seconds, while a host took
-  // a session (core 1 drops the connections of a radio that is off anyway).
+  // Again: joining above may have blocked for seconds, while a host became
+  // active (core 1 drops the connections of a radio that is off anyway).
   ble_switch(wanted_radios().ble);
   ble_step();
   // Connections the device ended; tcp_close and ble_close send what the

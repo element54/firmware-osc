@@ -19,7 +19,6 @@
 #include "flash_storage.hpp"
 #include "osc/button.hpp"
 #include "osc/device.hpp"
-#include "osc/keep.hpp"
 #include "osc/line_reader.hpp"
 #include "osc/paged_storage.hpp"
 #include "osc/radios.hpp"
@@ -38,9 +37,6 @@ namespace osc {
 
 namespace {
 
-/// Long enough for a flash write (the watchdog is fed before each erase);
-/// the loop otherwise comes round within milliseconds.
-constexpr uint32_t kWatchdogMs = 1000;
 /// After `RESTART`: time for the response to reach the host over every
 /// link (TCP and Bluetooth LE send it from core 0).
 constexpr osc::Micros kRestartAfter = 500'000;
@@ -53,8 +49,8 @@ constexpr osc::ConnId kUsb = 1;
 constexpr std::size_t kTcpKept = 2;
 /// While both links are taken, the oldest one that is not active goes
 /// this long after it opened, so that a host whose link broke unnoticed
-/// gets a slot to resume its session at least this often (a stranger who
-/// reconnects at once may still take it first).
+/// gets a slot again at least this often (a stranger who reconnects at
+/// once may still take it first).
 constexpr osc::Micros kBleCrowdedFor = 10'000'000;
 #endif
 
@@ -75,7 +71,8 @@ struct Core {
   PicoUpdater updater;
   /// The first five sectors of the reserved area (flash_storage.hpp).
   PicoFlash flash{0, 5};
-  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", 2}, {"settings", 1}, {"key", 1}}};
+  /// `key` only so that the core erases what earlier firmware kept there.
+  osc::PagedStorage storage{flash, {{"name", 1}, {"own", 2}, {"settings", 1}, {"key", 1}}};
 #if OSC_RADIO
   osc::RadioSettingsPort radio_settings;
 #endif
@@ -85,16 +82,10 @@ struct Core {
   /// Whether the core knows the USB link as open.
   bool usb_open = false;
   std::string line;
-  /// When to restart after `RESTART`, `UPDATE APPLY` or `BOOTLOADER`; 0
-  /// for not.
+  /// When to restart after `RESTART` or `UPDATE APPLY`; 0 for not.
   osc::Micros restart_at = 0;
-  /// What to restart into: the board as after power-up, the new image or
-  /// the boot ROM's USB drive.
+  /// What to restart into: the old image or the new one.
   osc::Request restart_into = osc::Request::None;
-  /// Whether confirming firmware started on trial was tried.
-  bool confirm_tried = false;
-  /// When firmware on trial is kept.
-  osc::KeepRule keep_rule;
 #if !OSC_RADIO
   /// BOOTSEL (on the Pico 2 W core 0 reads it, wifi/network.cpp).
   osc::Button button{bootsel_pressed()};
@@ -119,11 +110,10 @@ struct Core {
 
   osc::Features features() {
     osc::Features features;
-    features.persist = true;
-    // With it AUTH and KEY (over USB), and the key in sector 4.
     if (updater.start()) features.updater = &updater;
-    // BOOTLOADER: the boot ROM's USB drive, as with BOOTSEL held at power-up.
-    features.bootloader = true;
+    // Flash writes stop the other core and every interrupt: input edges
+    // meanwhile are missed, so the core reads the inputs again after.
+    features.flash_misses_edges = true;
 #if OSC_RADIO
     features.settings = settings();
     features.settings_port = &radio_settings;
@@ -133,7 +123,7 @@ struct Core {
 
   void flush() {
 #if OSC_RADIO
-    // Connections the device ended: the session was resumed on another.
+    // Connections the device ended: a HELLO on another took over.
     for (osc::ConnId ended : device.take_ended()) {
       const auto link = links.find(ended);
       if (link == links.end()) continue;
@@ -151,8 +141,15 @@ struct Core {
 #endif
   }
 
+  /// Power-up switches the track power of the own operation on; any other
+  /// start (a watchdog, a restart, the RUN pin) does not.
+  static osc::Start start_kind() {
+    return rp2040.getResetReason() == RP2040::PWRON_RESET ? osc::Start::PowerUp
+                                                          : osc::Start::Other;
+  }
+
   void begin() {
-    device.begin(now());
+    device.begin(now(), start_kind());
 #if OSC_RADIO
     allowed = osc::allowed_radios(*device.setting(osc::kRadios));
     follow_plan();
@@ -172,34 +169,15 @@ struct Core {
     return BOOTSEL;
   }
 
-  /// BOOTSEL held 5 s clears a forgotten key (section 7.2 of OSRP).
+  /// A short press on BOOTSEL is an action at the device (`Device::act`).
   void button_step() {
     if (now() - button_at < kButtonEveryMs * 1000) return;
     button_at = now();
-    if (button.update(bootsel_pressed(), now()) != osc::Button::Gesture::Long) return;
-    const bool cleared = device.clear_key();
-    device.log(cleared ? "warn" : "error",
-               cleared ? "BOOTSEL held: key cleared" : "BOOTSEL held: the key could not be cleared");
+    if (button.update(bootsel_pressed(), now()) != osc::Button::Gesture::Short) return;
+    device.act(now());
     flush();
   }
 #endif
-
-  /// Firmware started on trial after an update (try before you buy) is
-  /// kept once the core's KeepRule says it works: a host held a session
-  /// with it for 30 s without a break and without a watchdog strike, or
-  /// ended a session cleanly with BYE. Until then any restart starts the
-  /// old firmware again, and UPDATE BEGIN is refused.
-  void confirm() {
-    if (confirm_tried || !updater.on_trial()) return;
-    if (!keep_rule.update(device, now())) return;
-    confirm_tried = true;
-    const bool kept = updater.confirm();
-    // The boot ROM stops the watchdog.
-    rp2040.wdt_begin(kWatchdogMs);
-    device.log(kept ? "info" : "error",
-               kept ? "new firmware kept" : "cannot keep the new firmware: the old one starts next");
-    flush();
-  }
 
 #if OSC_RADIO
   /// What core 0 asked for the setup page or the BOOTSEL button.
@@ -207,11 +185,11 @@ struct Core {
     switch (action) {
       case Action::SetNetwork:
         return device.change({{osc::kWifiSsid, ssid}, {osc::kWifiPassword, password}}, now());
-      case Action::Reset: {
-        const bool changed = device.reset_settings(now());
-        const bool cleared = device.clear_key();
-        return changed && cleared;
-      }
+      case Action::Reset:
+        return device.reset_settings(now());
+      case Action::Act:
+        device.act(now());
+        return true;
     }
     return false;
   }
@@ -229,8 +207,8 @@ struct Core {
   }
 
   /// Both Bluetooth LE links taken: the oldest that is not active (a
-  /// stranger, or a host only asking INFO) goes kBleCrowdedFor after it
-  /// opened, so a slot comes free for the session's host. TCP does this
+  /// stranger, say) goes kBleCrowdedFor after it opened, so a slot comes
+  /// free for a host. TCP does this
   /// at once with a slot more (make_room); BTstack has none.
   void make_ble_room() {
     for (auto it = ble_opened.begin(); it != ble_opened.end();) {
@@ -251,13 +229,13 @@ struct Core {
     return transport == Transport::Tcp ? radios.wifi : radios.ble;
   }
 
-  /// HW-15: while a host holds a session, the radios it does not use are
-  /// off, and back 30 s after it ends. Core 0 switches them, but it may be
+  /// While a connection is active, the radios it does not use are off, and
+  /// back 30 s after it ends. Core 0 switches them, but it may be
   /// blocked for seconds (joining a network) while BTstack goes on taking
   /// links in its interrupt: so the device itself drops every connection
   /// over a radio that is off, here, before it takes any line from core 0.
   void follow_plan() {
-    on = plan.update(allowed, device.holder(), now());
+    on = plan.update(allowed, device.active_transport(), now());
     want_radios(on);
     for (auto link = links.begin(); link != links.end();) {
       if (radio_on(on, link->second)) {
@@ -311,8 +289,8 @@ struct Core {
       device.edge(edge.pin, edge.level != 0 ? osc::Level::High : osc::Level::Low, edge.at);
     }
     device.edges_lost(dropped, now());
-    // Inputs and their links at once, before host lines that may take long
-    // (storing in flash): a chaos button does not wait for them.
+    // Inputs at once, before host lines that may take long (storing in
+    // flash): a chaos button does not wait for them.
     device.poll(now());
     // The USB link is open while TinyUSB is ready.
     if (usb_connected() != usb_open) {
@@ -340,7 +318,6 @@ struct Core {
 #endif
     device.poll(now());
     flush();
-    // The device is in the safe state already.
     const osc::Request request = device.take_request();
     if (request != osc::Request::None && restart_at == 0) {
       restart_at = now() + kRestartAfter;
@@ -348,10 +325,8 @@ struct Core {
     }
     if (restart_at != 0 && now() >= restart_at) {
       if (restart_into == osc::Request::Apply) updater.restart_into_image();
-      if (restart_into == osc::Request::Bootloader) reboot_to_bootloader();
       reboot();
     }
-    confirm();
 #if !OSC_RADIO
     button_step();
 #endif

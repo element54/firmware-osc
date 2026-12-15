@@ -11,7 +11,7 @@
 //   log messages;
 // - to core 0: what the device sends on each TCP connection and Bluetooth
 //   LE link, the connections to close, its name and the radios to keep on
-//   (osc::RadioPlan: while a host holds a session, the radios it does not
+//   (osc::RadioPlan: while a connection is active, the radios it does not
 //   use are off).
 //
 // Core 0 numbers its connections (`new_conn_id`, never the same twice in a
@@ -62,9 +62,10 @@ struct RadioStart {
 enum class Action : uint8_t {
   /// The setup page: join `ssid` with `password` from the next start.
   SetNetwork,
-  /// BOOTSEL held 5 s: forget the Wi-Fi network, every radio on again,
-  /// the key cleared.
+  /// BOOTSEL held 5 s: forget the Wi-Fi network, every radio on again.
   Reset,
+  /// BOOTSEL pressed: an action at the device (`Device::act`).
+  Act,
 };
 
 // --- From core 0 -----------------------------------------------------------
@@ -99,7 +100,7 @@ bool take_tcp_output(osc::ConnId& conn, std::string& text);
 /// The same for a Bluetooth LE link.
 bool take_ble_output(osc::ConnId& conn, std::string& text);
 
-/// A connection the device ended (its session resumed on another, or one
+/// A connection the device ended (a HELLO on another took over, or one
 /// more TCP connection found no room); `false` if there is none.
 bool take_close(Transport& transport, osc::ConnId& conn);
 

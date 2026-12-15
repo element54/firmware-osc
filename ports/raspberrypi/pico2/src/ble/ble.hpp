@@ -5,8 +5,8 @@
 // ../wifi/channels.hpp): a GATT server with the OSRP service, advertised
 // with the service's UUID, and a scan response with the uid and the name
 // (osc::ble::scan_response). Two links at once (as many as Arduino-Pico's
-// BTstack takes), so a host can ask INFO while another holds the device,
-// and resume its session before the device notices that its link broke.
+// BTstack takes), so a host whose link broke finds room again before the
+// device notices.
 // As on the ESP32:
 //
 // - The characteristics require an encrypted link, and the device asks for
