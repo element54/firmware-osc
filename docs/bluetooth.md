@@ -2,15 +2,14 @@
 
 The ESP32-C3, the ESP32-S3 and the Raspberry Pi Pico 2 W speak OSRP over
 Bluetooth LE as well, with [Wi-Fi](wifi.md) on at the same time until a
-host holds a session (see [the host's side](#the-hosts-side)). The
+host is active over one of them (see [the host's side](#the-hosts-side)). The
 controller advertises the OSRP service
 (`e851b854-500b-458e-b8c2-f2f49bc8574d`) under the name `OSRP <name>`, or
 `OSRP <uid>` while it has no name. The scan response begins with the
 service data OSRP section 3.2 asks for (the uid), so a host tells
-controllers apart before connecting, and two hosts can be connected at
-once, so that one can ask `INFO` while the other holds the controller, or
-a host resume its session before the controller notices that its link
-broke; one host holds it at a time. So that a host whose link broke
+controllers apart before connecting, and two links can be connected at
+once, so that a host can come back before the controller notices that
+its link broke; one connection is active at a time. So that a host whose link broke
 unnoticed finds room beside a stranger's link, the controller makes room
 as for TCP: the ESP32 takes a third link, and once it has subscribed
 disconnects the oldest link that is not active; the Pico 2 W, whose
@@ -19,8 +18,8 @@ not active 10 seconds after it subscribed while both links are taken, so
 a slot comes free at least every 10 seconds. This is no guarantee: a
 stranger who connects again at once, or connects without subscribing
 (held up to 5 seconds), can win the race for the free slot, so over
-Bluetooth LE a determined stranger nearby can delay a resume, as one
-could by jamming the radio. USB always works.
+Bluetooth LE a determined stranger nearby can delay a host coming back,
+as one could by jamming the radio. USB always works.
 
 ## Pairing
 
@@ -34,7 +33,8 @@ lets a host pair only
 - while no host is bonded yet: the first host pairs without more ado;
 - for **two minutes after a short press** of the board's button (BOOT on
   the ESP32, BOOTSEL on the Pico 2 W): for a second host, or one that lost
-  its bond.
+  its bond. The short press also counts as an action at the controller
+  ([own operation](own-operation.md)).
 
 Otherwise a pairing request is refused and the link disconnected (on the
 ESP32: a link that has not encrypted with a bond 5 seconds after
@@ -51,8 +51,8 @@ window keeps that to the moments you choose.
 ## Forgetting the bonds
 
 Holding the button for 5 seconds forgets every bonded host together with
-the Wi-Fi network, switches every radio back on (the setting `radios`),
-clears the controller's key and restarts; the next host then pairs freely.
+the Wi-Fi network, switches every radio back on (the setting `radios`)
+and restarts; the next host then pairs freely.
 Remove
 the controller from the host's Bluetooth devices too, or it keeps trying
 its old keys.
@@ -64,22 +64,21 @@ The host subscribes to the characteristic from the device
 to the device (`9c590e76-ae06-46bb-93cc-816239508219`, write without
 response); both are byte streams, lines split into pieces of the negotiated
 MTU less 3 bytes (the controller asks for an MTU of 247) and joined at the
-line end. Subscribing counts as a new connection, which begins a session
-with `HELLO` only while the controller has none, or resumes its own
-(`HELLO 1 resume=…`), as every connection does ([Wi-Fi](wifi.md)); while
-another host holds a session, its `HELLO` is answered `ERR held`. What a host writes before it subscribed is dropped,
+line end. Subscribing counts as a new connection, which becomes the
+active one with a valid `HELLO`, as every connection does
+([Wi-Fi](wifi.md#one-host-at-a-time)). What a host writes before it subscribed is dropped,
 and a link that has not subscribed on an encrypted link within 5 seconds
 (30 seconds while the pairing window is open) is disconnected.
 
-While a host holds a session over USB or TCP, the controller switches
-Bluetooth LE off (no advertising, no links) until 30 seconds after the
-session ends (`BYE`, or 60 seconds without a line from its host that counts: not
-`INFO`, not a `HELLO` refused;
-[Wi-Fi](wifi.md)); the setting `radios` can leave it off for
-good. During a session over Bluetooth LE, Wi-Fi is off instead.
+While a connection over USB or TCP is active, the controller switches
+Bluetooth LE off (no advertising, no links) until 30 seconds after no
+connection is active any more ([Wi-Fi](wifi.md#one-host-at-a-time)); the
+setting `radios` can leave it off for good. While a connection over
+Bluetooth LE is active, Wi-Fi is off instead.
 
 On the Pico 2 W, Bluetooth shares core 0 with Wi-Fi, and trying to join the
 stored network blocks that core for up to 20 seconds; so while a Bluetooth
 host is connected, the controller does not try the network again. While it
 blocks, the Bluetooth stack still runs: a host may connect then, but over a
-radio that a session has switched off its connection is refused at once.
+radio that an active connection has switched off its connection is
+refused at once.

@@ -2,9 +2,10 @@
 
 PlatformIO firmware on the Arduino-Pico core: pin edges stamped in the
 interrupt, USB, storage in flash, [firmware update over
-OSRP](../../../docs/update.md) with two partitions; on the Pico 2 W also
-[Wi-Fi](../../../docs/wifi.md) with a setup access point, TCP on port 7350,
-mDNS and [Bluetooth LE](../../../docs/bluetooth.md).
+OSRP](../../../docs/update.md) with two partitions, and the [own
+operation](../../../docs/own-operation.md) without a host; on the Pico 2 W
+also [Wi-Fi](../../../docs/wifi.md) with a setup access point, TCP on port
+7350, mDNS and [Bluetooth LE](../../../docs/bluetooth.md).
 
 ## Building and flashing
 
@@ -36,7 +37,8 @@ installation on a board (no partition table yet) is **`install.uf2`
 once**: hold the BOOTSEL button while plugging the board in, and copy
 `install.uf2` to the drive that appears. It writes the partition table
 and the firmware into partition A, and leaves the stored configuration,
-name, key and Bluetooth bonds alone. Without the table the firmware still
+name, settings and Bluetooth bonds alone. This is also how a board with
+firmware from before the simplified OSRP moves to this one. Without the table the firmware still
 runs, but offers no update.
 
 After that, update over OSRP (below), or flash by hand: `pio run -t
@@ -58,19 +60,23 @@ OSRP runs on the USB port (a CDC serial port; the baud rate is ignored).
 Do not open it at 1200 baud: that is the signal to restart into the boot
 loader for an upload.
 
-The configuration, name, settings and key live in a 32 KB area of flash
-outside both partitions; flashing new firmware, by update, upload or UF2
-file, leaves them (and the Bluetooth bonds) alone. Its eight 4 KB sectors:
-0 the name, 1–2 the configuration, 3 the settings, 4 the key, 5–6 the
+The own operation's configuration, the name and the settings live in a
+32 KB area of flash outside both partitions; flashing new firmware, by
+update, upload or UF2 file, leaves them (and the Bluetooth bonds) alone.
+Its eight 4 KB sectors: 0 the name, 1–2 the configuration, 3 the
+settings, 4 the key of earlier firmware (erased at the start), 5–6 the
 Bluetooth bonds (Pico 2 W), 7 free.
+
+Flash writes stop both cores and every interrupt for a moment: input
+edges meanwhile are missed, so the controller reads its inputs again
+after each write. The watchdog (1 s) restarts the board if it hangs.
 
 ## Firmware update
 
 Both boards offer OSRP's `update` (section 8 of OSRP; the host's side in
 [docs/update.md](../../../docs/update.md)): images up to 2024 KB (a
 partition; the Pico 2 W's firmware is about 560 KB, the Pico 2's about
-110 KB), in blocks of 128 bytes. An update needs the key (below), set over
-USB with `KEY set`.
+110 KB), in blocks of 128 bytes, over USB only.
 
 - `UPDATE BEGIN` erases the first sector of the partition the firmware
   does not run from; each further sector is erased when the first block
@@ -80,76 +86,64 @@ USB with `KEY set`.
 - `UPDATE APPLY` checks the image once more: an RP2350 Arm image, flagged
   "try before you buy" (`update.bin`, not `firmware.bin`), built for this board (`pico2` or `pico2w`,
   as its image mark says, [docs/update.md](../../../docs/update.md#the-image-mark);
-  else `ERR update_failed`). Then the outputs go to their safe levels, and
-  0.5 s later the board restarts into the new image.
-- The boot ROM starts the new firmware on trial. It keeps itself once a
-  host has worked with it: held a session (a valid `HELLO`, over any
-  link) for 30 seconds without a break (a line at least every 2 seconds)
-  and without a watchdog strike, or ended a session cleanly with `BYE`.
-  A strike or a break starts the 30 seconds again (the core's
-  `osc::KeepRule`, as on the ESP32). Then it logs `new
-  firmware kept` (on the session, if one is still open). A restart before
-  that (power, a crash, the watchdog, `RESTART`, the button) starts the
-  firmware from before again, which stays in its partition until the new
-  one is kept.
-- While the running firmware is still on trial (`trial=1` in `HELLO` and
-  `INFO`; `trial=0` once kept), `UPDATE BEGIN` is refused (`ERR busy`):
-  the other partition holds the firmware to fall back on.
+  else `ERR update_failed`). 0.5 s later the board restarts into the new
+  image.
+- The boot ROM starts the new firmware on trial. It is kept at the first
+  line 60 seconds after the `HELLO` of a host still active, over any
+  link (`KEPT`). A restart before that (power, a crash, the watchdog,
+  `RESTART`) starts the firmware from before again, which stays in its
+  partition until the new one is kept.
+- While the running firmware is still on trial (`trial=1` in `HELLO`;
+  `trial=0` once kept), `UPDATE BEGIN` is refused (`ERR busy`): the other
+  partition holds the firmware to fall back on.
 
 The flash (4 MB): the partition table at 0 (8 KB), partition A from
 0x002000 and B from 0x1FC000 (2024 KB each), 4 KB free, the reserved area
 at 0x3F7000 (32 KB), and Arduino-Pico's EEPROM sector (unused) at the end
 (`partitions.json`, `src/flash_storage.hpp`).
 
-## Settings and key
+## Settings and the button
 
 The Pico 2 W offers OSRP's `settings` with OSC's radio settings, all
-`auth=1` and taking effect after a restart (`RESTART`): `radios` (`wifi`,
-`ble`; USB always works), `wifi_ssid` and `wifi_password` (a secret: set
-it over USB or Bluetooth LE, never over TCP). The Pico 2 has no settings.
+taking effect after a restart (`RESTART`): `radios` (`wifi`, `ble`; USB
+always works), `wifi_ssid` and `wifi_password` (a secret, never sent by
+the controller). The Pico 2 has no settings.
 
-Changing settings, updating the firmware and `BOOTLOADER` over OSRP
-need a key, set with `KEY set` over USB only (both boards; an update
-also needs the partition table).
-
-`BOOTLOADER` (OSRP section 8, with a proof) puts the outputs in their
-safe state and, 500 ms after the response, restarts the board into the
-boot ROM's USB drive, as if BOOTSEL had been held at power-up: a host can
-then copy a `.uf2` without anyone pressing the button. The firmware
-starts again at the next power-up or once a new image is copied.
-
-At the device itself no proof is needed:
+At the device itself:
 
 - Pico 2 W: the [setup page](../../../docs/wifi.md) sets the Wi-Fi
-  network and password; it is served only while the setup access point
-  is open, and only to requests sent to its address from its own subnet
-  (not the joined network's);
-- Pico 2 W: the BOOTSEL button: a short press lets a Bluetooth host pair
-  for two minutes; holding it 5 seconds forgets the Wi-Fi network,
-  switches every radio on again (`radios`), clears the key (a forgotten
-  key, section 7.2 of OSRP), forgets the Bluetooth bonds and restarts;
-- Pico 2: holding the BOOTSEL button 5 seconds clears the key.
+  network and password; the setup access point opens only while no
+  network is set, and the page is served only to requests sent to its
+  address from its own subnet (not the joined network's);
+- the BOOTSEL button: a short press is an action at the controller
+  (while a host's configuration is in force and no host is connected, it
+  ends that configuration and switches the outputs off; [own
+  operation](../../../docs/own-operation.md)), and on the Pico 2 W also
+  lets a Bluetooth host pair for two minutes; on the Pico 2 W, holding it
+  5 seconds forgets the Wi-Fi network, switches every radio on again
+  (`radios`), forgets the Bluetooth bonds and restarts.
 
-## Radios during a session (Pico 2 W)
+## Radios while a host is connected (Pico 2 W)
 
-While a host holds a session, the radios it does not use are off, so
+While a connection is active, the radios it does not use are off, so
 nobody else reaches the controller to stop a race: over USB Wi-Fi and
 Bluetooth LE are off, over TCP Bluetooth LE, over Bluetooth LE Wi-Fi.
-30 seconds after the session ends (`BYE`, or 60 seconds without a line
-from its host that counts, `INFO` and a refused `HELLO` not; a broken connection leaves the session to be resumed) they
-come back, so the same host can return; joining the network again then takes a
-few seconds and blocks core 0, Bluetooth LE and the button with it, for up
-to 20 seconds (Arduino-Pico's Wi-Fi joins only blocking, and gives up on a
-network once its time-out runs out, so a shorter one would lose slow
-networks). A connection over a radio that is off is refused, also one that
-Bluetooth LE takes while core 0 is blocked. Radios left out of `radios` stay off. TCP takes two
-connections at once (a third closes the oldest one that is not active),
-Bluetooth LE two links, so a host can ask `INFO` while another holds the
-controller; while both are taken, the oldest one that is not active is
-disconnected 10 seconds after it subscribed, so a slot comes free for
-the session's host at least every 10 seconds (BTstack takes no third link
-to make room with at once); a stranger who reconnects at once can still
-win it ([docs/bluetooth.md](../../../docs/bluetooth.md)). USB always works.
+30 seconds after no connection is active any more (`BYE`, or the
+connection closed) they come back, so the same host can return; joining
+the network again then takes a few seconds and blocks core 0, Bluetooth
+LE and the button with it, for up to 20 seconds (Arduino-Pico's Wi-Fi
+joins only blocking, and gives up on a network once its time-out runs
+out, so a shorter one would lose slow networks). A lost network is tried
+again every 30 seconds while no Bluetooth host is connected. A
+connection over a radio that is off is refused, also one that Bluetooth
+LE takes while core 0 is blocked. Radios left out of `radios` stay off.
+TCP takes two connections at once (a third closes the oldest one that is
+not active), Bluetooth LE two links; while both are taken, the oldest
+one that is not active is disconnected 10 seconds after it subscribed,
+so a slot comes free for a host at least every 10 seconds (BTstack takes
+no third link to make room with at once); a stranger who reconnects at
+once can still win it ([docs/bluetooth.md](../../../docs/bluetooth.md)).
+USB always works.
 
 ## Pins
 
@@ -168,3 +162,4 @@ LED).
 - A pin drives a few milliamps: switch relays through a driver or a relay
   module made for 3.3 V logic.
 - GP26–GP28 are the analog inputs; OSRP uses them as digital pins.
+- A pin the controller lets go of is an input without pull.

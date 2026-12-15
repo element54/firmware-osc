@@ -1,59 +1,45 @@
 # Firmware update over OSRP
 
-A host such as SlotPilot updates a controller's firmware over the OSRP
-link it already has (OSRP section 8, capability `update`): USB, TCP or
-Bluetooth LE, whichever the board offers. With the controller's key it
-proves `UPDATE BEGIN`, sends the image in blocks, `UPDATE END` checks it
-and `UPDATE APPLY` starts it. The controller writes the new image beside
-the firmware it runs and switches only after checking it; if the new
+A host such as SlotPilot updates a controller's firmware over a USB cable
+(OSRP section 8, capability `update`): `UPDATE BEGIN`, the image in
+blocks, `UPDATE END` checks it and `UPDATE APPLY` starts it. TCP and
+Bluetooth LE refuse it (`ERR unsupported`), so that nobody replaces the
+firmware from afar. The controller writes the new image beside the
+firmware it runs and switches only after checking it; if the new
 firmware does not start, the old one starts again. A board offers it when
-its port lists the capability `update` in `CAP` (with `max`, the largest
+its port lists the capability `update` in `CAPS` (with `max`, the largest
 image it takes). Each port says below what it writes where and what
 happens when a new firmware does not start.
 
-## The key
-
-`UPDATE BEGIN` needs a proof (OSRP section 7.1): an HMAC over a fresh
-nonce with a key of 32 bytes that the controller and the host share; the
-host keeps it per device `uid`. The host sets the key once **over USB**
-(`KEY set <64 hex digits>`, OSRP section 7.2); TCP and Bluetooth LE refuse
-it. Without a key, a controller answers every update `ERR auth_required`.
-A forgotten key is cleared at the controller itself (the port's README
-says how), never over OSRP; clearing it leaves the firmware as it is.
-
 ## What the host sends
 
-1. Check the image is for the board: `HELLO` and `INFO` say `board=`,
-   the image says its board too (below, "The image mark"). Each port
-   names the file to send.
-2. Prove and send it:
+1. Check the image is for the board: `HELLO` says `board=`, the image
+   says its board too (below, "The image mark"). Each port names the file
+   to send.
+2. End a configuration in force with `BYE` and greet the controller
+   again: while one is in force, `UPDATE BEGIN` answers `ERR busy`.
+3. Send it, every line over USB:
 
    ```
-   AUTH hmac                                         → OK nonce=…
-   UPDATE BEGIN size=<bytes> sha256=<hex> version=<v> proof=…
-                                                     → OK chunk=<bytes>
-   UPDATE DATA <offset> <Base64 of chunk bytes>      → OK   (every block)
+   UPDATE BEGIN size=<bytes> sha256=<hex>            → OK chunk=<bytes>
+   UPDATE DATA <offset> <Base64 of chunk bytes>      → OK   (every block, in order)
    UPDATE END                                        → OK   (every byte there, SHA-256 right)
    UPDATE APPLY                                      → OK   (then the restart)
    ```
 
-   Blocks may come in any order; up to 8 may be sent before waiting for
-   their answers.
-3. `END` compares the image's SHA-256 with the one the proof covers, and
-   `APPLY` checks it once more as written; both read the whole image back
-   and take a few seconds on a large one. Meanwhile the controller answers
-   other commands as usual (e.g. `PING` to feed the watchdog), a further
-   `UPDATE` with a new number is `ERR busy`, and whatever ends the session
-   or the connection drops the update without an answer to `END` or
-   `APPLY`. After `APPLY` the controller
-   enters the safe state, lets go of its outputs and restarts into the new
-   firmware, which reports its new `fw` and `boot`, and `trial=1`, in
-   `HELLO`.
-4. Open a session with it at once (a valid `HELLO`) and hold it with a
-   line every second (e.g. `PING`; `INFO` does not count), asking `INFO`
-   until it reports `trial=0`: the controller has kept the new firmware
-   (after 30 seconds of such a session, or a `BYE` after at least 10
-   seconds; a `BYE` sooner only starts the count afresh).
+   Blocks come in order, each once: `offset` is where the block before
+   ended. `END` reads the whole image back for its SHA-256 and takes a
+   few seconds on a large one: it sends `WAIT` first, and meanwhile the
+   controller takes acknowledgements and answers a refused `HELLO`, and
+   drops other commands. A valid `HELLO`, `BYE` or the end of the
+   connection drops the update, and so does any refused `UPDATE` line.
+   After `APPLY` the controller lets go of its outputs and restarts into
+   the new firmware, which reports its new `fw` and `boot`, and
+   `trial=1`, in `HELLO`.
+4. Greet it at once (a valid `HELLO`) and send `START`, keep the
+   connection, send a line (e.g. `PING`) a little more than 60 seconds
+   after the `HELLO` was answered, and wait for the event `KEPT`: the
+   controller has kept the new firmware.
 
 ## The image mark
 
@@ -64,9 +50,9 @@ before it sends an image:
 
 | Bytes | Field | Holds |
 | --- | --- | --- |
-| 0–15 | magic | `7F` `OSC image mark` `02` (16 bytes) |
-| 16–31 | board | the board as `HELLO` and `INFO` send it in `board=`, zero-padded |
-| 32–47 | version | the firmware version as `HELLO` and `INFO` send it in `fw=`, zero-padded |
+| 0–15 | magic | `7F` `OSC image mark` `03` (16 bytes) |
+| 16–31 | board | the board as `HELLO` sends it in `board=`, zero-padded |
+| 32–47 | version | the firmware version as `HELLO` sends it in `fw=`, zero-padded |
 
 A text of 16 bytes has no terminating zero. The magic occurs nowhere
 else in an image: a host searches for it, takes an image only with
@@ -77,28 +63,28 @@ update_failed`). Boards are `esp32c3`, `esp32s3`, `esp32-s3-8di-8ro`
 (the Waveshare ESP32-S3-ETH-8DI-8RO), `pico2`, `pico2w` and
 `arduino-due`.
 
+The magic's last byte was `02` for the firmware before it spoke the
+simplified OSRP. A host that knows only `02` refuses the images of this
+firmware, since it could not talk to them after the update: move a
+controller to this firmware by cable (each port's README says how), and
+update it over OSRP from then on.
+
 ## Keeping the new firmware
 
-A new firmware starts on trial. Every port keeps it by the same rule:
-once a host has opened a session with it by a valid `HELLO` and held it
-for 30 seconds without a break (on its connection, a line that counts
-at least every 2 seconds; `INFO` and a `HELLO` not answered `OK` never
-count, and a session left without its host, which lasts until it expires
-60 seconds after the host's last line that counts, does not either) and
-without a watchdog strike, or has ended such a session cleanly with
-`BYE` after holding it at least 10 seconds. Every port asks the core's
-`osc::KeepRule`. Not at `HELLO` already, so that a firmware that fails shortly
-after (a crash, a hang, a link that breaks) still falls back. Until it is
-kept, `HELLO` and `INFO` report `trial=1` (OSRP section 8), any restart
-starts the old firmware again, and `UPDATE BEGIN` answers `ERR busy`: the
-place the new image would go holds the firmware to fall back on. From the
-moment the port keeps it they report `trial=0`, so a host asks `INFO`
-while it holds the session, rather than waiting a fixed time. The rule
-keeps a firmware well within what section 8 promises: at the latest 60 s
-into a session with a line that counts every second and no watchdog
-strike.
+A new firmware starts on trial. Every port keeps it by OSRP's rule,
+which the core carries out: at the first valid line from the host that
+comes 60 seconds or more after a valid `HELLO`, on the connection of that
+`HELLO`, which must have stayed active since (no `BYE`, no break, no
+`HELLO` on another connection). The controller then buffers the event
+`KEPT <time>`. Not at `HELLO` already, so that a firmware that fails
+shortly after (a crash, a hang, a link that breaks) still falls back.
+Until it is kept, `HELLO` reports `trial=1`, any restart starts the old
+firmware again, and `UPDATE BEGIN` answers `ERR busy`: the place the new
+image would go holds the firmware to fall back on. From the moment it is
+kept, `HELLO` reports `trial=0`.
 
-Never update a controller while a race runs: it cannot know.
+Never update a controller while a race runs: the configuration must be
+ended first anyway.
 
 ## ESP32-C3 and ESP32-S3
 
@@ -117,17 +103,17 @@ image mark is missing or names another board (above, e.g. `esp32c3` or
 `esp32-s3-8di-8ro`), then ESP-IDF checks the image itself (segments,
 checksum, SHA-256, chip revision).
 
-**Rollback.** A new firmware starts on trial and keeps itself by the rule
-above (`osc::KeepRule`: a session over USB, TCP or Bluetooth LE held 30
-seconds after a valid `HELLO`, or a `BYE` after at least 10), marking itself valid for
-ESP-IDF's bootloader. Until then every reset (power off and on, a crash, the
-button, the setup page) starts the old firmware again, and `UPDATE BEGIN`
-is refused (`ERR busy`: the other slot holds the old firmware). So a
-firmware that no host can talk to, or that fails soon after, is gone after
-one power cycle. The next host after a rollback gets a log line naming the
-firmware that was not kept, once. Settings, key, bonds,
-configuration and name live in NVS, not in the slots: the old firmware
-finds them as the new one left them.
+**Rollback.** A new firmware starts on trial and is kept by the rule
+above (a host active over USB, TCP or Bluetooth LE for 60 seconds after
+its `HELLO`), marking itself valid for ESP-IDF's bootloader. Until then
+every reset (power off and on, a crash, the watchdog, the button, the
+setup page) starts the old firmware again, and `UPDATE BEGIN` is refused
+(`ERR busy`: the other slot holds the old firmware). So a firmware that
+no host can talk to, or that fails soon after, is gone after one power
+cycle. The next host after a rollback gets a debug line naming the
+firmware that was not kept, once. Settings, bonds, the own operation's
+configuration and the name live in NVS, not in the slots: the old
+firmware finds them as the new one left them.
 
 **Once by cable.** The first installation goes by cable: the bootloader,
 the partition table, `otadata` and the app, as `idf.py flash` does:
@@ -144,13 +130,9 @@ python -m esptool --chip esp32c3 write-flash @flash_args   # or esp32s3
 ```
 
 Flashing like this again later leaves NVS alone, so the settings, the
-key and the Bluetooth bonds stay (`erase-flash` would clear them with the
+stored configuration and the Bluetooth bonds stay (`erase-flash` would clear them with the
 whole flash). The app starts in `ota_0`. A controller whose partition table was
 not flashed has no second slot and offers no `update`.
-
-**The key** is cleared by holding the BOOT button 5 seconds, which also
-sets the radio settings back, forgets the Bluetooth bonds and restarts;
-the firmware stays.
 
 ## Raspberry Pi Pico 2 and Pico 2 W
 
@@ -159,8 +141,8 @@ partitions and its boot ROM's "try before you buy":
 
 - **Once per board**, flash `install.uf2` in BOOTSEL mode: it writes a
   partition table with two partitions for firmware, A and B (2024 KB
-  each), and the firmware into A. The stored configuration, name, key and
-  Bluetooth bonds stay; they live outside both partitions. Firmware
+  each), and the firmware into A. The stored configuration, name, settings
+  and Bluetooth bonds stay; they live outside both partitions. Firmware
   flashed without the table runs, but offers no `update`.
 - **The image to send** is `update.bin` of the board's build
   (`.pio/build/pico2/` or `.pio/build/pico2w/`, or the CI artifacts
@@ -177,18 +159,13 @@ partitions and its boot ROM's "try before you buy":
   `DATA`).
 - After `UPDATE APPLY` the board restarts into the new image by a flash
   update boot, and the boot ROM starts it on trial. The new firmware
-  keeps itself (the boot ROM's explicit buy) once the core's
-  `osc::KeepRule` says so: a host has held a
-  session with it (a valid `HELLO` over any link) for 30 seconds without
-  a break (a line at least every 2 seconds) and without a watchdog
-  strike, or has ended it cleanly with `BYE` after at least 10 seconds,
-  and logs `L info "new
-  firmware kept"` if a session is still open. If it does not get that
-  far (it crashes, hangs, cannot reach a host, or the board restarts
-  first), the next start is the old firmware, which stays in its
-  partition until the new one is kept. So after an update, hold a
-  session for 30 seconds (or end it with `BYE` after 10) before anything restarts
-  the board.
+  keeps itself (the boot ROM's explicit buy) when the core keeps it by
+  the rule above (a host active over any link for 60 seconds after its
+  `HELLO`) and sends `KEPT`. If it does not get that far (it crashes,
+  hangs, cannot reach a host, or the board restarts first), the next
+  start is the old firmware, which stays in its partition until the new
+  one is kept. So after an update, keep a host connected for those 60
+  seconds before anything restarts the board.
 - While the running firmware is on trial (not kept yet, `trial=1`),
   `UPDATE BEGIN` answers `ERR busy`: the other partition holds the
   firmware to fall back on.
@@ -201,9 +178,6 @@ partitions and its boot ROM's "try before you buy":
   starts a flagged image only by the flash update boot right after it
   was written, not after a later restart unless it was kept, and not at
   all on a board without the table.
-- The key: set over USB; holding BOOTSEL 5 seconds clears it (on the
-  Pico 2 W also the Wi-Fi network and the Bluetooth bonds, then it
-  restarts). The firmware stays.
 
 ## Arduino Due
 
@@ -220,27 +194,22 @@ for flashing it the first time and for getting a Due back with bossac.
   update build is linked. So one image runs from either bank.
 - `CAP update max=253952`: an image takes at most 992 pages (248 KB);
   the last 8 KB of each bank are no image's, and those of the second bank
-  hold what the Due stores (`persist`: name, key, the trial record twice,
-  configuration). An update leaves them alone.
-- Blocks of 128 bytes (`chunk=128`), two to a flash page; they may come
-  in any order and again. Writing the other bank does not stop the
-  firmware or its interrupts.
+  hold what the Due stores (name, the trial record twice, the own
+  operation's configuration). An update leaves them alone.
+- Blocks of 128 bytes (`chunk=128`), two to a flash page. Writing the
+  other bank does not stop the firmware or its interrupts.
 - `APPLY` also checks that the image looks like a Due image linked for
   address 0 (its stack pointer in RAM, its reset handler inside it). A
   plain Arduino build, linked for 0x80000, is refused with
   `ERR update_failed`, and so is an image without the image mark of
   `arduino-due` (each build of this firmware carries it, `due` too).
 - Then the Due sets GPNVM2 to the new bank and resets. The new firmware
-  is on trial until it is kept by the rule above (`osc::KeepRule`): a
-  host opens a session over USB with a valid `HELLO` and holds it for
-  30 s (a line at least every 2 s, not `INFO`) without the watchdog striking,
-  or ends it with `BYE` after holding it at least 10 s. A gap, a strike
-  or a `BYE` sooner starts the count afresh. Until then any start after
-  the first one on trial boots the old firmware again, which is still in
-  the other bank. While on trial, `UPDATE BEGIN` is refused
-  (`ERR busy`): it would overwrite the way back. So after an update,
-  send `HELLO` first and keep the session for 30 s (or end it with `BYE`
-  after 10 s) before the next update.
+  is on trial until it is kept by the rule above: a host greets it over
+  USB with a valid `HELLO` and stays connected for 60 s, then sends a
+  line. Until then any start after the first one on trial boots the old
+  firmware again, which is still in the other bank. While on trial,
+  `UPDATE BEGIN` is refused (`ERR busy`): it would overwrite the way
+  back.
 - The trial record is stored twice, so a power cut while it is written
   leaves the one before or after; a start that cannot count itself boots
   the old firmware at once. Keeping turns the record into `kept` before
@@ -249,6 +218,3 @@ for flashing it the first time and for getting a Due back with bossac.
   count its starts (it hangs or crashes at once) leaves the Due stuck in
   it. The SHA-256 and the check of the vector table make that unlikely;
   the way out is bossac through the programming port (the port's README).
-- The key: set over the native USB port; pressing RESET twice, the second
-  time within 3 s of the first start, clears it. On trial, the first press
-  already falls back to the old firmware.
