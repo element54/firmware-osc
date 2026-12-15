@@ -170,9 +170,10 @@ class Device {
                 "the default watchdog lies within its limits");
   static constexpr uint32_t kMaxDebounce = 1'000'000;
   static constexpr std::size_t kMaxName = 32;
-  /// `CFG LINK` lines one configuration takes (the specification sets no
-  /// limit; beyond it `too_long`).
+  /// `CFG LINK` lines one configuration takes; beyond it `too_long`. The
+  /// specification asks for at least 64 (section 4.3).
   static constexpr std::size_t kMaxLinks = 128;
+  static_assert(kMaxLinks >= 64, "a configuration takes at least 64 links");
   /// Bytes of an image hashed in one step of `poll`.
   static constexpr std::size_t kHashStep = 4096;
 
@@ -348,6 +349,7 @@ class Device {
     bool applying = false;
     ConnId conn = 0;
     uint32_t number = 0;
+    std::vector<std::string> words;
     uint32_t hashed = 0;
     bool read_failed = false;
     Sha256 progress;

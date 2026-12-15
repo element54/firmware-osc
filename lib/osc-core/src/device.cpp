@@ -327,8 +327,12 @@ void Device::receive(ConnId id, std::string_view text, Micros now) {
   Answer answer = command(line.fields, now);
   answering_ = false;
   current_ = nullptr;
+  if (answer.deferred) {
+    // END or APPLY checking the image: the last command until answered.
+    update_.words = line.fields;
+    return;
+  }
   last_words_ = line.fields;
-  if (answer.deferred) return;
   // BYE may have left the connection inactive; its response still goes.
   respond(*conn, line.number, std::move(answer), true);
   // Events after the response, e.g. those a START asked for or a RELEASE
@@ -637,8 +641,13 @@ void Device::poll(Micros now) {
   if (update_.hashing && hash_step()) {
     const ConnId conn = update_.conn;
     const uint32_t number = update_.number;
+    std::vector<std::string> words = std::move(update_.words);
     Answer answer = finish_hashing(now);
-    if (Connection* c = connection(conn)) respond(*c, number, std::move(answer), active_ == conn);
+    if (Connection* c = connection(conn)) {
+      const bool keep = active_ == conn;
+      respond(*c, number, std::move(answer), keep);
+      if (keep) last_words_ = std::move(words);
+    }
   }
   // Inputs by ascending pin, then the watchdog.
   settle(now, true, now);

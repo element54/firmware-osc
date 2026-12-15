@@ -41,7 +41,11 @@ says how), never over OSRP; clearing it leaves the firmware as it is.
    their answers.
 3. `END` compares the image's SHA-256 with the one the proof covers, and
    `APPLY` checks it once more as written; both read the whole image back
-   and take a few seconds on a large one. After `APPLY` the controller
+   and take a few seconds on a large one. Meanwhile the controller answers
+   other commands as usual (e.g. `PING` to feed the watchdog), a further
+   `UPDATE` with a new number is `ERR busy`, and whatever ends the session
+   or the connection drops the update without an answer to `END` or
+   `APPLY`. After `APPLY` the controller
    enters the safe state, lets go of its outputs and restarts into the new
    firmware, which reports its new `fw` and `boot`, and `trial=1`, in
    `HELLO`.

@@ -838,6 +838,124 @@ TEST(a_large_image_is_checked_in_steps_with_ticks_between) {
   CHECK(bench.device->take_request() == osc::Request::Apply);
 }
 
+
+namespace {
+
+/// A bench with a 64 KiB image sent and proved, so that `UPDATE END`
+/// takes more than one poll to check it.
+struct ImageBench {
+  osc::fakes::MemoryUpdater updater{1 << 20, 128};
+  Bench bench{with(updater)};
+  std::string session;
+
+  static osc::Features with(osc::fakes::MemoryUpdater& updater) {
+    osc::Features features;
+    features.updater = &updater;
+    return features;
+  }
+
+  ImageBench() {
+    bench.device->opened(1, Transport::Serial, bench.now);
+    const std::string hello = bench.ask(1, "HELLO 1");
+    const std::size_t at = hello.find("session=") + 8;
+    session = hello.substr(at, hello.find(' ', at) - at);
+    std::vector<uint8_t> image(64 * 1024);
+    for (std::size_t i = 0; i < image.size(); ++i) image[i] = static_cast<uint8_t>(i * 7);
+    osc::Sha256 sha;
+    sha.add(image.data(), image.size());
+    const osc::Digest digest = sha.finish();
+    const std::string hex = osc::text::hex(digest.data(), digest.size());
+    const std::string nonce = bench.nonce(1);
+    CHECK_EQ(bench.ask(1, "UPDATE BEGIN size=65536 sha256=" + hex + " proof=" +
+                              bench.proof(nonce, "UPDATE " + hex + "\n")),
+             std::string("OK chunk=128"));
+    for (std::size_t offset = 0; offset < image.size(); offset += 128) {
+      const std::vector<uint8_t> block(image.begin() + static_cast<std::ptrdiff_t>(offset),
+                                       image.begin() + static_cast<std::ptrdiff_t>(offset + 128));
+      bench.ask(1, "UPDATE DATA " + std::to_string(offset) + " " + base64(block));
+    }
+  }
+
+  /// Polls until a response comes on connection 1 or 100 polls passed.
+  std::vector<osc::Line> responses() {
+    std::vector<osc::Line> answer;
+    for (int polls = 0; answer.empty() && polls < 100; ++polls) {
+      bench.now += osc::Device::kTickEvery;
+      bench.device->poll(bench.now);
+      for (const osc::Line& line : bench.lines(1)) {
+        if (line.kind == osc::Kind::Response) answer.push_back(line);
+      }
+    }
+    return answer;
+  }
+};
+
+}  // namespace
+
+TEST(other_commands_are_answered_while_an_image_is_checked) {
+  ImageBench image;
+  Bench& bench = image.bench;
+  const uint32_t end = bench.next;
+  CHECK(bench.say(1, "UPDATE END").empty());
+  // Answered at once, before END (section 8).
+  const std::string ping = bench.ask(1, "PING");
+  CHECK_EQ(ping.substr(0, 3), std::string("OK "));
+  const auto answer = image.responses();
+  CHECK_EQ(answer.size(), std::size_t(1));
+  if (answer.size() != 1) return;
+  CHECK_EQ(answer[0].number, end);
+  // END is the last command once answered: sent again, its own lines come
+  // again, not a PING's made afresh.
+  bench.device->receive(1, "C" + std::to_string(end) + " UPDATE END", bench.now);
+  const auto again = bench.lines(1);
+  CHECK_EQ(again.size(), std::size_t(1));
+  if (again.size() == 1) {
+    CHECK_EQ(again[0].number, end);
+    CHECK_EQ(again[0].fields.size(), std::size_t(1));
+    CHECK_EQ(again[0].fields[0], std::string("OK"));
+  }
+}
+
+TEST(a_command_before_end_stays_the_last_until_end_is_answered) {
+  ImageBench image;
+  Bench& bench = image.bench;
+  const uint32_t ping = bench.next;
+  const std::string first = bench.ask(1, "PING");
+  CHECK_EQ(first.substr(0, 3), std::string("OK "));
+  CHECK(bench.say(1, "UPDATE END").empty());
+  // The PING sent again meanwhile is answered afresh, as a PING.
+  bench.now += 1000;
+  bench.device->receive(1, "C" + std::to_string(ping) + " PING", bench.now);
+  const auto again = bench.lines(1);
+  CHECK_EQ(again.size(), std::size_t(1));
+  if (again.size() == 1) {
+    CHECK_EQ(again[0].number, ping);
+    CHECK_EQ(again[0].fields.size(), std::size_t(2));
+    if (again[0].fields.size() == 2) CHECK_EQ(again[0].fields[1], std::to_string(bench.now));
+  }
+}
+
+TEST(whatever_drops_an_update_drops_it_during_the_check_without_an_answer) {
+  for (const std::string how : {"BYE", "HELLO", "resumed elsewhere", "closed"}) {
+    ImageBench image;
+    Bench& bench = image.bench;
+    CHECK(bench.say(1, "UPDATE END").empty());
+    if (how == "BYE") {
+      CHECK_EQ(bench.ask(1, "BYE"), std::string("OK"));
+    } else if (how == "HELLO") {
+      // A valid HELLO begins the connection afresh.
+      CHECK_EQ(bench.ask(1, "HELLO 1 resume=" + image.session).substr(0, 3), std::string("OK "));
+    } else if (how == "resumed elsewhere") {
+      bench.device->opened(2, Transport::Serial, bench.now);
+      CHECK_EQ(bench.ask(2, "HELLO 1 resume=" + image.session).substr(0, 3), std::string("OK "));
+    } else {
+      bench.device->closed(1, bench.now);
+    }
+    CHECK(image.updater.image.empty());
+    if (how != "closed") CHECK(image.responses().empty());
+    CHECK(!image.updater.activated);
+  }
+}
 TEST(a_hello_counts_as_sent_again_only_right_after_itself) {
   Bench bench;
   bench.device->opened(1, Transport::Serial, bench.now);
