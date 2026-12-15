@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// What survives a restart (capability `persist`), in the last 32 pages
+// What survives a restart (the name and the own operation's configuration;
+// in the update build also the trial of a new image), in the last 32 pages
 // (8 KB) of the Due's second flash bank, which no firmware image reaches:
 // the default build stays in the first bank, and the update build's images
 // end 8 KB before the end of either bank. Uploading new firmware with
-// bossac erases the whole flash, and with it what was stored: the host
-// sends the configuration again when it next connects. The format is the
+// bossac erases the whole flash, and with it what was stored: the own
+// operation drives nothing until a host configures the device again. The format is the
 // core's osc::PagedStorage; this is only the flash under it.
 
 #pragma once

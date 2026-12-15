@@ -6,16 +6,16 @@
 // linked for the boot alias at address 0, so the same image runs from
 // either bank. An image takes at most the first 992 pages (248 KB) of its
 // bank: the last 32 stay free in both banks, and those of the second hold
-// `persist` (flash_storage.hpp). `activate` takes only an image linked for
+// what survives a restart (flash_storage.hpp). `activate` takes only an image linked for
 // the boot alias that carries the image mark once, for this board
 // (`kImageMark`, board.hpp).
 //
 // The chip has no fallback of its own: it boots whatever bank GPNVM2
-// names. So the new firmware is on trial (the `boot` record in `persist`)
-// until it is kept (osc::KeepRule): a host held a session for 30 s after a
-// valid HELLO, or ended it with BYE. Its first start is counted, and any
-// start after it on trial boots the old bank again, as OSRP section 8
-// promises while `trial=1`.
+// names. So the new firmware is on trial (the `boot` record in the
+// reserved pages) until the core keeps it (the first line 60 s after the
+// HELLO of a host still active). Its first start is counted, and any start
+// after it on trial boots the old bank again, as OSRP section 8 promises
+// while `trial=1`.
 
 #pragma once
 
@@ -58,7 +58,7 @@ class BootTrial {
   /// trial given up (this is the old firmware again).
   void at_start();
   bool on_trial() const { return on_trial_; }
-  /// The firmware is kept (osc::KeepRule): the record becomes `kept`
+  /// The firmware is kept (`DueUpdater::keep`): the record becomes `kept`
   /// first, then both copies are erased, so a power cut in between never
   /// brings back a count. If that fails, it is not tried again until the
   /// next start, which asks again.
@@ -94,6 +94,8 @@ class DueUpdater : public osc::Updater {
   /// The trial's state (`trial=1`): false from the moment `BootTrial::confirm`
   /// stored the firmware as kept.
   bool on_trial() const override { return trial_.on_trial(); }
+  /// `BootTrial::confirm`.
+  void keep() override { trial_.confirm(); }
 
   /// After `Request::Apply` and the response: boots the new image.
   [[noreturn]] void boot_new() { eefc::boot_from(target()); }

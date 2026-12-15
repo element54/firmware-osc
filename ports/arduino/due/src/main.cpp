@@ -3,7 +3,7 @@
 // OSC on the Arduino Due: the OSC core in the Arduino loop, fed by the pin
 // interrupts (edges stamped there) and the native USB port. The update
 // build (OSC_UPDATE, environment `due_update`) adds firmware update over
-// OSRP (updater.hpp) and with it AUTH and KEY.
+// OSRP (updater.hpp).
 
 #include <string>
 
@@ -15,7 +15,6 @@
 
 #if OSC_UPDATE
 #include "eefc.hpp"
-#include "osc/keep.hpp"
 #include "updater.hpp"
 #endif
 
@@ -50,27 +49,6 @@ constexpr uint32_t kDrainUs = 50'000;
 }
 
 #if OSC_UPDATE
-/// The key is cleared at the device by pressing RESET twice, the second
-/// time within this long of the first start. A general purpose backup
-/// register keeps the first press: it survives a reset, not a power cut.
-constexpr uint32_t kResetTwiceMs = 3000;
-constexpr uint32_t kResetArmed = 0x4B455931;  // "KEY1"
-/// RSTC_SR.RSTTYP of a reset by the NRST pin (the RESET button; opening
-/// the programming port pulses it too).
-constexpr uint32_t kUserReset = 4;
-
-/// Whether this start follows a second press of RESET; a first press arms
-/// the next.
-bool reset_twice() {
-  const uint32_t type = (RSTC->RSTC_SR & RSTC_SR_RSTTYP_Msk) >> RSTC_SR_RSTTYP_Pos;
-  const bool armed = GPBR->SYS_GPBR[0] == kResetArmed;
-  GPBR->SYS_GPBR[0] = 0;
-  if (type != kUserReset) return false;
-  if (armed) return true;
-  GPBR->SYS_GPBR[0] = kResetArmed;
-  return false;
-}
-
 /// The host asks for the ROM bootloader as the Arduino core knows it: 1200
 /// baud with DTR low. The core would only clear GPNVM1 (its `banzai`), and
 /// bossac would then flash the first bank while the chip still boots the
@@ -111,25 +89,25 @@ struct Core {
   PinHardware hardware;
   DueFlash flash;
   // No `settings`: the port has none, so the core never stores them
-  // (`save` of an unknown key fails). The update build adds `key` and the
-  // trial after an update, `boot` and its second copy `boot2`.
+  // (`save` of an unknown key fails). The update build adds the trial
+  // after an update, `boot` and its second copy `boot2`, and keeps the
+  // page of earlier firmware's `key` so that the core erases it; `own`
+  // takes the pages of earlier firmware's `cfg`.
 #if OSC_UPDATE
   osc::PagedStorage storage{flash,
                             {{"name", 1},
                              {"key", 1},
                              {"boot", 1},
                              {"boot2", 1},
-                             {"cfg", DueFlash::kPages - 4}}};
+                             {"own", DueFlash::kPages - 4}}};
 #else
-  osc::PagedStorage storage{flash, {{"name", 1}, {"cfg", DueFlash::kPages - 1}}};
+  osc::PagedStorage storage{flash, {{"name", 1}, {"own", DueFlash::kPages - 1}}};
 #endif
 #if OSC_UPDATE
   /// The bank the firmware runs from, through the boot alias.
   int running = eefc::boot_bank();
   BootTrial trial{storage, running};
   DueUpdater updater{trial, running};
-  osc::KeepRule keep_rule;
-  uint32_t armed_until = 0;
 #endif
   osc::Device device;
   /// The host's lines over USB.
@@ -143,10 +121,12 @@ struct Core {
 
   osc::Features features() {
     osc::Features features;
-    features.persist = true;
 #if OSC_UPDATE
     features.updater = &updater;
 #endif
+    // Flash writes run with interrupts off: input edges meanwhile are
+    // missed, so the core reads the inputs again after them.
+    features.flash_misses_edges = true;
     // The least OSRP allows: each event's text lives on the heap, and a
     // resent buffer is built as one string, so 512 would take a good part
     // of the 96 KB of RAM.
@@ -157,15 +137,7 @@ struct Core {
   void flush() {
     const std::string output = device.take_output(kUsb);
     if (!output.empty()) usb_send(output);
-#if OSC_UPDATE
-    // After an update: kept once a host held a session for 30 s or ended
-    // it with BYE (osc::KeepRule). Until then UPDATE BEGIN is refused.
-    // Asked after each line too, so a BYE counts before the next line.
-    if (trial.on_trial() && keep_rule.update(device, clock.now())) trial.confirm();
-#endif
-    // `Restart` comes when event numbers run out (RESTART is unsupported
-    // without settings); `Apply` after UPDATE APPLY, with the outputs in
-    // their safe state already; no bootloader.
+    // `Restart` after RESTART; `Apply` after UPDATE APPLY.
     switch (device.take_request()) {
       case osc::Request::None:
         return;
@@ -180,18 +152,20 @@ struct Core {
     }
   }
 
+  /// RSTC_SR.RSTTYP 0, a general reset: the power came on. Power-up
+  /// switches the track power of the own operation on; any other start
+  /// (RESET, a watchdog, a restart) does not.
+  static osc::Start start_kind() {
+    const uint32_t type = (RSTC->RSTC_SR & RSTC_SR_RSTTYP_Msk) >> RSTC_SR_RSTTYP_Pos;
+    return type == 0 ? osc::Start::PowerUp : osc::Start::Other;
+  }
+
   void begin() {
 #if OSC_UPDATE
-    if (reset_twice()) {
-      device.clear_key();
-      armed_until = 0;
-    } else {
-      armed_until = millis() + kResetTwiceMs;
-    }
     // May boot the other bank instead, without coming back.
     trial.at_start();
 #endif
-    device.begin(clock.now());
+    device.begin(clock.now(), start_kind());
   }
 
   void step() {
@@ -202,14 +176,13 @@ struct Core {
                   clock.of(edge.at));
     }
     device.edges_lost(dropped, clock.now());
-    // Inputs and their links at once, before host lines that may take long
-    // (storing in flash): a chaos button does not wait for them.
+    // Inputs at once, before host lines that may take long (storing in
+    // flash): a chaos button does not wait for them.
     device.poll(clock.now());
     // The link is open while the host has the USB port configured (a bus
     // reset ends it; without VBUS sensing, an unplugged Due on its own
     // power keeps it open). It becomes active only with a valid HELLO, and
-    // its end leaves the outputs as they are: the watchdog makes them
-    // safe.
+    // its end changes nothing.
     if (usb_configured() != usb_open) {
       usb_open = !usb_open;
       if (usb_open) {
@@ -227,10 +200,6 @@ struct Core {
     flush();
 #if OSC_UPDATE
     if (bootloader_touch()) eefc::rom_bootloader();
-    if (armed_until != 0 && static_cast<int32_t>(millis() - armed_until) >= 0) {
-      GPBR->SYS_GPBR[0] = 0;
-      armed_until = 0;
-    }
 #endif
   }
 };

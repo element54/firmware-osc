@@ -35,7 +35,7 @@ const uint8_t* page_address(int bank, uint32_t page);
 
 /// Erases `page` of `bank` and writes 256 bytes of `data` to it, then reads
 /// it back; `false` if the controller refused or the page differs.
-/// `interrupts_off` for the bank the code runs from. (`persist` has its
+/// `interrupts_off` for the bank the code runs from. (what survives a restart has its
 /// own write, DueFlash.)
 bool write_page(int bank, uint32_t page, const uint8_t* data, bool interrupts_off);
 
