@@ -99,7 +99,7 @@ bool OtaUpdater::activate() {
     ESP_LOGE(kTag, "update refused: %s", esp_err_to_name(err));
     return false;
   }
-  ESP_LOGW(kTag, "firmware %.32s in %s starts next, on trial until a host has held it 30 s",
+  ESP_LOGW(kTag, "firmware %.32s in %s starts next, on trial until a host keeps it",
            app.version, slot_->label);
   on_ = false;
   return true;
@@ -107,6 +107,10 @@ bool OtaUpdater::activate() {
 
 bool OtaUpdater::on_trial() const {
   return running_firmware_on_trial();
+}
+
+void OtaUpdater::keep() {
+  keep_running_firmware();
 }
 
 bool running_firmware_on_trial() {

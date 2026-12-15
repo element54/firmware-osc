@@ -79,9 +79,11 @@ struct DeviceRequest {
   enum class Kind : uint8_t {
     /// The setup page: a new Wi-Fi network (`ssid`, `password`).
     WifiNetwork,
-    /// BOOT held 5 s: the settings back to their defaults, the key
-    /// cleared, the bonds forgotten, then a restart.
+    /// BOOT held 5 s: the settings back to their defaults, the bonds
+    /// forgotten, then a restart.
     Reset,
+    /// BOOT pressed: an action at the device (`Device::act`).
+    Act,
   };
   Kind kind;
   std::string ssid;

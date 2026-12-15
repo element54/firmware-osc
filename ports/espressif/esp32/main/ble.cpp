@@ -435,10 +435,6 @@ void start_ble(const osc::Identity& identity, const std::string& name) {
   nimble_port_freertos_init(host_task);
 }
 
-bool ble_running() {
-  return started.load();
-}
-
 void ble_set_name(const std::string& name) {
   if (!started.load()) return;
   const std::string full = osc::advertised_name(me.uid, name);

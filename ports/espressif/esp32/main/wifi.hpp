@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Wi-Fi: joins the network of the settings `wifi_ssid` and `wifi_password`
-// (osc::radio_settings). Without one, or when it cannot join for 20 s, it
-// opens an access point of its own, "OSC-<last four of the uid>", with a
+// (osc::radio_settings), and joins it again whenever it is lost. Only
+// while no network is set it opens an access point of its own,
+// "OSC-<last four of the uid>", with a
 // page at http://192.168.4.1/ to enter the network; the page changes the
 // settings at the device (`Device::change`, through the core task) and
 // restarts. Once joined, it announces the device by mDNS as the OSRP
@@ -25,8 +26,5 @@ void start_wifi(const osc::Identity& identity, const std::string& ssid,
 /// setup page and every TCP connection over it); with `on`, starts it
 /// (again; osc::RadioPlan). Nothing before `start_wifi`.
 void wifi_power(bool on);
-
-/// Whether the radio runs now (for the random number generator's entropy).
-bool wifi_running();
 
 }  // namespace osc

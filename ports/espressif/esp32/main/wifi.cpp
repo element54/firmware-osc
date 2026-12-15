@@ -14,7 +14,6 @@
 #include "esp_log.h"
 #include "esp_netif.h"
 #include "esp_system.h"
-#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -29,23 +28,21 @@ namespace osc {
 namespace {
 
 constexpr const char* kTag = "osc-wifi";
-constexpr int64_t kJoinTimeout = int64_t{setup::kJoinTimeoutMs} * 1000;
 
 osc::Identity me;
 std::string ssid;
 std::string password;
 
-esp_timer_handle_t join_timer;
 esp_netif_t* ap_netif;
 std::atomic<bool> started{false};
 
-/// Guards `powered` and `access_point` together: the core task (radios),
-/// the esp_timer task (join timeout) and the event task (joined) change
-/// them.
+/// Guards `powered` and `access_point` together: the core task (radios)
+/// and the event task change them.
 std::mutex state_lock;
 /// Off while osc::RadioPlan wants Wi-Fi off.
 std::atomic<bool> powered{false};
-/// The setup access point is open; the setup page is served only then.
+/// The setup access point is open (only while no network is set); the
+/// setup page is served only then.
 std::atomic<bool> access_point{false};
 
 /// The setup page's server, started and stopped only by its own task
@@ -214,25 +211,10 @@ void open_access_point() {
   config.ap.channel = 1;
   config.ap.authmode = WIFI_AUTH_OPEN;
   config.ap.max_connection = 2;
-  esp_wifi_set_mode(ssid.empty() ? WIFI_MODE_AP : WIFI_MODE_APSTA);
+  esp_wifi_set_mode(WIFI_MODE_AP);
   esp_wifi_set_config(WIFI_IF_AP, &config);
   sync_page();
   ESP_LOGW(kTag, "setup access point %s open", name.c_str());
-}
-
-void close_access_point() {
-  bool wifi_on;
-  {
-    std::lock_guard<std::mutex> guard(state_lock);
-    if (!access_point.exchange(false)) return;
-    wifi_on = powered.load();
-  }
-  sync_page();
-  if (wifi_on) esp_wifi_set_mode(WIFI_MODE_STA);
-}
-
-void join_timed_out(void*) {
-  open_access_point();
 }
 
 void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
@@ -241,13 +223,12 @@ void on_event(void*, esp_event_base_t base, int32_t id, void* data) {
   if (base == WIFI_EVENT && id == WIFI_EVENT_STA_START) {
     esp_wifi_connect();
   } else if (base == WIFI_EVENT && id == WIFI_EVENT_STA_DISCONNECTED) {
-    if (!esp_timer_is_active(join_timer)) esp_timer_start_once(join_timer, kJoinTimeout);
+    // A network that is set is only ever joined again, never replaced by
+    // the setup access point: whoever is near may not choose another.
     esp_wifi_connect();
   } else if (base == IP_EVENT && id == IP_EVENT_STA_GOT_IP) {
     auto* got = static_cast<ip_event_got_ip_t*>(data);
     ESP_LOGW(kTag, "joined %s as " IPSTR, ssid.c_str(), IP2STR(&got->ip_info.ip));
-    esp_timer_stop(join_timer);
-    close_access_point();
     announce();
   }
 }
@@ -268,10 +249,6 @@ void start_wifi(const osc::Identity& identity, const std::string& network,
   esp_wifi_set_storage(WIFI_STORAGE_RAM);
   esp_event_handler_register(WIFI_EVENT, ESP_EVENT_ANY_ID, on_event, nullptr);
   esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP, on_event, nullptr);
-  esp_timer_create_args_t timer = {};
-  timer.callback = join_timed_out;
-  timer.name = "osc-join";
-  esp_timer_create(&timer, &join_timer);
   xTaskCreate(page_task, "osc-page", 3072, nullptr, 4, &page_task_handle);
   started = true;
 }
@@ -288,7 +265,6 @@ void wifi_power(bool on) {
   if (page_off) sync_page();
   if (!on) {
     ESP_LOGI(kTag, "Wi-Fi off");
-    esp_timer_stop(join_timer);
     tcp_close_wifi();
     esp_wifi_stop();
     return;
@@ -306,16 +282,10 @@ void wifi_power(bool on) {
     esp_wifi_set_config(WIFI_IF_STA, &config);
     // Joins at WIFI_EVENT_STA_START; mDNS announces again once joined.
     esp_wifi_start();
-    esp_timer_stop(join_timer);
-    esp_timer_start_once(join_timer, kJoinTimeout);
   }
   // Passes must not wait for the radio to wake up.
   esp_wifi_set_ps(WIFI_PS_NONE);
   ESP_LOGI(kTag, "Wi-Fi on");
-}
-
-bool wifi_running() {
-  return started.load() && powered.load();
 }
 
 }  // namespace osc

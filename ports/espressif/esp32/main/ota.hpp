@@ -41,6 +41,8 @@ class OtaUpdater : public osc::Updater {
   /// `running_firmware_on_trial()`: ESP-IDF's state of the running image,
   /// so `trial=0` from the moment `keep_running_firmware` marked it valid.
   bool on_trial() const override;
+  /// `keep_running_firmware()`.
+  void keep() override;
 
  private:
   const esp_partition_t* slot_ = nullptr;
@@ -58,8 +60,9 @@ class OtaUpdater : public osc::Updater {
 /// overwrite the old image).
 bool running_firmware_on_trial();
 
-/// Keeps the image on trial (the core task decides when: main.cpp);
-/// `false` if ESP-IDF could not mark it valid.
+/// Keeps the image on trial (the core decides when: `OtaUpdater::keep`);
+/// `false` if ESP-IDF could not mark it valid, and the image rolls back at
+/// the next reset.
 bool keep_running_firmware();
 
 /// Logs, to the host that is active now, an image that did not start and

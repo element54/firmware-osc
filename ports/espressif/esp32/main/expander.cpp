@@ -37,35 +37,56 @@ bool Tca9554::begin(gpio_num_t sda, gpio_num_t scl, uint8_t address) {
     return false;
   }
   // Low levels ready, every port an input: nothing is switched on.
-  send(kOutputRegister, output_);
-  send(kConfigRegister, config_);
+  stale_ = true;
+  sync();
   return true;
 }
 
 void Tca9554::make_output(uint8_t port, bool high) {
-  write(port, high);
+  set(port, high);
   config_ &= static_cast<uint8_t>(~(1u << port));
-  send(kConfigRegister, config_);
+  stale_ = true;
+  sync();
 }
 
 void Tca9554::release(uint8_t port) {
+  set(port, false);
   config_ |= static_cast<uint8_t>(1u << port);
-  send(kConfigRegister, config_);
-  write(port, false);
+  stale_ = true;
+  sync();
 }
 
 void Tca9554::write(uint8_t port, bool high) {
-  const uint8_t bit = static_cast<uint8_t>(1u << port);
-  output_ = high ? (output_ | bit) : (output_ & static_cast<uint8_t>(~bit));
-  send(kOutputRegister, output_);
+  set(port, high);
+  stale_ = true;
+  sync();
 }
 
-void Tca9554::send(uint8_t reg, uint8_t value) {
-  if (device_ == nullptr) return;
+void Tca9554::set(uint8_t port, bool high) {
+  const uint8_t bit = static_cast<uint8_t>(1u << port);
+  output_ = high ? (output_ | bit) : (output_ & static_cast<uint8_t>(~bit));
+}
+
+bool Tca9554::retry() {
+  sync();
+  return !stale_;
+}
+
+void Tca9554::sync() {
+  if (!stale_ || device_ == nullptr) return;
+  // The levels first, then which ports drive them, so that a port never
+  // shows the other level.
+  stale_ = !send(kOutputRegister, output_) || !send(kConfigRegister, config_);
+}
+
+bool Tca9554::send(uint8_t reg, uint8_t value) {
+  if (device_ == nullptr) return true;
   const uint8_t bytes[2] = {reg, value};
-  if (i2c_master_transmit(device_, bytes, sizeof bytes, kTimeoutMs) != ESP_OK) {
-    ESP_LOGW(kTag, "writing register %u failed", reg);
+  for (int attempt = 0; attempt < 3; ++attempt) {
+    if (i2c_master_transmit(device_, bytes, sizeof bytes, kTimeoutMs) == ESP_OK) return true;
   }
+  ESP_LOGW(kTag, "writing register %u failed", reg);
+  return false;
 }
 
 }  // namespace osc

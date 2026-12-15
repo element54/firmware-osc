@@ -4,7 +4,8 @@
 // interrupt, USB Serial/JTAG, TCP (over Wi-Fi, and Ethernet on boards that
 // have it) and Bluetooth LE (see messages.hpp). It keeps the settings
 // (osc::radio_settings, osc::ethernet_settings) and switches the radios as
-// osc::RadioPlan says.
+// osc::RadioPlan says. The ESP-IDF task watchdog watches the core task and
+// restarts the chip (a panic) when it hangs.
 
 #include <cstdarg>
 #include <cstdio>
@@ -21,13 +22,13 @@
 #include "discovery.hpp"
 #include "esp_log.h"
 #include "esp_system.h"
+#include "esp_task_wdt.h"
 #include "esp_timer.h"
 #include "ethernet.hpp"
 #include "links.hpp"
 #include "messages.hpp"
 #include "osc/device.hpp"
 #include "osc/ethernet.hpp"
-#include "osc/keep.hpp"
 #include "osc/name.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
@@ -55,7 +56,7 @@ void post(HostMessage::Kind kind, osc::ConnId conn, std::string_view text, char 
   std::memcpy(message.text, text.data(), message.length);
   if (kind == HostMessage::Kind::Opened || kind == HostMessage::Kind::Closed) {
     // Never dropped, or the core would serve a connection that is gone (and
-    // keep the radios off for its session) or ignore one that is open. In
+    // keep the radios off for it) or ignore one that is open. In
     // the same queue as the lines, so that they keep their order.
     while (xQueueSend(channels.hosts, &message, pdMS_TO_TICKS(100)) != pdTRUE) {
       xTaskNotifyGive(channels.core);
@@ -102,7 +103,8 @@ const char* level_name(char level) {
   }
 }
 
-/// ESP-IDF's log messages ("W (1234) tag: text") become OSRP log lines.
+/// ESP-IDF's log messages ("W (1234) tag: text") go as plain text lines to
+/// the active connection.
 int forward_log(const char* format, va_list args) {
   char text[osc::kMaxLine];
   int n = std::vsnprintf(text, sizeof text, format, args);
@@ -140,10 +142,6 @@ struct Core {
   osc::Radios allowed;
   osc::Radios on;
   osc::RadioPlan plan;
-  /// A new image on trial (rollback, ota.hpp) is kept when osc::KeepRule
-  /// says so; until then every reset starts the old image again.
-  bool on_trial = running_firmware_on_trial();
-  osc::KeepRule keep_rule;
   /// A host was active once since the start (a rollback is told to it).
   bool reported = false;
 
@@ -152,7 +150,6 @@ struct Core {
 
   osc::Features features() {
     osc::Features features;
-    features.persist = true;
     features.settings = osc::radio_settings(true, true);
     if (kEthernet) {
       for (osc::Setting& setting : osc::ethernet_settings()) {
@@ -225,8 +222,8 @@ struct Core {
         }
         device.opened(message.conn, transport, now());
         open.push_back(message.conn);
-        // No room: the oldest connection that is not active goes, so the
-        // session's host finds room to resume.
+        // No room: the oldest connection that is not active goes, so a
+        // host whose connection broke unnoticed finds room again.
         const int kept = transport == osc::Transport::Tcp ? kTcpConnections : kBleLinks;
         if (const auto oldest = device.to_close(transport, static_cast<std::size_t>(kept))) {
           end(*oldest);
@@ -254,8 +251,8 @@ struct Core {
   /// Sends what the device has to send, then lets it go out.
   void send_out() {
     for (osc::ConnId ended : device.take_ended()) {
-      // The session was resumed on another connection: the device closed
-      // this one already.
+      // A HELLO on another connection took over: the device ended this
+      // one already.
       forget(ended);
       close_link(ended);
     }
@@ -286,27 +283,20 @@ struct Core {
     esp_restart();
   }
 
-  /// Keeps a new image on trial once osc::KeepRule says so (a host held a
-  /// session 30 s without a break or a watchdog strike, or ended one with
-  /// BYE); not at HELLO already, so that a firmware failing soon after
-  /// still rolls back. Tried once: a failure is logged, the image rolls
-  /// back at the next reset, and `OtaUpdater::begin` keeps refusing.
+  /// Tells the first active host of a boot about an image rolled back
+  /// from. A new image on trial (rollback, ota.hpp) is kept by the core
+  /// (`OtaUpdater::keep`) at the first line 60 s after the HELLO.
   void watch_trial() {
     if (!reported && device.active()) {
       reported = true;
       report_rollback();
     }
-    if (!on_trial || !keep_rule.update(device, now())) return;
-    on_trial = false;
-    keep_running_firmware();
   }
 
   void flush() {
     watch_trial();
     send_out();
-    // `RESTART`, or `UPDATE APPLY` (the new image is the one to start; the
-    // device is in the safe state). `Bootloader` needs a capability this
-    // port does not offer.
+    // `RESTART`, or `UPDATE APPLY` (the new image is the one to start).
     const osc::Request request = device.take_request();
     if (request == osc::Request::Restart || request == osc::Request::Apply) restart();
   }
@@ -325,23 +315,32 @@ struct Core {
       }
       case DeviceRequest::Kind::Reset: {
         request.ok = device.reset_settings(now());
-        request.ok = device.clear_key() && request.ok;
         ble_forget_bonds();
         if (!request.ok) ESP_LOGE(kTag, "could not reset everything");
         break;
       }
+      case DeviceRequest::Kind::Act:
+        device.act(now());
+        request.ok = true;
+        break;
     }
     if (request.done != nullptr) xSemaphoreGive(request.done);
     send_out();
     if (request.kind == DeviceRequest::Kind::Reset) restart();
   }
 
-  /// The radios osc::RadioPlan wants on now. What the session runs over is
-  /// in its connection's number, also while that connection is broken.
+  /// The radios osc::RadioPlan wants on now. What the active connection
+  /// runs over is in its number.
   osc::Radios wanted_radios() {
     std::optional<osc::Medium> holder;
-    if (const auto conn = device.holder_conn()) holder = medium_of(*conn);
+    if (const auto conn = device.active()) holder = medium_of(*conn);
     return plan.update(allowed, holder, now(), ethernet_cable());
+  }
+
+  /// Power-up switches the track power of the own operation on; any other
+  /// start (the reset button, a restart, a watchdog, a brown-out) does not.
+  static osc::Start start_kind() {
+    return esp_reset_reason() == ESP_RST_POWERON ? osc::Start::PowerUp : osc::Start::Other;
   }
 
   /// Switches the radios as osc::RadioPlan says.
@@ -360,7 +359,10 @@ struct Core {
   }
 
   void run() {
-    device.begin(now());
+    // Watched from here on: a round that does not come back within the
+    // task watchdog's time (sdkconfig.defaults) restarts the chip.
+    esp_task_wdt_add(nullptr);
+    device.begin(now(), start_kind());
     // Off for good with the setting `radios`: never started. USB and
     // Ethernet always work.
     allowed = osc::allowed_radios(setting(osc::kRadios));
@@ -383,6 +385,7 @@ struct Core {
              static_cast<unsigned>(esp_get_free_heap_size()));
     for (;;) {
       ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
+      esp_task_wdt_reset();
       const uint32_t dropped = take_dropped_edges();
       EdgeMessage edge;
       while (xQueueReceive(channels.edges, &edge, 0) == pdTRUE) {
@@ -390,9 +393,8 @@ struct Core {
                     static_cast<osc::Micros>(edge.at));
       }
       device.edges_lost(dropped, now());
-      // Links on these edges (a chaos button) switch in poll(): at once,
-      // before host lines and changes at the device, which may wait for
-      // the flash.
+      // Chaos inputs switch the outputs in poll(): at once, before host
+      // lines and changes at the device, which may wait for the flash.
       device.poll(now());
       // The USB link is open while a host polls the port.
       if (usb_connected() != usb_open) {
@@ -413,6 +415,11 @@ struct Core {
       device.poll(now());
       flush();
       if (restart_at != 0 && now() >= restart_at) restart();
+      // A relay the expander would not switch: a restart lets them all go.
+      if (outputs_stuck(now())) {
+        ESP_LOGE(kTag, "the outputs cannot be switched: restart");
+        restart_now();
+      }
       switch_radios();
       ble_pump();
       if (device.name() != announced_name) {

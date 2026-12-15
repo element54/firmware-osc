@@ -37,12 +37,16 @@ void button_task(void*) {
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
     switch (button.update(pressed(), now())) {
-      case osc::Button::Gesture::Short:
+      case osc::Button::Gesture::Short: {
         ble_open_pairing();
         ESP_LOGW(kTag, "BOOT pressed: Bluetooth pairing open for 2 minutes");
+        DeviceRequest act;
+        act.kind = DeviceRequest::Kind::Act;
+        ask_core(act);
         break;
+      }
       case osc::Button::Gesture::Long: {
-        ESP_LOGW(kTag, "BOOT held: settings, key and Bluetooth bonds reset");
+        ESP_LOGW(kTag, "BOOT held: settings and Bluetooth bonds reset");
         // The core task carries it out and restarts.
         DeviceRequest reset;
         reset.kind = DeviceRequest::Kind::Reset;

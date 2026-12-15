@@ -45,6 +45,12 @@ osc::Identity identity();
 /// from the core task.
 void release_outputs();
 
+/// Whether an output the core switched could not be switched for a while
+/// (the Waveshare board's expander did not take it; each call tries
+/// again): the core task then restarts, which lets every output go. Only
+/// from the core task.
+bool outputs_stuck(osc::Micros now);
+
 /// Input edges dropped since the last call, because `channels.edges` was
 /// full; only from the core task.
 uint32_t take_dropped_edges();
@@ -59,9 +65,6 @@ class GpioHardware : public osc::Hardware {
   void release(uint8_t pin) override;
   void write(uint8_t pin, osc::Level level) override;
   osc::Level read(uint8_t pin) override;
-  /// The chip's random number generator, with the RF subsystem or the
-  /// SAR ADC as its entropy source.
-  void random(uint8_t* bytes, std::size_t size) override;
 };
 
 }  // namespace osc

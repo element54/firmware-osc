@@ -21,16 +21,25 @@ class Tca9554 {
   /// Makes `port` an input again, which no longer drives anything.
   void release(uint8_t port);
   void write(uint8_t port, bool high);
+  /// Sends again what a failed write could not; `true` once the expander
+  /// holds what it should.
+  bool retry();
   /// The level `port` is driven at.
   bool level(uint8_t port) const { return (output_ >> port) & 1; }
 
  private:
-  void send(uint8_t reg, uint8_t value);
+  /// Writes a register, tried three times; `false` if it failed.
+  bool send(uint8_t reg, uint8_t value);
+  /// Sends both registers unless the expander holds them already.
+  void sync();
+  void set(uint8_t port, bool high);
 
   i2c_master_dev_handle_t device_ = nullptr;
   uint8_t output_ = 0x00;
   /// The configuration register: a 1 is an input.
   uint8_t config_ = 0xFF;
+  /// A write failed: the expander may not hold `output_` and `config_`.
+  bool stale_ = false;
 };
 
 }  // namespace osc

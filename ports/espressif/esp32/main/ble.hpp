@@ -4,13 +4,11 @@
 // GATT server with the OSRP service, advertised with the service's UUID; its
 // scan response carries the service data with the uid and the name
 // "OSRP <name>" (else "OSRP <uid>") as far as it fits
-// (osc::ble::scan_response). Two links kept at a time (`kBleLinks`), so
-// that a host can ask `INFO` while another holds the device, and NimBLE
-// takes one more: when it subscribes too, the core task disconnects the
-// oldest link that is not active (`Device::to_close`), as for TCP,
-// so that a host whose link broke unnoticed, beside a stranger's, finds
-// room to resume its session (a stranger who reconnects at once may still
-// take the slot first).
+// (osc::ble::scan_response). Two links kept at a time (`kBleLinks`), and
+// NimBLE takes one more: when it subscribes too, the core task disconnects
+// the oldest link that is not active (`Device::to_close`), as for TCP, so
+// that a host whose link broke unnoticed, beside a stranger's, finds room
+// again (a stranger who reconnects at once may still take the slot first).
 //
 // - The characteristics require an encrypted link. The device asks for
 //   security as soon as a link is made. A host pairs with Just Works and is
@@ -45,10 +43,6 @@ static_assert(CONFIG_BT_NIMBLE_MAX_CONNECTIONS == kBleLinks + 1,
 
 void start_ble(const osc::Identity& identity, const std::string& name);
 
-/// Whether NimBLE runs (its controller enabled, so the RF subsystem too),
-/// also while Bluetooth LE is switched off.
-bool ble_running();
-
 /// The device's name changed: advertise the new one.
 void ble_set_name(const std::string& name);
 
@@ -72,7 +66,7 @@ void ble_open_pairing();
 void ble_forget_bonds();
 
 /// Disconnects the link `conn` if it is still connected (the core ended
-/// its connection: the session was resumed on another one).
+/// its connection: a HELLO on another one took over).
 void ble_disconnect(osc::ConnId conn);
 
 }  // namespace osc

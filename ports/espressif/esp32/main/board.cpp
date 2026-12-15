@@ -4,8 +4,6 @@
 
 #include <cstdio>
 
-#include "ble.hpp"
-#include "bootloader_random.h"
 #include "driver/gpio.h"
 #include "esp_mac.h"
 #include "esp_random.h"
@@ -14,7 +12,6 @@
 #include "messages.hpp"
 #include "osc/drop_counter.hpp"
 #include "sdkconfig.h"
-#include "wifi.hpp"
 
 namespace osc {
 
@@ -51,8 +48,11 @@ constexpr gpio_num_t kBootButton = GPIO_NUM_0;
 #elif CONFIG_IDF_TARGET_ESP32C3
 // Left out: GPIO 0 (OSRP has no pin 0), 2 and 8 (strapping pins, often an
 // LED on 8), 9 (the BOOT button), 11 (flash supply), 12–17 (flash), 18 and
-// 19 (USB). 20 and 21 are the UART pins, free since there is no console.
+// 19 (USB). 20 and 21 are the UART pins, free since there is no console;
+// 21 only as an input, since the ROM prints on it while the chip starts
+// (an output there would switch during every start).
 constexpr uint8_t kTrackPins[] = {1, 3, 4, 5, 6, 7, 10, 20, 21};
+constexpr uint8_t kInputOnly = 21;
 constexpr gpio_num_t kBootButton = GPIO_NUM_9;
 #elif CONFIG_IDF_TARGET_ESP32S3
 // Left out: GPIO 0 (OSRP has no pin 0; also the BOOT button), 3, 45 and 46
@@ -63,12 +63,17 @@ constexpr gpio_num_t kBootButton = GPIO_NUM_9;
 constexpr uint8_t kTrackPins[] = {1,  2,  4,  5,  6,  7,  8,  9,  10, 11, 12,
                                   13, 14, 15, 16, 17, 18, 21, 39, 40, 41, 42, 47};
 constexpr gpio_num_t kBootButton = GPIO_NUM_0;
+constexpr uint8_t kInputOnly = 0;  // none
 #else
 #error "OSC supports the ESP32-C3 and the ESP32-S3"
 #endif
 
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
 Tca9554 expander;
+/// Since when the expander has not taken what it should drive; 0 if it has.
+osc::Micros stuck_since = 0;
+/// How long a failed write is tried again before the device restarts.
+constexpr osc::Micros kStuckFor = 1'000'000;
 
 bool on_expander(uint8_t pin) {
   return pin >= kFirstRelay && pin < kFirstRelay + kRelays;
@@ -96,7 +101,7 @@ std::vector<osc::PinInfo> track_pins() {
   }
 #else
   for (uint8_t id : kTrackPins) {
-    pins.push_back({id, "GPIO" + std::to_string(id), true, true, true, true});
+    pins.push_back({id, "GPIO" + std::to_string(id), true, id != kInputOnly, true, true});
   }
 #endif
   return pins;
@@ -121,6 +126,20 @@ void release_outputs() {
   for (uint8_t port = 0; port < kRelays; ++port) expander.release(port);
 #endif
   // The chip's own GPIOs float from the reset on by themselves.
+}
+
+bool outputs_stuck(osc::Micros now) {
+#if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
+  if (expander.retry()) {
+    stuck_since = 0;
+    return false;
+  }
+  if (stuck_since == 0) stuck_since = now;
+  return now - stuck_since >= kStuckFor;
+#else
+  (void)now;
+  return false;
+#endif
 }
 
 uint32_t take_dropped_edges() {
@@ -165,9 +184,16 @@ void GpioHardware::release(uint8_t pin) {
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
   if (on_expander(pin)) return expander.release(port_of(pin));
 #endif
-  const auto gpio = static_cast<gpio_num_t>(pin);
-  gpio_isr_handler_remove(gpio);
-  gpio_reset_pin(gpio);
+  // An input without pull, as the pin is after a reset (gpio_reset_pin
+  // would leave the pull-up on, which may switch what is wired to it).
+  gpio_isr_handler_remove(static_cast<gpio_num_t>(pin));
+  gpio_config_t config = {};
+  config.pin_bit_mask = 1ULL << pin;
+  config.mode = GPIO_MODE_INPUT;
+  config.pull_up_en = GPIO_PULLUP_DISABLE;
+  config.pull_down_en = GPIO_PULLDOWN_DISABLE;
+  config.intr_type = GPIO_INTR_DISABLE;
+  gpio_config(&config);
 }
 
 void GpioHardware::write(uint8_t pin, osc::Level level) {
@@ -184,22 +210,6 @@ osc::Level GpioHardware::read(uint8_t pin) {
   }
 #endif
   return gpio_get_level(static_cast<gpio_num_t>(pin)) != 0 ? osc::Level::High : osc::Level::Low;
-}
-
-void GpioHardware::random(uint8_t* bytes, std::size_t size) {
-  // True random numbers need an entropy source: the RF subsystem while
-  // Wi-Fi runs or the Bluetooth controller is enabled (it stays enabled
-  // while Bluetooth LE is switched off, osc::RadioPlan), else the SAR ADC
-  // for the moment (ESP-IDF, "Random Number Generation"). Only the core
-  // task switches the radios, and it is the one here, so neither starts
-  // meanwhile; no ADC is in use.
-  if (wifi_running() || ble_running()) {
-    esp_fill_random(bytes, size);
-    return;
-  }
-  bootloader_random_enable();
-  esp_fill_random(bytes, size);
-  bootloader_random_disable();
 }
 
 }  // namespace osc
