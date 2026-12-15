@@ -34,10 +34,14 @@ what it stored. Type `p <pin>` for a car passing (the pin low for 3 ms),
 board's button, `q` to quit; outputs are printed as they change. A line
 typed that begins with `C` or `A` goes to the device as on a serial
 link, its checksum added, and its answers are printed, e.g. `C1 HELLO 1`;
-`UPDATE` works only so, over the serial link. Point a SlotPilot track profile at it:
+`UPDATE` works only so, over the serial link. Point a device of a SlotPilot
+track profile at it:
 
 ```json
-"controller": {"kind": "osrp_tcp", "host": "127.0.0.1"}
+"devices": [
+  {"id": "osc", "name": "OSC", "main": true,
+   "connection": {"kind": "osrp_tcp", "host": "127.0.0.1"}}
+]
 ```
 
 [SlotPilot](https://github.com/element54/slotpilot)'s connector has a test

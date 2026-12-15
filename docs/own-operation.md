@@ -29,10 +29,15 @@ When it does this:
 | Situation | Track power |
 | --- | --- |
 | The controller is switched on (power-up) with a stored configuration | on, unless a chaos button or switch is pressed at that moment (then off until the next press) |
-| Any other start: the reset button, `RESTART`, a firmware update, a crash, the watchdog, a brownout | off, until a chaos button is pressed |
+| Any other start: the reset button (not on ESP32 boards, see below), `RESTART`, a firmware update, a crash, the watchdog, a brownout | off, until a chaos button is pressed |
 | A host said `BYE` | off, until a chaos button is pressed |
 | A host's configuration was ended at the controller (below) | off, until a chaos button is pressed |
 | Never configured (new, or the flash was erased) | nothing is driven at all |
+
+On ESP32 boards the reset (EN) button counts as switching on: the chip
+reports a reset from that pin as a power-on reset and cannot tell the two
+apart, so the track power comes on after it. The Pico 2 and the Due tell
+their reset button apart from power-up.
 
 ## A host and the own operation
 

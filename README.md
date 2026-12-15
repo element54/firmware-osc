@@ -5,7 +5,8 @@ Open firmware for a slot-car track controller that speaks
 an analog track with microsecond timestamps, switches the track power and
 other outputs, and cuts the power by itself when a chaos button is pressed
 (OSRP chaos inputs). It speaks OSRP over USB, TCP and Bluetooth LE.
-SlotPilot talks to it as the controller kind `osrp_serial` or `osrp_tcp`.
+SlotPilot talks to it as the connection kind `osrp_serial`, `osrp_tcp` or
+`osrp_ble`.
 Without a host it runs the track by itself with the configuration a host
 set last: track power on, and the chaos buttons switch it off and on
 ([own operation](docs/own-operation.md)).
