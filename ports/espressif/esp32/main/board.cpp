@@ -5,6 +5,7 @@
 #include <cstdio>
 
 #include "driver/gpio.h"
+#include "esp_attr.h"
 #include "esp_mac.h"
 #include "esp_random.h"
 #include "esp_timer.h"
@@ -74,6 +75,11 @@ Tca9554 expander;
 osc::Micros stuck_since = 0;
 /// How long a failed write is tried again before the device restarts.
 constexpr osc::Micros kStuckFor = 1'000'000;
+/// Set before that restart and kept through it (not through a power cut),
+/// so that an expander that fails for good restarts the device once, not
+/// over and over; cleared once the expander takes a write again.
+RTC_NOINIT_ATTR uint32_t stuck_restart;
+constexpr uint32_t kStuckRestart = 0x53545543;  // "STUC"
 
 bool on_expander(uint8_t pin) {
   return pin >= kFirstRelay && pin < kFirstRelay + kRelays;
@@ -132,10 +138,13 @@ bool outputs_stuck(osc::Micros now) {
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
   if (expander.retry()) {
     stuck_since = 0;
+    stuck_restart = 0;
     return false;
   }
   if (stuck_since == 0) stuck_since = now;
-  return now - stuck_since >= kStuckFor;
+  if (now - stuck_since < kStuckFor || stuck_restart == kStuckRestart) return false;
+  stuck_restart = kStuckRestart;
+  return true;
 #else
   (void)now;
   return false;

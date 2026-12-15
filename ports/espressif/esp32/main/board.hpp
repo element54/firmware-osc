@@ -47,8 +47,9 @@ void release_outputs();
 
 /// Whether an output the core switched could not be switched for a while
 /// (the Waveshare board's expander did not take it; each call tries
-/// again): the core task then restarts, which lets every output go. Only
-/// from the core task.
+/// again): the core task then restarts, which lets every output go. Once
+/// per failure: after that restart it says `false` until the expander
+/// took a write again. Only from the core task.
 bool outputs_stuck(osc::Micros now);
 
 /// Input edges dropped since the last call, because `channels.edges` was
