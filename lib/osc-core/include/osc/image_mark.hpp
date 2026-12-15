@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // The image mark: 48 bytes, word-aligned, once in every firmware image of
-// the Pico 2, Pico 2 W and Arduino Due, saying what board the image is
+// the ESP32 ports, the Pico 2, Pico 2 W and Arduino Due, saying what board the image is
 // for and what version it is. A host finds it by its magic and checks the
 // board before it sends the image (and shows the version); the device's
 // updater checks the board again at `UPDATE APPLY`.
 //
-//   magic[16]    "\x7f" "OSC image mark" "\x02"
-//   board[16]    the board as HELLO and INFO send it in `board=`
-//   version[16]  the firmware version as HELLO and INFO send it in `fw=`
+//   magic[16]    "\x7f" "OSC image mark" "\x03"
+//   board[16]    the board as HELLO sends it in `board=`
+//   version[16]  the firmware version as HELLO sends it in `fw=`
+//
+// The magic's last byte is raised whenever a host that knows only the
+// earlier marks must not send the image: 3 since the firmware speaks the
+// simplified OSRP, which such a host could not talk to after the update
+// (it moves to this firmware over USB instead).
 //
 // Board and version are zero-padded (no terminating zero when a text has
 // all 16 bytes). The magic must occur once in an image: only the mark
@@ -43,7 +48,7 @@ constexpr ImageMark image_mark(const char (&board)[B], const char (&version)[V])
   static_assert(V >= 2 && V - 1 <= ImageMark::kField, "a version of 1 to 16 bytes");
   ImageMark mark{};
   const char magic[ImageMark::kField] = {'\x7f', 'O', 'S', 'C', ' ', 'i', 'm', 'a',
-                                         'g',    'e', ' ', 'm', 'a', 'r', 'k', '\x02'};
+                                         'g',    'e', ' ', 'm', 'a', 'r', 'k', '\x03'};
   for (std::size_t i = 0; i < ImageMark::kField; ++i) mark.magic[i] = magic[i];
   for (std::size_t i = 0; i + 1 < B; ++i) mark.board[i] = board[i];
   for (std::size_t i = 0; i + 1 < V; ++i) mark.version[i] = version[i];

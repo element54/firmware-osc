@@ -51,7 +51,7 @@ TEST(image_mark_layout) {
   CHECK_EQ(alignof(ImageMark), 4u);
   const auto* bytes = reinterpret_cast<const uint8_t*>(&kPicoW);
   const uint8_t expected[48] = {0x7f, 'O', 'S', 'C', ' ', 'i', 'm', 'a', 'g', 'e', ' ', 'm',
-                                'a',  'r', 'k', 0x02, 'p', 'i', 'c', 'o', '2', 'w', 0,   0,
+                                'a',  'r', 'k', 0x03, 'p', 'i', 'c', 'o', '2', 'w', 0,   0,
                                 0,    0,   0,   0,    0,   0,   0,   0,   '0', '.', '1', '.',
                                 '0',  0,   0,   0,    0,   0,   0,   0,   0,   0,   0,   0};
   CHECK(std::memcmp(bytes, expected, sizeof expected) == 0);
