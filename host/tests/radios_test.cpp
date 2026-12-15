@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Which radios a port keeps on: those the setting `radios` allows, less
-// those a session on another transport switches off until 30 s after it
-// ends, and Wi-Fi beside an Ethernet cable.
+// those an active connection on another transport switches off until 30 s
+// after it ends, and Wi-Fi beside an Ethernet cable.
 
 #include "check.hpp"
 #include "osc/ethernet.hpp"
@@ -28,7 +28,7 @@ TEST(radios_setting_names_the_radios_allowed) {
   CHECK(!osc::allowed_radios("").ble);
 }
 
-TEST(radios_stay_on_without_a_session) {
+TEST(radios_stay_on_without_an_active_connection) {
   RadioPlan plan;
   const Radios on = plan.update({true, true}, std::nullopt, 0);
   CHECK(on.wifi && on.ble);
@@ -37,7 +37,7 @@ TEST(radios_stay_on_without_a_session) {
   CHECK(!some.wifi && some.ble);
 }
 
-TEST(radios_go_off_while_another_transport_holds_the_session) {
+TEST(radios_go_off_while_a_connection_on_another_transport_is_active) {
   RadioPlan plan;
   Radios on = plan.update({true, true}, Transport::Serial, 0);
   CHECK(!on.wifi && !on.ble);
@@ -47,7 +47,7 @@ TEST(radios_go_off_while_another_transport_holds_the_session) {
   CHECK(!on.wifi && on.ble);
 }
 
-TEST(radios_come_back_30_s_after_the_session_ends) {
+TEST(radios_come_back_30_s_after_no_connection_is_active) {
   RadioPlan plan;
   plan.update({true, true}, Transport::Serial, 0);
   Radios on = plan.update({true, true}, std::nullopt, 10 * kSecond);
@@ -56,7 +56,7 @@ TEST(radios_come_back_30_s_after_the_session_ends) {
   CHECK(!on.wifi && !on.ble);
   on = plan.update({true, true}, std::nullopt, 40 * kSecond);
   CHECK(on.wifi && on.ble);
-  // A new session before then starts afresh.
+  // A connection active again before then starts afresh.
   plan.update({true, true}, Transport::Tcp, 50 * kSecond);
   plan.update({true, true}, std::nullopt, 60 * kSecond);
   on = plan.update({true, true}, Transport::Tcp, 70 * kSecond);
@@ -67,28 +67,28 @@ TEST(radios_come_back_30_s_after_the_session_ends) {
   CHECK(on.wifi && on.ble);
 }
 
-TEST(radios_stay_off_while_a_broken_session_may_be_resumed_back_30_s_after_expiry) {
-  // With the device's holder: a session outlives its connection until it
-  // expires (section 4.1), so its host can resume it over the same radio.
+TEST(radios_follow_the_devices_active_connection) {
+  // A connection that ends without BYE leaves no connection active: the
+  // radios come back 30 s later, while the host may come back over TCP.
   osc::fakes::FakeHardware hardware;
   osc::fakes::MemoryStorage storage;
   osc::Device device({"0.1.0", "test", "7C1F0A93D2E4", 1}, {}, hardware, storage);
   RadioPlan plan;
   device.begin(0);
   device.opened(1, Transport::Tcp, 0);
-  device.receive(1, "C1 HELLO 1", 0);
+  osc::Line hello;
+  hello.kind = osc::Kind::Command;
+  hello.number = 1;
+  hello.fields = {"HELLO", "1"};
+  device.receive(1, hello.encode(), 0);
+  Radios on = plan.update({true, true}, device.active_transport(), 0);
+  CHECK(on.wifi && !on.ble);
   device.closed(1, kSecond);
-  Radios on = plan.update({true, true}, device.holder(), kSecond);
+  on = plan.update({true, true}, device.active_transport(), kSecond);
   CHECK(on.wifi && !on.ble);
-  device.poll(60 * kSecond - 1);
-  on = plan.update({true, true}, device.holder(), 60 * kSecond - 1);
+  on = plan.update({true, true}, device.active_transport(), 31 * kSecond - 1);
   CHECK(on.wifi && !on.ble);
-  device.poll(60 * kSecond);  // Expired.
-  on = plan.update({true, true}, device.holder(), 60 * kSecond);
-  CHECK(on.wifi && !on.ble);
-  on = plan.update({true, true}, device.holder(), 90 * kSecond - 1);
-  CHECK(on.wifi && !on.ble);
-  on = plan.update({true, true}, device.holder(), 90 * kSecond);
+  on = plan.update({true, true}, device.active_transport(), 31 * kSecond);
   CHECK(on.wifi && on.ble);
 }
 
@@ -108,7 +108,7 @@ TEST(without_an_ethernet_chip_wifi_does_not_wait_for_a_cable) {
   CHECK(on.wifi && on.ble);
 }
 
-TEST(ethernet_and_wifi_sessions_are_told_apart) {
+TEST(ethernet_and_wifi_connections_are_told_apart) {
   RadioPlan plan;
   // Both are TCP for the device.
   Radios on = plan.update(kBoth, Medium::Ethernet, 0, kNoChip);
@@ -186,7 +186,7 @@ TEST(wifi_comes_back_when_the_address_is_lost_with_the_cable_in) {
   CHECK(plan.update(kBoth, std::nullopt, lost + RadioPlan::kCableWithin, kPlugged).wifi);
 }
 
-TEST(a_session_over_wifi_keeps_it_on_beside_the_cable_until_it_ends) {
+TEST(an_active_connection_over_wifi_keeps_it_on_beside_the_cable_until_it_ends) {
   RadioPlan plan;
   plan.update(kBoth, std::nullopt, 0, kUnplugged);
   CHECK(plan.update(kBoth, std::nullopt, 10 * kSecond, kUnplugged).wifi);
@@ -200,7 +200,7 @@ TEST(a_session_over_wifi_keeps_it_on_beside_the_cable_until_it_ends) {
   CHECK(!plan.update(kBoth, std::nullopt, ended + RadioPlan::kWifiLinger, kReady).wifi);
 }
 
-TEST(a_wifi_session_resumed_over_the_cable_switches_wifi_off) {
+TEST(a_host_back_over_the_cable_switches_wifi_off) {
   RadioPlan plan;
   plan.update(kBoth, std::nullopt, 0, kUnplugged);
   plan.update(kBoth, std::nullopt, 10 * kSecond, kUnplugged);
@@ -209,7 +209,7 @@ TEST(a_wifi_session_resumed_over_the_cable_switches_wifi_off) {
   CHECK(!on.wifi && !on.ble);
 }
 
-TEST(an_ethernet_session_keeps_the_radios_off_after_the_cable_is_pulled) {
+TEST(an_active_connection_over_ethernet_keeps_the_radios_off_after_the_cable_is_pulled) {
   // As over USB: its host may resume it until it expires; 30 s later they
   // are back.
   RadioPlan plan;

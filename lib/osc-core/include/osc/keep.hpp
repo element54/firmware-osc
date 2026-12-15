@@ -1,52 +1,45 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // When a new firmware image, started on trial after an update (OSRP
-// section 8, `trial=1`), has shown that it works and is kept: once a host
-// has held a session with it for `kHeldFor`, in touch without a break
-// (`Device::in_touch`: on its active connection, a line that counts at
-// least every 2 s) and without a watchdog strike, or has ended a session
-// cleanly with `BYE` after that for `kByeAfter`. A session that merely
-// exists, its host gone until it expires, shows nothing. Not at `HELLO`
-// already, so that a firmware failing soon after still falls back. This
-// is within what section 8 promises hosts: kept only after a session, and
-// at the latest once a session with a line every second and no watchdog
-// strike has gone on 60 s on one connection (here 30 s). The port asks it
-// every round while the image is on trial, and keeps the image (marks it
-// valid) when it says so, whereupon its `Updater::on_trial` turns false
-// (`trial=0`); until then a reset starts the old image again, and the
-// device refuses `UPDATE BEGIN` with `ERR busy`, since the other slot
-// holds the old image.
+// section 8, `trial=1`), is kept: at the first valid line from the host
+// that comes 60 s or more after a valid `HELLO`, on the connection of that
+// `HELLO`, which has stayed active since. Another `HELLO` on the same
+// connection does not start the 60 s again; `BYE`, the end of the
+// connection and a `HELLO` on another connection do. Time alone keeps
+// nothing: a line must come. The device asks it as it reads each line on
+// the active connection, before carrying it out (`Device`), and buffers
+// `KEPT` when it says so.
 
 #pragma once
 
 #include <cstdint>
 
-#include "osc/device.hpp"
-
 namespace osc {
 
 class KeepRule {
  public:
-  /// How long a host holds the session in touch, without a break, before
-  /// the image is kept.
-  static constexpr Micros kHeldFor = 30'000'000;
-  /// How long a host must have held the session before a `BYE` keeps the
-  /// image: a `BYE` right after `HELLO` shows too little.
-  static constexpr Micros kByeAfter = 10'000'000;
+  /// How long after the `HELLO` a line keeps the firmware.
+  static constexpr uint64_t kAfter = 60'000'000;
 
-  /// Looks at the device; `true` once the image is to be kept (and from
-  /// then on). Call often, at least once a second: a session held across
-  /// two calls counts as held in between.
-  bool update(const Device& device, Micros now);
-  bool kept() const { return kept_; }
+  /// A valid `HELLO` made connection `conn` active at `now` (it was not
+  /// active before).
+  void activated(uint16_t conn, uint64_t now) {
+    on_ = true;
+    conn_ = conn;
+    since_ = now;
+  }
+  /// No connection is active any more.
+  void ended() { on_ = false; }
+  /// A valid line from the host on connection `conn` at `now`: whether it
+  /// keeps the firmware.
+  bool keeps(uint16_t conn, uint64_t now) const {
+    return on_ && conn == conn_ && now >= since_ && now - since_ >= kAfter;
+  }
 
  private:
-  bool started_ = false;
-  bool kept_ = false;
-  bool counting_ = false;
-  Micros since_ = 0;
-  uint32_t strikes_ = 0;
-  uint32_t byes_ = 0;
+  bool on_ = false;
+  uint16_t conn_ = 0;
+  uint64_t since_ = 0;
 };
 
 }  // namespace osc

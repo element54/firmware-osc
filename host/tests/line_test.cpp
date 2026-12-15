@@ -34,7 +34,21 @@ std::vector<std::vector<std::string>> rows(const std::string& file) {
   return result;
 }
 
-const char kKinds[] = {'C', 'R', 'E', 'A', 'N', 'T', 'L'};
+const char kKinds[] = {'C', 'R', 'E', 'A', 'T'};
+
+/// The line as it arrives: `{HH}` is the byte of that hex value.
+std::string bytes_of(const std::string& text) {
+  std::string out;
+  for (std::size_t i = 0; i < text.size(); ++i) {
+    if (text[i] == '{' && i + 3 < text.size() && text[i + 3] == '}') {
+      out.push_back(static_cast<char>(std::stoi(text.substr(i + 1, 2), nullptr, 16)));
+      i += 3;
+    } else {
+      out.push_back(text[i]);
+    }
+  }
+  return out;
+}
 
 }  // namespace
 
@@ -52,7 +66,7 @@ TEST(lines_are_read_as_the_vectors_say) {
   int err = 0;
   for (const auto& row : rows("lines.tsv")) {
     osc::Line line;
-    const std::string& text = row.size() > 1 ? row[1] : std::string();
+    const std::string text = bytes_of(row.size() > 1 ? row[1] : std::string());
     const osc::LineError error = osc::Line::parse(text, line);
     if (row[0] == "ok") {
       ++ok;
@@ -65,7 +79,7 @@ TEST(lines_are_read_as_the_vectors_say) {
         if (i > 0) joined += "|";
         joined += line.fields[i];
       }
-      CHECK_EQ(joined, row.size() > 4 ? row[4] : std::string());
+      CHECK_EQ(joined, bytes_of(row.size() > 4 ? row[4] : std::string()));
       // Written and read again, it is the same line (unless the checksum
       // makes it too long, as with the longest line allowed).
       if (line.encode().size() > osc::kMaxLine) continue;

@@ -103,32 +103,6 @@ Digest Sha256::finish() {
   return digest;
 }
 
-HmacSha256::HmacSha256(const uint8_t* key, std::size_t key_size) {
-  uint8_t block[64] = {};
-  if (key_size > 64) {
-    Sha256 sha;
-    sha.add(key, key_size);
-    const Digest digest = sha.finish();
-    std::memcpy(block, digest.data(), digest.size());
-  } else {
-    std::memcpy(block, key, key_size);
-  }
-  uint8_t inner_key[64];
-  for (int i = 0; i < 64; ++i) {
-    inner_key[i] = block[i] ^ 0x36;
-    outer_key_[i] = block[i] ^ 0x5c;
-  }
-  inner_.add(inner_key, sizeof inner_key);
-}
-
-Digest HmacSha256::finish() {
-  const Digest inner = inner_.finish();
-  Sha256 outer;
-  outer.add(outer_key_, sizeof outer_key_);
-  outer.add(inner.data(), inner.size());
-  return outer.finish();
-}
-
 bool same_digest(const Digest& a, const Digest& b) {
   uint8_t difference = 0;
   for (std::size_t i = 0; i < a.size(); ++i) difference |= a[i] ^ b[i];

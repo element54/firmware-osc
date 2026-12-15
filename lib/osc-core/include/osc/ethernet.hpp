@@ -32,7 +32,7 @@ std::optional<uint32_t> parse_ipv4(std::string_view text);
 
 /// The settings of a port with Ethernet: `eth_address` (empty at first:
 /// by DHCP), `eth_netmask` (255.255.255.0 at first) and `eth_gateway`
-/// (empty: none), texts with `auth=1` and `restart=1` in the group
+/// (empty: none), texts with `restart=1` in the group
 /// "Ethernet".
 std::vector<Setting> ethernet_settings();
 

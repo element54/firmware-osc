@@ -15,18 +15,18 @@ namespace osc {
 /// The longest line, without its line end.
 constexpr std::size_t kMaxLine = 255;
 
-enum class Kind : uint8_t { Command, Response, Event, Ack, Nack, Tick, Log };
+enum class Kind : uint8_t { Command, Response, Event, Ack, Tick };
 
 enum class LineError : uint8_t {
   None,
+  TooLong,
   BadCrc,
-  Empty,
   BadKind,
   BadNumber,
   NoWord,
   BadField,
   BadQuote,
-  TooLong,
+  BadTick,
 };
 
 /// The code of an error, as the test vectors name it.
@@ -37,18 +37,24 @@ uint16_t crc16(std::string_view bytes, uint16_t crc = 0xFFFF);
 
 struct Line {
   Kind kind = Kind::Command;
-  /// 0 for ticks and log lines, which have none.
+  /// 0 for ticks, which have none.
   uint32_t number = 0;
   /// The fields after the kind, quoted strings unquoted.
   std::vector<std::string> fields;
   /// Which fields were (or are to be sent) quoted; may be shorter than
   /// `fields`. A field is quoted when sent if it must be or is marked here.
   std::vector<bool> quoted;
-  /// Whether the line came with a checksum.
-  bool has_checksum = false;
+  /// Which fields read were a quoted string alone (an argument, also with
+  /// an `=` in it), not `key="…"`.
+  std::vector<bool> alone;
 
-  /// Reads `text` (without its line end) into `line`.
+  /// Reads `text` (without its `\n`; a `\r` before it is part of the line
+  /// end) into `line`. Every line carries its checksum (section 2).
   static LineError parse(std::string_view text, Line& line);
+
+  /// Whether field `i` is a `key=value` field: not a quoted string alone,
+  /// with a key before its `=`.
+  bool is_field(std::size_t i) const;
 
   /// The line as sent, with its checksum, without the line end.
   std::string encode() const;

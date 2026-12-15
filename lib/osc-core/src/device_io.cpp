@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
-// The device's configuration (section 4.3), inputs (4.4), outputs and links
-// (4.5).
+// The device's configuration (section 4.3), its own operation, inputs
+// (4.4), outputs (4.5) and actions at the device (4.6).
 
 #include <algorithm>
-#include <optional>
 #include <utility>
 
+#include "device_parts.hpp"
 #include "osc/device.hpp"
-#include "osc/sha256.hpp"
 #include "text.hpp"
 
 namespace osc {
+
+using parts::response;
 
 namespace {
 
@@ -31,274 +32,197 @@ bool parse_level(std::string_view text, Level& level) {
   return false;
 }
 
-Line make(std::vector<std::string> fields) {
-  Line line;
-  line.kind = Kind::Response;
-  line.fields = std::move(fields);
-  return line;
+Level other(Level level) {
+  return level == Level::High ? Level::Low : Level::High;
 }
 
-/// The fields of a configuration line after its arguments: `key=value`,
-/// each key once.
-bool fields_of(const std::vector<std::string>& words, std::size_t from,
-               std::vector<std::pair<std::string_view, std::string_view>>& fields) {
-  for (std::size_t i = from; i < words.size(); ++i) {
-    std::string_view key, value;
-    if (!text::key_value(words[i], key, value) || key.empty()) return false;
-    for (const auto& field : fields) {
-      if (field.first == key) return false;
-    }
-    fields.emplace_back(key, value);
-  }
-  return true;
+/// A token the host chooses (section 2): 1–32 bytes of letters, digits,
+/// `_` and `-`.
+bool is_id(std::string_view text) {
+  if (text.empty() || text.size() > 32) return false;
+  return std::all_of(text.begin(), text.end(), [](char c) {
+    return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' ||
+           c == '-';
+  });
 }
 
 }  // namespace
 
-Device::Answer Device::configure(const std::vector<std::string>& words, Micros now) {
-  auto err = [](const char* code) { return Answer{{}, make({"ERR", code})}; };
-  if (words.size() < 2) return err("unknown_command");
-  const std::string& what = words[1];
-  const bool line = what == "IN" || what == "OUT" || what == "LINK" || what == "WATCHDOG";
-  if (what == "SENSOR") return err("unsupported");
-  if (what != "BEGIN" && what != "END" && what != "CLEAR" && !line) return err("unknown_command");
+// ---------------------------------------------------------------------------
+// Configuration
+
+Device::Answer Device::configure(const Line& line, Micros now) {
+  if (line.fields.size() < 2) return err("unknown_command");
+  const std::string& what = line.fields[1];
   if (what == "BEGIN") {
+    // A refused BEGIN keeps the collection.
+    if (!parts::arguments(line, 1)) return err("bad_args");
     collecting_ = Config{};
-    collecting_->present = true;
     spoiled_ = nullptr;
-    return Answer{{}, make({"OK"})};
-  }
-  if (what == "CLEAR") {
-    collecting_.reset();
-    apply(Config{}, now);
-    storage_.erase("cfg");
-    return Answer{{}, make({"OK"})};
+    return ok();
   }
   if (what == "END") {
-    bool save = false;
-    bool malformed = false;
-    for (std::size_t i = 2; i < words.size(); ++i) {
-      std::string_view key, value;
-      if (!text::key_value(words[i], key, value)) {
-        malformed = true;
-      } else if (key == "save") {
-        if (value != "0" && value != "1") malformed = true;
-        save = value == "1";
-      }
-    }
-    // The general order of section 2: unsupported, not_configured,
-    // bad_args; a refused line's code before the checks of the whole.
+    // Nothing is collected afterwards, whatever it answers.
     std::optional<Config> collected = std::move(collecting_);
     collecting_.reset();
     const char* spoiled = spoiled_;
     spoiled_ = nullptr;
-    if (save && !features_.persist) return err("unsupported");
     if (!collected) return err("not_configured");
-    Config config = std::move(*collected);
+    // Its own fault first, then that of the first line refused.
+    parts::Fields fields;
+    std::string_view id;
+    bool twice = false;
+    if (!parts::arguments(line, 1, &fields) || !fields.get("id", id, twice) || twice ||
+        !is_id(id) || id == "none") {
+      return err("bad_args");
+    }
     if (spoiled != nullptr) return err(spoiled);
-    if (malformed) return err("bad_args");
-    if (const char* problem = check(config)) return err(problem);
-    config.cfg = text::hex(Sha256::of(canonical(config)).data(), 8);
-    if (save && !storage_.save("cfg", canonical(config))) return err("storage");
-    apply(std::move(config), now);
-    return Answer{{}, make({"OK", "cfg=" + config_.cfg})};
+    collected->id = std::string(id);
+    // Stored for the own operation (only when it changed, to spare the
+    // flash); the configuration comes into force even if storing fails.
+    const std::string form = stored_form(*collected);
+    if (form != stored_) {
+      if (save("own", form)) {
+        stored_ = form;
+      } else {
+        log("warn", "storing the configuration failed");
+      }
+    }
+    host_ = true;
+    apply(std::move(*collected), now);
+    return ok();
   }
+  if (what != "IN" && what != "OUT") return err("unknown_command");
   if (!collecting_) return err("not_configured");
-  const std::vector<std::string> rest(words.begin() + 1, words.end());
-  if (const char* problem = add_line(*collecting_, rest)) {
+  if (const char* problem = add_line(*collecting_, line, 1)) {
+    // Spoils the collection, even if a later line names the same pin.
     if (spoiled_ == nullptr) spoiled_ = problem;
     return err(problem);
   }
-  return Answer{{}, make({"OK"})};
+  return ok();
 }
 
-const char* Device::add_line(Config& config, const std::vector<std::string>& words) const {
-  if (words.empty()) return "bad_args";
-  const std::string& what = words[0];
-  std::vector<std::pair<std::string_view, std::string_view>> fields;
+const char* Device::add_line(Config& config, const Line& line, std::size_t from) const {
+  const std::string& what = line.fields[from];
+  // `IN <pin>` or `OUT <pin>`, then fields: none the line does not define,
+  // none twice.
+  parts::Fields fields;
+  uint8_t id = 0;
+  if (line.fields.size() < from + 2) return "bad_args";
+  for (std::size_t i = from + 2; i < line.fields.size(); ++i) {
+    if (!line.is_field(i)) return "bad_args";
+    const std::string& field = line.fields[i];
+    const std::size_t eq = field.find('=');
+    fields.list.emplace_back(std::string_view(field).substr(0, eq),
+                             std::string_view(field).substr(eq + 1));
+  }
+  if (!text::parse_pin(line.fields[from + 1], id)) return "bad_args";
+  bool twice = false;
+  std::string_view value;
   if (what == "IN") {
-    uint8_t id = 0;
-    if (words.size() < 2 || !text::parse_pin(words[1], id) || !fields_of(words, 2, fields)) {
-      return "bad_args";
-    }
-    Input input{id, Pull::None, 0, Level::Low, Level::Low, false, false, 0, 0};
-    for (const auto& [key, value] : fields) {
-      if (key == "pull") {
-        if (value == "up") {
-          input.pull = Pull::Up;
-        } else if (value == "down") {
-          input.pull = Pull::Down;
-        } else if (value == "none") {
-          input.pull = Pull::None;
-        } else {
-          return "bad_args";
-        }
-      } else if (key == "debounce") {
-        uint64_t debounce = 0;
-        if (!text::parse_number(value, kMaxDebounce, debounce)) return "bad_args";
-        input.debounce_us = static_cast<uint32_t>(debounce);
-      } else {
+    if (fields.other_than({"pull", "debounce", "chaos"})) return "bad_args";
+    Input input{id, Pull::None, 0, false, Level::Low, Level::Low, Level::Low, false, false, 0, 0};
+    if (fields.get("pull", value, twice)) {
+      if (value == "up") {
+        input.pull = Pull::Up;
+      } else if (value == "down") {
+        input.pull = Pull::Down;
+      } else if (value != "none") {
         return "bad_args";
       }
     }
+    if (fields.get("debounce", value, twice)) {
+      uint64_t debounce = 0;
+      if (!text::parse_number(value, kMaxDebounce, debounce)) return "bad_args";
+      input.debounce_us = static_cast<uint32_t>(debounce);
+    }
+    if (fields.get("chaos", value, twice)) {
+      if (!parse_level(value, input.chaos_level)) return "bad_args";
+      input.chaos = true;
+    }
+    if (twice) return "bad_args";
     const PinInfo* info = pin(id);
     if (info == nullptr) return "no_such_pin";
     if (!info->in || (input.pull == Pull::Up && !info->pullup) ||
         (input.pull == Pull::Down && !info->pulldown)) {
       return "pin_cannot";
     }
-    // A later line for the same input replaces the earlier one.
+    // The last line for a pin counts.
+    config.outputs.erase(std::remove_if(config.outputs.begin(), config.outputs.end(),
+                                        [id](const Output& o) { return o.pin == id; }),
+                         config.outputs.end());
     config.inputs.erase(std::remove_if(config.inputs.begin(), config.inputs.end(),
                                        [id](const Input& i) { return i.pin == id; }),
                         config.inputs.end());
     config.inputs.push_back(input);
-  } else if (what == "OUT") {
-    uint8_t id = 0;
-    if (words.size() < 2 || !text::parse_pin(words[1], id) || !fields_of(words, 2, fields)) {
-      return "bad_args";
-    }
-    Level init = Level::Low;
-    std::optional<Level> safe;
-    for (const auto& [key, value] : fields) {
-      Level level;
-      if (!parse_level(value, level)) return "bad_args";
-      if (key == "init") {
-        init = level;
-      } else if (key == "safe") {
-        safe = level;
-      } else {
-        return "bad_args";
-      }
-    }
-    const PinInfo* info = pin(id);
-    if (info == nullptr) return "no_such_pin";
-    if (!info->out) return "pin_cannot";
-    config.outputs.erase(std::remove_if(config.outputs.begin(), config.outputs.end(),
-                                        [id](const Output& o) { return o.pin == id; }),
-                         config.outputs.end());
-    config.outputs.push_back(Output{id, init, safe.value_or(init), init, 0});
-  } else if (what == "LINK") {
-    uint8_t in = 0, out = 0;
-    if (words.size() < 3 || !text::parse_pin(words[1], in) || !text::parse_pin(words[2], out) ||
-        !fields_of(words, 3, fields)) {
-      return "bad_args";
-    }
-    Link link{in, out, Level::Low, Level::Low, true, false};
-    bool has_when = false, has_set = false;
-    for (const auto& [key, value] : fields) {
-      if (key == "when") {
-        if (!parse_level(value, link.when)) return "bad_args";
-        has_when = true;
-      } else if (key == "set") {
-        if (!parse_level(value, link.set)) return "bad_args";
-        has_set = true;
-      } else if (key == "mode") {
-        if (value == "latch") {
-          link.latch = true;
-        } else if (value == "follow") {
-          link.latch = false;
-        } else {
-          return "bad_args";
-        }
-      } else {
-        return "bad_args";
-      }
-    }
-    if (!has_when || !has_set) return "bad_args";
-    if (pin(in) == nullptr || pin(out) == nullptr) return "no_such_pin";
-    // The specification sets no limit; memory does (a line costs a
-    // little, and the checks of the whole grow with the square).
-    if (config.links.size() >= kMaxLinks) return "too_long";
-    config.links.push_back(link);
-  } else if (what == "WATCHDOG") {
-    uint64_t ms = 0;
-    if (words.size() != 2 || !text::parse_number(words[1], kMaxWatchdogMs, ms) ||
-        ms < kMinWatchdogMs) {
-      return "bad_args";
-    }
-    config.watchdog_ms = static_cast<uint32_t>(ms);
-  } else {
-    return "bad_args";
+    return nullptr;
   }
+  // OUT
+  if (fields.other_than({"off", "chaos"})) return "bad_args";
+  Output output{id, Level::Low, false, Level::Low};
+  if (!fields.get("off", value, twice) || !parse_level(value, output.off)) return "bad_args";
+  if (fields.get("chaos", value, twice)) {
+    if (value != "0") return "bad_args";
+    output.lamp = true;
+  }
+  if (twice) return "bad_args";
+  const PinInfo* info = pin(id);
+  if (info == nullptr) return "no_such_pin";
+  if (!info->out) return "pin_cannot";
+  config.inputs.erase(std::remove_if(config.inputs.begin(), config.inputs.end(),
+                                     [id](const Input& i) { return i.pin == id; }),
+                      config.inputs.end());
+  config.outputs.erase(std::remove_if(config.outputs.begin(), config.outputs.end(),
+                                      [id](const Output& o) { return o.pin == id; }),
+                       config.outputs.end());
+  config.outputs.push_back(output);
   return nullptr;
 }
 
-const char* Device::check(const Config& config) const {
-  std::vector<uint8_t> used;
-  auto claim = [&used](uint8_t pin) {
-    if (std::find(used.begin(), used.end(), pin) != used.end()) return false;
-    used.push_back(pin);
-    return true;
-  };
+std::string Device::stored_form(const Config& config) {
+  // The configuration lines, one per pin, then the id.
+  std::string form;
   for (const Input& input : config.inputs) {
-    if (!claim(input.pin)) return "pin_in_use";
+    form += "IN " + std::to_string(input.pin);
+    if (input.pull == Pull::Up) form += " pull=up";
+    if (input.pull == Pull::Down) form += " pull=down";
+    if (input.debounce_us != 0) form += " debounce=" + std::to_string(input.debounce_us);
+    if (input.chaos) form += std::string(" chaos=") + level_text(input.chaos_level);
+    form += "\n";
   }
   for (const Output& output : config.outputs) {
-    if (!claim(output.pin)) return "pin_in_use";
-  }
-  for (const Link& link : config.links) {
-    const bool input = std::any_of(config.inputs.begin(), config.inputs.end(),
-                                   [&](const Input& i) { return i.pin == link.input; });
-    const bool output = std::any_of(config.outputs.begin(), config.outputs.end(),
-                                    [&](const Output& o) { return o.pin == link.output; });
-    if (!input || !output) return "not_configured";
-  }
-  for (std::size_t i = 0; i < config.links.size(); ++i) {
-    const Link& link = config.links[i];
-    const auto target = std::find_if(config.outputs.begin(), config.outputs.end(),
-                                     [&](const Output& o) { return o.pin == link.output; });
-    if (link.set != target->safe) return "bad_args";
-    for (std::size_t k = 0; k < i; ++k) {
-      if (config.links[k].input == link.input && config.links[k].output == link.output) {
-        return "bad_args";
-      }
-    }
-  }
-  return nullptr;
-}
-
-std::string Device::canonical(const Config& config) {
-  std::string form;
-  std::vector<const Input*> inputs;
-  for (const Input& input : config.inputs) inputs.push_back(&input);
-  std::sort(inputs.begin(), inputs.end(), [](const Input* a, const Input* b) { return a->pin < b->pin; });
-  for (const Input* input : inputs) {
-    form += "IN " + std::to_string(input->pin);
-    if (input->pull == Pull::Up) form += " pull=up";
-    if (input->pull == Pull::Down) form += " pull=down";
-    if (input->debounce_us != 0) form += " debounce=" + std::to_string(input->debounce_us);
+    form += "OUT " + std::to_string(output.pin) + " off=" + level_text(output.off);
+    if (output.lamp) form += " chaos=0";
     form += "\n";
-  }
-  std::vector<const Output*> outputs;
-  for (const Output& output : config.outputs) outputs.push_back(&output);
-  std::sort(outputs.begin(), outputs.end(),
-            [](const Output* a, const Output* b) { return a->pin < b->pin; });
-  for (const Output* output : outputs) {
-    form += "OUT " + std::to_string(output->pin);
-    if (output->init != Level::Low) form += std::string(" init=") + level_text(output->init);
-    // `safe` defaults to `init`.
-    if (output->safe != output->init) form += std::string(" safe=") + level_text(output->safe);
-    form += "\n";
-  }
-  for (const Link& link : config.links) {
-    form += "LINK " + std::to_string(link.input) + " " + std::to_string(link.output) +
-            " when=" + level_text(link.when) + " set=" + level_text(link.set);
-    if (!link.latch) form += " mode=follow";
-    form += "\n";
-  }
-  if (config.watchdog_ms != kDefaultWatchdogMs) {
-    form += "WATCHDOG " + std::to_string(config.watchdog_ms) + "\n";
   }
   return form;
 }
 
-void Device::apply(Config config, Micros now) {
-  if (config.present) {
-    config.cfg = text::hex(Sha256::of(canonical(config)).data(), 8);
-  } else {
-    config.cfg = "none";
+bool Device::read_stored(const std::string& text, Config& config) const {
+  std::size_t at = 0;
+  while (at < text.size()) {
+    std::size_t end = text.find('\n', at);
+    if (end == std::string::npos) end = text.size();
+    Line line;
+    std::size_t start = at;
+    while (start < end) {
+      std::size_t space = text.find(' ', start);
+      if (space == std::string::npos || space > end) space = end;
+      line.fields.push_back(text.substr(start, space - start));
+      start = space + 1;
+    }
+    line.alone.assign(line.fields.size(), false);
+    if (line.fields.empty() || (line.fields[0] != "IN" && line.fields[0] != "OUT") ||
+        add_line(config, line, 0) != nullptr) {
+      return false;  // One that no longer fits this firmware is not used.
+    }
+    at = end + 1;
   }
-  const Config old = std::move(config_);
+  return true;
+}
+
+void Device::apply(Config config, Micros now) {
+  Config old = std::move(config_);
   auto old_input = [&old](uint8_t pin) -> const Input* {
     for (const Input& i : old.inputs) {
       if (i.pin == pin) return &i;
@@ -311,38 +235,26 @@ void Device::apply(Config config, Micros now) {
     }
     return nullptr;
   };
-  auto same_input = [&](const Input& input) {
-    const Input* before = old_input(input.pin);
-    return before != nullptr && before->pull == input.pull && before->debounce_us == input.debounce_us;
+  auto used = [&config](uint8_t pin) {
+    return std::any_of(config.inputs.begin(), config.inputs.end(),
+                       [&](const Input& i) { return i.pin == pin; }) ||
+           std::any_of(config.outputs.begin(), config.outputs.end(),
+                       [&](const Output& o) { return o.pin == pin; });
   };
-  auto kept_output = [&](const Output& output) {
-    const Output* before = old_output(output.pin);
-    return before != nullptr && before->safe == output.safe;
-  };
-  std::array<bool, 129> was_held{};
-  for (const Output& output : old.outputs) was_held[output.pin] = output.holders > 0;
-  auto held_before = [&was_held](uint8_t pin) { return was_held[pin]; };
-
-  // Pins no longer used float again.
+  // Pins the configuration leaves out are released.
   for (const Input& input : old.inputs) {
-    const bool used = std::any_of(config.inputs.begin(), config.inputs.end(),
-                                  [&](const Input& i) { return i.pin == input.pin; }) ||
-                      std::any_of(config.outputs.begin(), config.outputs.end(),
-                                  [&](const Output& o) { return o.pin == input.pin; });
-    if (!used) hardware_.release(input.pin);
+    if (!used(input.pin)) hardware_.release(input.pin);
   }
   for (const Output& output : old.outputs) {
-    const bool used = std::any_of(config.inputs.begin(), config.inputs.end(),
-                                  [&](const Input& i) { return i.pin == output.pin; }) ||
-                      std::any_of(config.outputs.begin(), config.outputs.end(),
-                                  [&](const Output& o) { return o.pin == output.pin; });
-    if (!used) hardware_.release(output.pin);
+    if (!used(output.pin)) hardware_.release(output.pin);
   }
-
-  // Inputs: an unchanged line keeps its level and a change under way.
+  // An input that stays the same keeps its level and a change under way;
+  // any other starts at the level it reads, without an event.
   for (Input& input : config.inputs) {
-    if (same_input(input)) {
-      input = *old_input(input.pin);
+    const Input* before = old_input(input.pin);
+    if (before != nullptr && before->pull == input.pull && before->debounce_us == input.debounce_us &&
+        before->chaos == input.chaos && (!input.chaos || before->chaos_level == input.chaos_level)) {
+      input = *before;
     } else {
       hardware_.make_input(input.pin, input.pull);
       input.reported = input.raw = hardware_.read(input.pin);
@@ -351,80 +263,72 @@ void Device::apply(Config config, Micros now) {
       input.first_edge = input.last_edge = now;
     }
   }
-  // Outputs: one kept with the same `safe` keeps its wanted level; a new
-  // one starts at `init`, or at `safe` in the safe state.
-  std::vector<bool> kept;
+  // A pin that is an output already keeps its level; a new output starts
+  // at `off`.
   for (Output& output : config.outputs) {
-    kept.push_back(kept_output(output));
-    if (kept.back()) {
-      output.wanted = old_output(output.pin)->wanted;
-    } else {
-      output.wanted = outputs_safe_ ? output.safe : output.init;
-    }
-  }
-  // Links: an unchanged one keeps its state; any other holds if its
-  // input's reported level is `when`.
-  for (Link& link : config.links) {
-    const Input* in = nullptr;
-    for (const Input& i : config.inputs) {
-      if (i.pin == link.input) in = &i;
-    }
-    const Output* out = nullptr;
-    for (const Output& o : config.outputs) {
-      if (o.pin == link.output) out = &o;
-    }
-    const Link* before = nullptr;
-    for (const Link& l : old.links) {
-      if (l.input == link.input && l.output == link.output && l.when == link.when &&
-          l.set == link.set && l.latch == link.latch) {
-        before = &l;
-      }
-    }
-    if (before != nullptr && in != nullptr && out != nullptr && same_input(*in) && kept_output(*out)) {
-      link.holding = before->holding;
-    } else {
-      link.holding = in != nullptr && in->reported == link.when;
-    }
-  }
-
-  config_ = std::move(config);
-  index_outputs();
-  for (std::size_t i = 0; i < config_.outputs.size(); ++i) {
-    const Output& output = config_.outputs[i];
     const Output* before = old_output(output.pin);
     if (before != nullptr) {
-      drive(output);
+      output.level = before->level;
     } else {
-      hardware_.make_output(output.pin, level_of(output));
+      output.level = output.off;
+      hardware_.make_output(output.pin, output.level);
     }
   }
+  config_ = std::move(config);
+  index_outputs();
+  // A chaos input already at its level switches the outputs off now.
+  if (host_ && chaos_standing()) chaos_off();
+}
 
-  // Releases by ascending output, then holds in the order of the links.
-  std::vector<uint8_t> released;
-  for (const Output& output : old.outputs) {
-    if (held_before(output.pin) && !held_output(output.pin)) released.push_back(output.pin);
-  }
-  std::sort(released.begin(), released.end());
-  for (uint8_t pin : released) {
-    push_event("LINK " + std::to_string(pin) + " released " + std::to_string(now), now);
-  }
-  std::vector<uint8_t> held;
-  for (const Link& link : config_.links) {
-    if (!link.holding || held_before(link.output)) continue;
-    if (std::find(held.begin(), held.end(), link.output) != held.end()) continue;
-    held.push_back(link.output);
-    push_event("LINK " + std::to_string(link.output) + " held " + std::to_string(now), now);
+// ---------------------------------------------------------------------------
+// Host operation and the own operation
+
+void Device::end_host_operation(Micros now) {
+  // Every output of the configuration off, then the own operation with
+  // the configuration stored, which keeps the track power off until
+  // someone acts at the device (section 4.6).
+  for (Output& o : config_.outputs) drive(o, o.off);
+  host_ = false;
+  Config own;
+  if (!stored_.empty() && !read_stored(stored_, own)) own = Config{};
+  apply(std::move(own), now);
+  own_on_ = false;
+  drive_own();
+}
+
+void Device::drive_own() {
+  if (host_) return;
+  // Track power is on away from `off`; lamps stay off.
+  for (Output& o : config_.outputs) drive(o, own_on_ && !o.lamp ? other(o.off) : o.off);
+}
+
+bool Device::chaos_standing() const {
+  return std::any_of(config_.inputs.begin(), config_.inputs.end(),
+                     [](const Input& i) { return i.chaos && i.reported == i.chaos_level; });
+}
+
+void Device::chaos_off() {
+  for (Output& o : config_.outputs) {
+    if (!o.lamp) drive(o, o.off);
   }
 }
 
-Device::Answer Device::out(const std::vector<std::string>& words) {
-  auto err = [](const char* code) { return Answer{{}, make({"ERR", code})}; };
+void Device::act(Micros now) {
+  // While a connection is active an action changes nothing (section 4.6);
+  // in the own operation the board's button switches nothing either.
+  if (host_ && !active_) end_host_operation(now);
+}
+
+// ---------------------------------------------------------------------------
+// Outputs
+
+Device::Answer Device::out(const Line& line) {
   std::vector<std::pair<uint8_t, Level>> changes;
-  for (std::size_t i = 1; i < words.size(); ++i) {
+  for (std::size_t i = 1; i < line.fields.size(); ++i) {
     std::string_view key, value;
     uint8_t id = 0;
     Level level;
-    if (!text::key_value(words[i], key, value) || !text::parse_pin(key, id) ||
+    if (!text::key_value(line.fields[i], key, value) || !text::parse_pin(key, id) ||
         !parse_level(value, level)) {
       return err("bad_args");
     }
@@ -438,55 +342,28 @@ Device::Answer Device::out(const std::vector<std::string>& words) {
     if (pin(change.first) == nullptr) return err("no_such_pin");
   }
   for (const auto& change : changes) {
-    if (output(change.first) == nullptr) return err("not_configured");
+    if (!host_ || output(change.first) == nullptr) return err("not_configured");
   }
-  for (const auto& [id, level] : changes) {
-    Output* target = output(id);
-    target->wanted = level;
-  }
-  // The host is there: the outputs' part of the safe state is over.
-  outputs_safe_ = false;
-  for (const auto& change : changes) drive(*output(change.first));
-  return Answer{{}, make({"OK"})};
-}
-
-Device::Answer Device::release_outputs(const std::vector<std::string>& words, Micros now) {
-  auto err = [](const char* code) { return Answer{{}, make({"ERR", code})}; };
-  std::vector<uint8_t> targets;
-  for (std::size_t i = 1; i < words.size(); ++i) {
-    uint8_t id = 0;
-    if (!text::parse_pin(words[i], id)) return err("bad_args");
-    if (std::find(targets.begin(), targets.end(), id) != targets.end()) return err("bad_args");
-    targets.push_back(id);
-  }
-  if (targets.empty()) return err("bad_args");
-  for (uint8_t id : targets) {
-    if (pin(id) == nullptr) return err("no_such_pin");
-  }
-  for (uint8_t id : targets) {
-    if (output(id) == nullptr) return err("not_configured");
-  }
-  for (uint8_t id : targets) {
-    if (!held_output(id)) continue;
-    // Latches let go; what a switch holds stays held.
-    for (Link& link : config_.links) {
-      if (link.output == id && link.latch) set_holding(link, false);
+  if (chaos_standing()) {
+    for (const auto& [id, level] : changes) {
+      const Output* o = output(id);
+      if (!o->lamp && level != o->off) return err("chaos");
     }
-    if (held_output(id)) continue;
-    drive(*output(id));
-    push_event("LINK " + std::to_string(id) + " released " + std::to_string(now), now);
   }
-  return Answer{{}, make({"OK"})};
+  for (const auto& [id, level] : changes) drive(*output(id), level);
+  return ok();
 }
 
-Device::Answer Device::io() const {
-  Answer answer{{}, make({"OK"})};
+Device::Answer Device::io(const Line& line) const {
+  if (!parts::arguments(line, 0)) return err("bad_args");
+  Answer answer = ok();
+  if (!host_) return answer;
   std::vector<std::pair<uint8_t, Level>> levels;
   for (const Input& input : config_.inputs) levels.emplace_back(input.pin, input.reported);
-  for (const Output& o : config_.outputs) levels.emplace_back(o.pin, level_of(o));
+  for (const Output& o : config_.outputs) levels.emplace_back(o.pin, o.level);
   std::sort(levels.begin(), levels.end());
   for (const auto& [pin, level] : levels) {
-    answer.data.push_back(make({"LEVEL", std::to_string(pin), level_text(level)}));
+    answer.data.push_back(response({"LEVEL", std::to_string(pin), level_text(level)}));
   }
   return answer;
 }
@@ -515,41 +392,24 @@ const Device::Output* Device::output(uint8_t pin) const {
   return &config_.outputs[static_cast<std::size_t>(output_at_[pin])];
 }
 
-bool Device::held_output(uint8_t pin) const {
-  const Output* o = output(pin);
-  return o != nullptr && o->holders > 0;
-}
-
-void Device::set_holding(Link& link, bool holding) {
-  if (link.holding == holding) return;
-  link.holding = holding;
-  if (Output* o = output(link.output)) {
-    o->holders = static_cast<uint16_t>(holding ? o->holders + 1 : o->holders - 1);
-  }
-}
-
 void Device::index_outputs() {
   output_at_.fill(-1);
   for (std::size_t i = 0; i < config_.outputs.size(); ++i) {
-    config_.outputs[i].holders = 0;
     output_at_[config_.outputs[i].pin] = static_cast<int16_t>(i);
   }
-  for (const Link& link : config_.links) {
-    if (!link.holding) continue;
-    if (Output* o = output(link.output)) ++o->holders;
-  }
 }
 
-Level Device::level_of(const Output& o) const {
-  // Held, an output is at its safe level, which every link sets.
-  return held_output(o.pin) ? o.safe : o.wanted;
+void Device::drive(Output& o, Level level) {
+  o.level = level;
+  hardware_.write(o.pin, level);
 }
 
-void Device::drive(const Output& o) {
-  hardware_.write(o.pin, level_of(o));
-}
+// ---------------------------------------------------------------------------
+// Inputs
 
 void Device::edge(uint8_t pin, Level level, Micros at) {
+  // During a pause for flash work the device sees no edges (section 4.6).
+  if (pausing()) return;
   Input* target = input(pin);
   if (target == nullptr) return;
   // A change due before this edge was stable long enough: reported first,
@@ -558,7 +418,13 @@ void Device::edge(uint8_t pin, Level level, Micros at) {
   // input's own change, due exactly now, has been stable for the debounce
   // time ("that long counts") and goes before the edge that ends it.
   settle(at, false, at);
-  if (target->pending && target->last_edge + target->debounce_us == at) commit(*target, at);
+  target = input(pin);
+  if (target != nullptr && target->pending && target->last_edge + target->debounce_us == at) {
+    commit(*target, at);
+  }
+  after_commits(at);
+  target = input(pin);
+  if (target == nullptr) return;
   const Micros previous_edge = target->last_edge;
   target->raw = level;
   target->last_edge = at;
@@ -605,6 +471,8 @@ void Device::settle(Micros before, bool inclusive, Micros now) {
     if (a.first != b.first) return a.first < b.first;
     return config_.inputs[a.second].pin < config_.inputs[b.second].pin;
   });
+  // `config_` does not change in the loop: an action that ends host
+  // operation waits for `after_commits`.
   for (const auto& entry : due) commit(config_.inputs[entry.second], now);
 }
 
@@ -612,27 +480,30 @@ void Device::commit(Input& in, Micros now) {
   in.pending = false;
   in.bounced = false;
   in.reported = in.raw;
-  push_event("IN " + std::to_string(in.pin) + " " + level_text(in.reported) + " " +
-                 std::to_string(in.first_edge),
-             now);
-  // Its LINK events follow, in the order of the links.
-  for (Link& link : config_.links) {
-    if (link.input != in.pin) continue;
-    const bool was = held_output(link.output);
-    if (in.reported == link.when) {
-      set_holding(link, true);
-    } else if (!link.latch) {
-      set_holding(link, false);
-    } else {
-      continue;
-    }
-    const bool is = held_output(link.output);
-    if (was == is) continue;
-    if (const Output* target = output(link.output)) drive(*target);
-    push_event("LINK " + std::to_string(link.output) + (is ? " held " : " released ") +
-                   std::to_string(now),
+  const bool fired = in.chaos && in.reported == in.chaos_level;
+  if (host_) {
+    push_event("IN " + std::to_string(in.pin) + " " + level_text(in.reported) + " " +
+                   std::to_string(in.first_edge),
                now);
+    if (fired) {
+      // At once, in the device (section 4.3); with no connection active
+      // the press is also an action that ends host operation, after its
+      // IN event (section 4.6).
+      chaos_off();
+      if (!active_) ending_ = true;
+    }
+  } else if (!host_ && fired) {
+    // The own operation: each activation switches the track power off
+    // when it is on and on when it is off.
+    own_on_ = !own_on_;
+    drive_own();
   }
+}
+
+void Device::after_commits(Micros now) {
+  if (!ending_) return;
+  ending_ = false;
+  end_host_operation(now);
 }
 
 }  // namespace osc

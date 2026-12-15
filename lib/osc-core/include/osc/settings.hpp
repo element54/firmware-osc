@@ -5,13 +5,12 @@
 // the host, which shows and changes them without knowing them beforehand.
 // A port declares its settings (`Setting`) and is told of changes
 // (`SettingsPort`); the core lists them, checks and stores the values
-// (through `Storage`), and asks for a proof where a setting says `auth`.
+// (through `Storage`).
 //
 // OSC's own settings are those of the radios (`radio_settings`): which
-// radios are on and the Wi-Fi network, all with `auth=1` (section 7.3) and
-// taking effect after a restart. The device's name is no setting: `NAME`
-// (capability `persist`) sets it, and a setting of the same would be a
-// second way to the same value.
+// radios are on and the Wi-Fi network, all taking effect after a restart.
+// The device's name is no setting: `NAME` sets it, and a setting of the
+// same would be a second way to the same value.
 
 #pragma once
 
@@ -43,8 +42,6 @@ struct Setting {
   std::vector<std::string> values;
   /// The firmware's default, as a value of the setting.
   std::string initial;
-  /// Changing it needs a proof (section 7.1).
-  bool auth = false;
   /// A change takes effect only after a restart.
   bool restart = false;
   /// Texts for people, in English: optional heading (≤ 32 bytes), name
@@ -81,15 +78,16 @@ bool setting_valid(const Setting& setting);
 class SettingsPort {
  public:
   virtual ~SettingsPort() = default;
-  /// The changes `SET END` collected, before they are stored: an empty
-  /// text if the device takes the settings together as `after` gives them
-  /// (every setting, by key), else why not (sent with `ERR bad_args`).
+  /// A change (`SET`, or `Device::change` at the device), before it is
+  /// stored: an empty text if the device takes the settings together as
+  /// `after` gives them (every setting, by key), else why not (sent with
+  /// `ERR bad_args`).
   virtual std::string refuse(const std::map<std::string, std::string>& after) {
     (void)after;
     return {};
   }
   /// A setting without `restart` has a new value in force
-  /// (`Device::setting`), by `SET END` or `Device::change`.
+  /// (`Device::setting`), by `SET` or `Device::change`.
   virtual void changed(const std::string& key) { (void)key; }
 };
 
@@ -103,8 +101,8 @@ constexpr const char* kWifiPassword = "wifi_password";
 
 /// The settings of a port with Wi-Fi and/or Bluetooth LE: `radios` (a set
 /// of `wifi` and `ble`, all on at first), and with Wi-Fi `wifi_ssid` (text,
-/// 32 bytes) and `wifi_password` (secret, 63 bytes); every one `auth=1`
-/// and `restart=1`, in the group "Radio". None without radios.
+/// 32 bytes) and `wifi_password` (secret, 63 bytes); every one
+/// `restart=1`, in the group "Radio". None without radios.
 std::vector<Setting> radio_settings(bool wifi, bool ble);
 
 /// What `SettingsPort::refuse` says of the radio settings: a Wi-Fi password

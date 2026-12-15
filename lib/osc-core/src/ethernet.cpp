@@ -55,7 +55,6 @@ std::vector<Setting> ethernet_settings() {
     s.type = Setting::Type::Text;
     s.max = 15;
     s.initial = initial;
-    s.auth = true;
     s.restart = true;
     s.group = "Ethernet";
     s.label = label;

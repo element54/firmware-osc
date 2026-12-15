@@ -7,14 +7,16 @@
 //   p <pin>        a car passes: the pin goes low for 3 ms
 //   l <pin>        the pin goes low (and stays)
 //   h <pin>        the pin goes high
+//   b              the board's button: someone acts at the device
 //   q              quit
 //
-// A line typed that begins with `C` (or `A`, `N`) goes to the device as on
-// a serial link, and its answers are printed: e.g. `C1 HELLO 1`, or
-// `C2 KEY set <64 hex digits>`, which only a serial link may send. The
-// device has OSC's radio settings, keeps up to two TCP connections, and
-// takes firmware images into memory; RESTART and UPDATE APPLY start it
-// afresh (a new boot, settings and stored configuration kept).
+// A line typed that begins with `C` or `A` goes to the device as on a
+// serial link, its checksum added, and its answers are printed: e.g.
+// `C1 HELLO 1`, or `UPDATE …`, which only a serial link may send. The
+// device has OSC's radio settings and own operation, keeps up to two TCP
+// connections, and takes firmware images into memory; RESTART and
+// UPDATE APPLY start it afresh (a new boot; name, settings and the own
+// operation's configuration kept; an applied image runs on trial).
 //
 // Usage: osc_sim [port]   (default 7350)
 
@@ -32,12 +34,14 @@
 #include <cstring>
 #include <memory>
 #include <iostream>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
 
 #include "osc/device.hpp"
 #include "osc/fakes.hpp"
+#include "osc/line.hpp"
 #include "osc/line_reader.hpp"
 #include "osc/settings.hpp"
 
@@ -131,23 +135,22 @@ int main(int argc, char** argv) {
   osc::fakes::MemoryUpdater updater(1 << 20, 128);
   osc::RadioSettingsPort settings_port;
   osc::Features features;
-  features.persist = true;
   features.settings = osc::radio_settings(true, true);
   features.settings_port = &settings_port;
   features.updater = &updater;
-  auto make_device = [&]() {
-    uint32_t boot = 0;
-    hardware.random(reinterpret_cast<uint8_t*>(&boot), sizeof boot);
+  std::random_device random;
+  auto make_device = [&](osc::Start start) {
+    const uint32_t boot = random();
     auto made = std::make_unique<osc::Device>(
         osc::Identity{OSC_VERSION "-sim", "host-sim", "05C0510A70", boot}, pins(), hardware, storage,
         features);
-    made->begin(now_us());
+    made->begin(now_us(), start);
     made->opened(kSerial, osc::Transport::Serial, now_us());
     return made;
   };
-  std::unique_ptr<osc::Device> device = make_device();
+  std::unique_ptr<osc::Device> device = make_device(osc::Start::PowerUp);
   std::cout << "osc_sim: OSRP on TCP port " << port
-            << "; p/l/h <pin>, q to quit, C… as a serial link" << std::endl;
+            << "; p/l/h <pin>, b, q to quit, C… as a serial link" << std::endl;
 
   std::vector<Client> clients;
   osc::ConnId next_id = kSerial + 1;
@@ -189,15 +192,21 @@ int main(int argc, char** argv) {
     if (watched[1].revents & POLLIN) {
       std::string line;
       if (!std::getline(std::cin, line) || line == "q") break;
-      if (!line.empty() && (line[0] == 'C' || line[0] == 'A' || line[0] == 'N')) {
-        device->receive(kSerial, line, now);
+      if (!line.empty() && (line[0] == 'C' || line[0] == 'A')) {
+        device->receive(kSerial, line + " *" + [&line] {
+          static const char kHex[] = "0123456789ABCDEF";
+          const uint16_t crc = osc::crc16(line);
+          return std::string{kHex[crc >> 12], kHex[(crc >> 8) & 15], kHex[(crc >> 4) & 15], kHex[crc & 15]};
+        }(), now);
+      } else if (line == "b") {
+        device->act(now);
       } else {
         std::istringstream words(line);
         std::string what;
         int pin = 0;
         words >> what >> pin;
         if (pin < 1 || pin > 128) {
-          std::cout << "p|l|h <pin>, q, or a line C<n> …" << std::endl;
+          std::cout << "p|l|h <pin>, b, q, or a line C<n> …" << std::endl;
         } else {
           const uint8_t id = static_cast<uint8_t>(pin);
           const Level level = what == "h" ? Level::High : Level::Low;
@@ -236,11 +245,11 @@ int main(int argc, char** argv) {
       }
     }
     device->poll(now);
-    // The device ended these: the session was resumed on another one.
+    // The device ended these: a HELLO on another connection took over.
     for (osc::ConnId ended : device->take_ended()) {
       for (std::size_t i = 0; i < clients.size(); ++i) {
         if (clients[i].id == ended) {
-          drop(i, "closed: the session was resumed elsewhere");
+          drop(i, "closed: another connection took over");
           break;
         }
       }
@@ -256,7 +265,7 @@ int main(int argc, char** argv) {
     for (std::size_t start = 0; start < serial.size();) {
       const std::size_t end = serial.find('\n', start);
       const std::string one = serial.substr(start, end - start);
-      if (one[0] != 'T') std::cout << "  " << one << std::endl;
+      if (!one.empty() && one[0] != 'T') std::cout << "  " << one << std::endl;
       start = end + 1;
     }
     const osc::Request request = device->take_request();
@@ -264,7 +273,10 @@ int main(int argc, char** argv) {
       std::cout << "osc_sim: the device restarts" << std::endl;
       for (std::size_t i = clients.size(); i-- > 0;) drop(i, "closed by the restart");
       hardware.outputs.clear();
-      device = make_device();
+      hardware.mode.clear();
+      // An applied image runs on trial; one on trial not kept is gone.
+      updater.trial = request == osc::Request::Apply;
+      device = make_device(osc::Start::Other);
     }
   }
   for (const Client& client : clients) ::close(client.fd);

@@ -1,24 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Which radios a port keeps on. Section 3 of the OSRP specification lets a
-// device switch off its other transports while a session runs, so that
-// nobody else reaches it to stop a race; OSC does so:
+// device switch off its other transports while a connection is active, so
+// that nobody else reaches it to take it over during a race; OSC does so:
 //
-// - a session over USB (serial) switches Wi-Fi and Bluetooth LE off,
+// - an active connection over USB (serial) switches Wi-Fi and Bluetooth LE
+//   off,
 // - one over TCP (Wi-Fi) switches Bluetooth LE off,
 // - one over Bluetooth LE switches Wi-Fi off,
 //
-// and 30 s after the session ends (BYE, or expiry 60 s after its host's
-// last line) they come back, so that the same host can come back over USB
-// without a race. A broken connection does not end the session: its host
-// resumes it over the radio still on. USB is never off. The setting
-// `radios` (osc/settings.hpp) is a fixed limit on top. The port asks
-// after each round with `Device::holder()` and switches its radios to
-// match.
+// and 30 s after no connection is active any more (BYE, or its end) they
+// come back; meanwhile the host can come back over the transport it used.
+// A connection that breaks without the device noticing stays active, so
+// its host comes back over the radio still on. USB is never off. The
+// setting `radios` (osc/settings.hpp) is a fixed limit on top. The port
+// asks after each round with `Device::active_transport()` and switches its
+// radios to match.
 //
-// A port with Ethernet says which link the session runs over (TCP is either
-// Ethernet or Wi-Fi) and how the cable is (`Cable`). Ethernet is never off
-// either, and a session over it switches both radios off. Beside it, Wi-Fi
+// A port with Ethernet says which link the active connection runs over
+// (TCP is either Ethernet or Wi-Fi) and how the cable is (`Cable`).
+// Ethernet is never off either, and a connection over it switches both
+// radios off. Beside it, Wi-Fi
 // (with its setup access point) is off while the board has an address over
 // the cable:
 //
@@ -27,8 +29,8 @@
 // - when the address is gone, it comes back after `kCableWithin`, or after
 //   the same wait for an address if the cable is back by then;
 // - Wi-Fi once on goes off only when the cable has an address, and never
-//   under a session over Wi-Fi, but once that has ended (`kWifiLinger`
-//   later, so that the answer to `BYE` goes out).
+//   while a connection over Wi-Fi is active, but once that has ended
+//   (`kWifiLinger` later, so that the answer to `BYE` goes out).
 
 #pragma once
 
@@ -68,17 +70,17 @@ class RadioPlan {
   static constexpr Micros kAddressWithin = 12'000'000;
   static constexpr Micros kWifiLinger = 1'000'000;
 
-  /// The radios to have on now, of those `allowed`, while `holder`
-  /// (`Device::holder()`: the session's transport, if any) holds it.
+  /// The radios to have on now, of those `allowed`, while a connection
+  /// over `holder` is active (`Device::active_transport()`), if any.
   Radios update(Radios allowed, std::optional<Transport> holder, Micros now);
   /// The same for a port with Ethernet.
   Radios update(Radios allowed, std::optional<Medium> holder, Micros now, Cable cable);
 
  private:
-  /// The radios the session leaves on.
-  Radios beside_session(Radios allowed, std::optional<Medium> holder, Micros now);
+  /// The radios the active connection leaves on.
+  Radios beside_active(Radios allowed, std::optional<Medium> holder, Micros now);
   /// Whether Wi-Fi may be on beside the cable.
-  bool beside_cable(Cable cable, bool wifi_session, Micros now);
+  bool beside_cable(Cable cable, bool wifi_active, Micros now);
 
   std::optional<Medium> last_;
   bool holding_ = false;
@@ -91,8 +93,9 @@ class RadioPlan {
   /// When the cable was last plugged in.
   Micros link_since_ = 0;
   bool wifi_beside_ = false;
-  /// When a session over Wi-Fi was last seen, if any kept Wi-Fi on.
-  std::optional<Micros> wifi_session_at_;
+  /// When an active connection over Wi-Fi was last seen, if any kept Wi-Fi
+  /// on.
+  std::optional<Micros> wifi_active_at_;
 };
 
 }  // namespace osc

@@ -11,14 +11,14 @@ namespace osc {
 const char* error_code(LineError error) {
   switch (error) {
     case LineError::None: return "none";
+    case LineError::TooLong: return "too_long";
     case LineError::BadCrc: return "bad_crc";
-    case LineError::Empty: return "empty";
     case LineError::BadKind: return "bad_kind";
     case LineError::BadNumber: return "bad_number";
     case LineError::NoWord: return "no_word";
     case LineError::BadField: return "bad_field";
     case LineError::BadQuote: return "bad_quote";
-    case LineError::TooLong: return "too_long";
+    case LineError::BadTick: return "bad_tick";
   }
   return "unknown";
 }
@@ -45,43 +45,36 @@ bool is_control(unsigned char c) {
   return c < 0x20 || c == 0x7F;
 }
 
-const char kLetters[] = {'C', 'R', 'E', 'A', 'N', 'T', 'L'};
+const char kLetters[] = {'C', 'R', 'E', 'A', 'T'};
 
-/// The highest number a kind may carry; 0 for kinds without one.
+/// The highest number a kind carries; 0 for ticks, which have none.
 uint32_t max_number(Kind kind) {
   switch (kind) {
     case Kind::Command:
     case Kind::Response: return 65535;
     case Kind::Event:
-    case Kind::Ack:
-    case Kind::Nack: return 0xFFFFFFFFu;
+    case Kind::Ack: return 0xFFFFFFFFu;
     default: return 0;
   }
 }
 
-/// Splits `content` into fields; `quoted` tells which of them was quoted.
-/// A last field that begins with `*` is the checksum, given back apart.
+/// Splits `content` (the line without its checksum) into fields; `quoted`
+/// tells which of them was or held a quoted string, `alone` which was a
+/// quoted string alone.
 LineError split(std::string_view content, std::vector<std::string>& fields,
-                std::vector<bool>& quoted_fields, std::string_view& checksum,
-                std::size_t& checksum_at) {
+                std::vector<bool>& quoted_fields, std::vector<bool>& alone_fields) {
   std::size_t i = 0;
   const std::size_t n = content.size();
   for (;;) {
-    if (i < n && content[i] == '*' && i > 0) {
-      // A checksum, which must be the last field.
-      const std::size_t end = content.find(' ', i);
-      if (end != std::string_view::npos) return LineError::BadField;
-      checksum = content.substr(i + 1);
-      checksum_at = i - 1;
-      return LineError::None;
-    }
     std::string token;
     bool quoted = false;
+    bool alone = false;
     while (i < n && content[i] != ' ') {
       const char c = content[i];
       if (c == '"') {
         // Only a whole field or right after `key=`.
         if (quoted || !(token.empty() || token.back() == '=')) return LineError::BadQuote;
+        alone = token.empty();
         ++i;
         for (;;) {
           if (i >= n) return LineError::BadQuote;
@@ -93,7 +86,7 @@ LineError split(std::string_view content, std::vector<std::string>& fields,
             if (escaped != '"' && escaped != '\\') return LineError::BadQuote;
             token.push_back(escaped);
           } else if (is_control(static_cast<unsigned char>(q))) {
-            return LineError::BadField;
+            return LineError::BadQuote;
           } else {
             token.push_back(q);
           }
@@ -112,6 +105,7 @@ LineError split(std::string_view content, std::vector<std::string>& fields,
     if (token.empty() && !quoted) return LineError::BadField;
     fields.push_back(std::move(token));
     quoted_fields.push_back(quoted);
+    alone_fields.push_back(alone);
     if (i >= n) return LineError::None;
     ++i;  // the space
   }
@@ -121,34 +115,48 @@ bool is_upper_hex(char c) {
   return (c >= '0' && c <= '9') || (c >= 'A' && c <= 'F');
 }
 
+/// A decimal number up to `max`, without leading zeros or a sign.
+bool decimal(std::string_view digits, uint64_t max, uint64_t& value) {
+  if (digits.empty() || digits.size() > 20 || (digits.size() > 1 && digits[0] == '0')) return false;
+  uint64_t result = 0;
+  for (char d : digits) {
+    if (d < '0' || d > '9') return false;
+    const auto digit = static_cast<uint64_t>(d - '0');
+    if (result > (max - digit) / 10) return false;
+    result = result * 10 + digit;
+  }
+  value = result;
+  return true;
+}
+
 }  // namespace
 
 LineError Line::parse(std::string_view text, Line& line) {
+  // A \r before the \n belongs to the line end.
+  if (!text.empty() && text.back() == '\r') text.remove_suffix(1);
   if (text.size() > kMaxLine) return LineError::TooLong;
-  if (text.empty()) return LineError::Empty;
+  // The checksum: a space, '*' and four upper-case hex digits at the end,
+  // over every byte before that space.
+  if (text.size() < 6) return LineError::BadCrc;
+  const std::string_view tail = text.substr(text.size() - 6);
+  if (tail[0] != ' ' || tail[1] != '*' || !std::all_of(tail.begin() + 2, tail.end(), is_upper_hex)) {
+    return LineError::BadCrc;
+  }
+  uint8_t crc[2];
+  if (!text::parse_hex(tail.substr(2), crc, sizeof crc)) return LineError::BadCrc;
+  const std::string_view content = text.substr(0, text.size() - 6);
+  if (crc16(content) != static_cast<uint16_t>(crc[0] << 8 | crc[1])) return LineError::BadCrc;
+
   std::vector<std::string> fields;
   std::vector<bool> quoted;
-  std::string_view checksum;
-  std::size_t checksum_at = std::string_view::npos;
-  if (const LineError error = split(text, fields, quoted, checksum, checksum_at);
-      error != LineError::None) {
+  std::vector<bool> alone;
+  if (const LineError error = split(content, fields, quoted, alone); error != LineError::None) {
     return error;
   }
-  const bool has_checksum = checksum_at != std::string_view::npos;
-  if (has_checksum) {
-    // Four upper-case hex digits, no more, no fewer.
-    uint8_t crc[2];
-    if (!std::all_of(checksum.begin(), checksum.end(), is_upper_hex) ||
-        !text::parse_hex(checksum, crc, sizeof crc)) {
-      return LineError::BadCrc;
-    }
-    const auto given = static_cast<uint16_t>(crc[0] << 8 | crc[1]);
-    if (crc16(text.substr(0, checksum_at)) != given) return LineError::BadCrc;
-  }
-  if (fields.empty() || quoted[0] || fields[0].empty()) return LineError::BadKind;
+  if (quoted[0] || fields[0].empty()) return LineError::BadKind;
   const std::string& first = fields[0];
   int kind_index = -1;
-  for (int k = 0; k < 7; ++k) {
+  for (int k = 0; k < 5; ++k) {
     if (first[0] == kLetters[k]) kind_index = k;
   }
   if (kind_index < 0) return LineError::BadKind;
@@ -159,27 +167,45 @@ LineError Line::parse(std::string_view text, Line& line) {
   if (max == 0) {
     if (!digits.empty()) return LineError::BadNumber;
   } else {
-    // Decimal without leading zeros.
-    if (digits.empty() || digits.size() > 10 || digits[0] == '0') return LineError::BadNumber;
     uint64_t value = 0;
-    for (char d : digits) {
-      if (d < '0' || d > '9') return LineError::BadNumber;
-      value = value * 10 + static_cast<uint64_t>(d - '0');
-    }
-    if (value < 1 || value > max) return LineError::BadNumber;
+    if (!decimal(digits, max, value) || value < 1) return LineError::BadNumber;
     number = static_cast<uint32_t>(value);
   }
   fields.erase(fields.begin());
   quoted.erase(quoted.begin());
-  const bool wordy = kind == Kind::Command || kind == Kind::Response || kind == Kind::Event;
-  if (wordy && fields.empty()) return LineError::NoWord;
-  if ((kind == Kind::Ack || kind == Kind::Nack) && !fields.empty()) return LineError::BadField;
+  alone.erase(alone.begin());
   line.kind = kind;
   line.number = number;
   line.fields = std::move(fields);
   line.quoted = std::move(quoted);
-  line.has_checksum = has_checksum;
+  line.alone = std::move(alone);
+  const bool wordy = kind == Kind::Command || kind == Kind::Response || kind == Kind::Event;
+  if (wordy && line.fields.empty()) return LineError::NoWord;
+  if (kind == Kind::Ack) {
+    // No argument; key=value fields are ignored.
+    for (std::size_t i = 0; i < line.fields.size(); ++i) {
+      if (!line.is_field(i)) return LineError::BadField;
+    }
+  }
+  if (kind == Kind::Tick) {
+    // T <time> <last>, then only key=value fields.
+    uint64_t value = 0;
+    if (line.fields.size() < 2 || line.quoted[0] || line.quoted[1] ||
+        !decimal(line.fields[0], 0xFFFFFFFFFFFFFFFFull, value) ||
+        !decimal(line.fields[1], 0xFFFFFFFFull, value)) {
+      return LineError::BadTick;
+    }
+    for (std::size_t i = 2; i < line.fields.size(); ++i) {
+      if (!line.is_field(i)) return LineError::BadTick;
+    }
+  }
   return LineError::None;
+}
+
+bool Line::is_field(std::size_t i) const {
+  if (i >= fields.size() || (i < alone.size() && alone[i])) return false;
+  const std::size_t eq = fields[i].find('=');
+  return eq != std::string::npos && eq > 0;
 }
 
 bool is_token(std::string_view text) {

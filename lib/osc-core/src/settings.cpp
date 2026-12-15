@@ -141,7 +141,6 @@ std::vector<std::string> describe_setting(const Setting& setting, const std::str
   } else {
     add("value=" + value, setting.type == Setting::Type::Text);
   }
-  if (setting.auth) add("auth=1");
   if (setting.restart) add("restart=1");
   if (pending) add("pending=1");
   if (!setting.group.empty()) add("group=" + setting.group, true);
@@ -217,7 +216,6 @@ std::vector<Setting> radio_settings(bool wifi, bool ble) {
   if (wifi) radios.values.push_back("wifi");
   if (ble) radios.values.push_back("ble");
   radios.initial = join(radios.values);
-  radios.auth = true;
   radios.restart = true;
   radios.group = "Radio";
   radios.label = "Radios";
@@ -228,7 +226,6 @@ std::vector<Setting> radio_settings(bool wifi, bool ble) {
   ssid.key = kWifiSsid;
   ssid.type = Setting::Type::Text;
   ssid.max = 32;
-  ssid.auth = true;
   ssid.restart = true;
   ssid.group = "Radio";
   ssid.label = "Wi-Fi network";
@@ -238,7 +235,6 @@ std::vector<Setting> radio_settings(bool wifi, bool ble) {
   password.key = kWifiPassword;
   password.type = Setting::Type::Secret;
   password.max = 63;
-  password.auth = true;
   password.restart = true;
   password.group = "Radio";
   password.label = "Wi-Fi password";

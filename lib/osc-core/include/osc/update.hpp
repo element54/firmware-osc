@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // Firmware update (capability `update`, section 8 of the OSRP
-// specification): the core speaks `UPDATE BEGIN/DATA/END/APPLY`, checks the
-// proof, the blocks and the image's SHA-256; a port that can update gives
+// specification): the core speaks `UPDATE BEGIN/DATA/END/APPLY` over
+// serial links, checks the blocks and the image's SHA-256, and keeps the
+// firmware on trial by section 8's rule; a port that can update gives
 // it an `Updater`, which writes the image to the second slot and boots it.
 // A port without one has no capability `update`.
 
@@ -36,11 +37,14 @@ class Updater {
   virtual bool activate() = 0;
   /// Whether the firmware running was started by `UPDATE APPLY` and is not
   /// kept yet, so that a restart now would start the firmware before it
-  /// (`trial=1` in `HELLO` and `INFO`, section 8). It turns `false` the
-  /// moment the port keeps the image, and never back but by a restart
-  /// after `activate`. While it is `true` the device refuses
-  /// `UPDATE BEGIN` with `ERR busy`: the other slot holds the way back.
+  /// (`trial=1` in `HELLO`, section 8). It turns `false` once `keep` was
+  /// called, and never back but by a restart after `activate`. While it is
+  /// `true` the device refuses `UPDATE BEGIN` with `ERR busy`: the other
+  /// slot holds the way back.
   virtual bool on_trial() const = 0;
+  /// Keeps the firmware running (it was on trial): from now on a restart
+  /// starts it again. The device buffers `KEPT` right after.
+  virtual void keep() = 0;
 };
 
 }  // namespace osc

@@ -47,7 +47,6 @@ TEST(ethernet_settings_are_protected_and_wait_for_a_restart) {
   CHECK_EQ(settings[2].key, std::string("eth_gateway"));
   std::map<std::string, std::string> defaults;
   for (const osc::Setting& s : settings) {
-    CHECK(s.auth);
     CHECK(s.restart);
     CHECK(s.type == osc::Setting::Type::Text);
     CHECK(osc::setting_valid(s));
