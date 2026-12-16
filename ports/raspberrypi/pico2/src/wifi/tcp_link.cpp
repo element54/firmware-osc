@@ -8,6 +8,7 @@
 
 #include "channels.hpp"
 #include "osc/line_reader.hpp"
+#include "osc/outbox.hpp"
 
 #include <WiFi.h>
 
@@ -20,8 +21,8 @@ namespace {
 constexpr int kSlots = 3;
 /// How long a host may take nothing before it is dropped.
 constexpr uint32_t kSendTimeoutMs = 1000;
-/// What waits for a host, at most; more is dropped (a torn line fails its
-/// checksum, events are asked for again).
+/// What waits for a host, at most; more is dropped, whole lines only and
+/// none after the first left out of a text (events are asked for again).
 constexpr std::size_t kMaxPending = 8192;
 
 struct Slot {
@@ -32,6 +33,8 @@ struct Slot {
   std::string pending;
   std::size_t pending_at = 0;
   uint32_t last_progress = 0;
+  /// A line of the text being taken was left out: so is the rest of it.
+  bool cut = false;
 };
 
 WiFiServer server(osc::kTcpPort);
@@ -51,6 +54,7 @@ void drop(Slot& slot, bool tell) {
   slot.id = 0;
   slot.pending.clear();
   slot.pending_at = 0;
+  slot.cut = false;
 }
 
 void accept() {
@@ -65,6 +69,7 @@ void accept() {
   free->client.setNoDelay(true);
   free->id = new_conn_id();
   free->lines.clear();
+  free->cut = false;
   free->last_progress = millis();
   // It becomes active only with a valid HELLO.
   post(HostMessage::Kind::Opened, Transport::Tcp, free->id);
@@ -81,21 +86,29 @@ void receive(Slot& slot) {
   }
 }
 
+/// As many whole lines of each text the device handed on as fit, none
+/// after the first left out: the host sees a gap only at the end and asks
+/// for the events again.
 void take_output() {
   osc::ConnId conn = 0;
   std::string text;
-  while (take_tcp_output(conn, text)) {
+  bool first = false;
+  while (take_tcp_output(conn, text, first)) {
     Slot* slot = slot_of(conn);
-    // Nobody to send it to any more, or a host that takes nothing.
-    if (slot == nullptr || slot->pending.size() - slot->pending_at + text.size() > kMaxPending) {
-      continue;
-    }
+    // Nobody to send it to any more.
+    if (slot == nullptr) continue;
+    if (first) slot->cut = false;
+    if (slot->cut) continue;
     if (slot->pending_at == slot->pending.size()) {
       slot->pending.clear();
       slot->pending_at = 0;
       slot->last_progress = millis();
     }
-    slot->pending += text;
+    // A host that takes nothing gets no more.
+    const std::size_t room = kMaxPending - (slot->pending.size() - slot->pending_at);
+    const std::size_t n = osc::whole_lines(text, room);
+    slot->pending.append(text, 0, n);
+    if (n < text.size()) slot->cut = true;
   }
 }
 

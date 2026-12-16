@@ -14,6 +14,7 @@
 #include "links.hpp"
 #include "lwip/sockets.h"
 #include "messages.hpp"
+#include "osc/outbox.hpp"
 
 namespace osc {
 
@@ -22,20 +23,26 @@ namespace {
 constexpr const char* kTag = "osc-tcp";
 /// One more than the core keeps (links.hpp).
 constexpr int kSlots = kTcpConnections + 1;
-/// Bytes of text in one message to the TCP task.
+/// Bytes of text in one message to the TCP task: whole lines (an OSRP line
+/// has at most 255 bytes and its `\n`).
 constexpr std::size_t kPiece = 256;
+/// A message's head: the connection number and whether it is the first
+/// piece of what the core handed on at once.
+constexpr std::size_t kHead = sizeof(osc::ConnId) + 1;
 /// A close request for every connection over Wi-Fi.
 constexpr osc::ConnId kAllWifi = kNoConn;
 
-/// What the core sends: messages of a connection number (2 bytes) and up
-/// to `kPiece` bytes of text, picked up by the TCP task.
+/// What the core sends: messages of a head (`kHead`) and up to `kPiece`
+/// bytes of whole lines, picked up by the TCP task. From the first message
+/// that finds no room on, the rest of that output is dropped, so the host
+/// sees no torn line and a gap only at the end, and asks for the events
+/// again (OSRP section 4.4).
 MessageBufferHandle_t outgoing;
 /// Connection numbers to close, from the core; after `outgoing`.
 QueueHandle_t closing;
 
 /// Bytes waiting for a client that does not take them at once; more are
-/// dropped (whole pieces: a torn line fails its checksum, the host asks
-/// again).
+/// dropped (whole lines, none after the first left out of an output).
 constexpr std::size_t kPendingMax = 4096;
 /// A client that takes nothing of what waits for this long is dropped.
 constexpr int64_t kStalledFor = 3'000'000;
@@ -48,6 +55,8 @@ struct Client {
   std::string pending;
   /// When the socket last took bytes, or `pending` began to fill.
   int64_t progress = 0;
+  /// A line of the output being taken was left out: so is the rest of it.
+  bool cut = false;
 };
 
 /// One per slot; in the TCP task only.
@@ -58,6 +67,7 @@ void drop(Client& client) {
   close(client.fd);
   client.fd = -1;
   client.pending.clear();
+  client.cut = false;
   // The core ignores it for a connection it closed itself.
   post(HostMessage::Kind::Closed, client.id);
 }
@@ -82,16 +92,22 @@ void push(Client& client) {
 
 /// Hands what the core sent to the clients' queues.
 void take_outgoing() {
-  char message[kPiece + 2];
+  char message[kHead + kPiece];
   std::size_t n;
-  while ((n = xMessageBufferReceive(outgoing, message, sizeof message, 0)) > 2) {
+  while ((n = xMessageBufferReceive(outgoing, message, sizeof message, 0)) > kHead) {
     osc::ConnId id;
     std::memcpy(&id, message, sizeof id);
+    const bool first = message[sizeof id] != 0;
+    const std::string_view text(message + kHead, n - kHead);
     for (Client& client : clients) {
       if (client.fd < 0 || client.id != id) continue;
-      if (client.pending.size() + (n - 2) > kPendingMax) continue;
-      if (client.pending.empty()) client.progress = esp_timer_get_time();
-      client.pending.append(message + 2, n - 2);
+      if (first) client.cut = false;
+      if (client.cut) continue;
+      // A host that takes nothing gets no more: as many whole lines as fit.
+      const std::size_t taken = osc::whole_lines(text, kPendingMax - client.pending.size());
+      if (taken > 0 && client.pending.empty()) client.progress = esp_timer_get_time();
+      client.pending.append(text.data(), taken);
+      if (taken < text.size()) client.cut = true;
     }
   }
 }
@@ -148,6 +164,7 @@ void tcp_task(void*) {
         setsockopt(accepted, IPPROTO_TCP, TCP_NODELAY, &yes, sizeof yes);
         free_slot->fd = accepted;
         free_slot->pending.clear();
+        free_slot->cut = false;
         // The number says for good what the connection runs over.
         free_slot->id =
             static_cast<osc::ConnId>((over_ethernet(accepted) ? kEthConns : kWifiConns) + next);
@@ -201,15 +218,16 @@ void tcp_close_wifi() {
 
 void tcp_send(osc::ConnId conn, std::string_view text) {
   if (outgoing == nullptr) return;
-  char message[kPiece + 2];
+  char message[kHead + kPiece];
   std::memcpy(message, &conn, sizeof conn);
+  message[sizeof conn] = 1;
   while (!text.empty()) {
-    const std::size_t n = std::min(text.size(), kPiece);
-    std::memcpy(message + 2, text.data(), n);
-    // A host that does not read loses what does not fit; a torn line fails
-    // its checksum, and the host asks again.
-    xMessageBufferSend(outgoing, message, n + 2, 0);
-    text.remove_prefix(n);
+    // Whole lines; a line longer than a piece (only plain text) cut short.
+    const std::size_t n = osc::next_piece(text, message + kHead, kPiece);
+    // A host that does not read loses what does not fit, and the rest of
+    // this output with it.
+    if (xMessageBufferSend(outgoing, message, kHead + n, 0) == 0) return;
+    message[sizeof conn] = 0;
   }
 }
 

@@ -94,12 +94,12 @@ void flush_posts();
 /// Hands the device a log message.
 void post_log(const char* level, std::string_view text);
 
-/// The next piece of the device's output for a TCP connection; `false` if
-/// there is none.
-bool take_tcp_output(osc::ConnId& conn, std::string& text);
+/// The next chunk of the device's output for a TCP connection; `false` if
+/// there is none. `first` tells the first chunk of what the device handed
+/// on at once (a chunk holds whole lines).
+bool take_tcp_output(osc::ConnId& conn, std::string& text, bool& first);
 
-/// The same for a Bluetooth LE link; `first` tells the first chunk of what
-/// the device handed on at once (a chunk holds whole lines).
+/// The same for a Bluetooth LE link.
 bool take_ble_output(osc::ConnId& conn, std::string& text, bool& first);
 
 /// A connection the device ended (a HELLO on another took over, or one

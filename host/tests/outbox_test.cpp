@@ -125,3 +125,36 @@ TEST(outbox_adds_as_many_whole_lines_as_fit) {
   CHECK(box.empty());
   CHECK_EQ(box.add_lines(""), 0u);
 }
+
+namespace {
+
+/// `text` cut by `next_piece` into pieces of at most `max` bytes, each in
+/// brackets.
+std::string pieces_of(std::string_view text, std::size_t max) {
+  std::string pieces;
+  char piece[64];
+  while (!text.empty()) {
+    const std::size_t n = osc::next_piece(text, piece, max);
+    CHECK(n > 0 && n <= max);
+    pieces += "[" + std::string(piece, n) + "]";
+  }
+  return pieces;
+}
+
+}  // namespace
+
+TEST(next_piece_cuts_text_into_pieces_of_whole_lines) {
+  CHECK_EQ(pieces_of("R1 OK\nE1 IN\nE2 IN 4 L\nE3\n", 12),
+           std::string("[R1 OK\nE1 IN\n][E2 IN 4 L\n][E3\n]"));
+  CHECK_EQ(pieces_of("T 1\n", 64), std::string("[T 1\n]"));
+  CHECK_EQ(pieces_of("", 64), std::string(""));
+}
+
+TEST(next_piece_cuts_a_line_longer_than_a_piece_short) {
+  // Only plain text can be that long (an OSRP line has at most 255 bytes
+  // and its line end): its front, with a line end, and on after it.
+  CHECK_EQ(pieces_of("log info: 0123456789\nT 1\n", 8), std::string("[log inf\n][T 1\n]"));
+  // Text without a line end at all is ended.
+  CHECK_EQ(pieces_of("abc", 8), std::string("[abc\n]"));
+  CHECK_EQ(pieces_of("abcdef", 4), std::string("[abc\n]"));
+}

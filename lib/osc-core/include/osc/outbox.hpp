@@ -33,6 +33,31 @@ inline std::size_t whole_lines(std::string_view text, std::size_t max) {
   return end == std::string_view::npos ? 0 : end + 1;
 }
 
+/// Cuts the next piece of at most `max` bytes (at least 2) off the front of
+/// `text` into `out`, for a link that hands text on in pieces it may drop
+/// (then the rest of that text is left out too, as with `add_lines`): as
+/// many whole lines as fit, so a piece dropped tears no line. A first line
+/// longer than `max` (only plain text: an OSRP line has at most 255 bytes
+/// and its `\n`) is cut short to `max - 1` bytes and a `\n`; text without
+/// a `\n` is ended with one. The piece's length; `text` loses what it
+/// stands for. 0 if `text` is empty.
+inline std::size_t next_piece(std::string_view& text, char* out, std::size_t max) {
+  const std::size_t whole = whole_lines(text, max);
+  if (whole > 0) {
+    for (std::size_t i = 0; i < whole; ++i) out[i] = text[i];
+    text.remove_prefix(whole);
+    return whole;
+  }
+  if (text.empty()) return 0;
+  const std::size_t end = text.find('\n');
+  const std::size_t line = end == std::string_view::npos ? text.size() : end;
+  const std::size_t length = line < max - 1 ? line : max - 1;
+  for (std::size_t i = 0; i < length; ++i) out[i] = text[i];
+  out[length] = '\n';
+  text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
+  return length + 1;
+}
+
 template <std::size_t N>
 class Outbox {
   static_assert(N > 0, "an outbox holds something");

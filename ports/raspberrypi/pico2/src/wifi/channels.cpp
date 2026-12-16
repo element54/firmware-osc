@@ -116,21 +116,9 @@ void send_to(osc::Ring<Chunk, N>& ring, osc::ConnId conn, std::string_view text)
     Chunk chunk;
     chunk.conn = conn;
     chunk.first = first;
-    std::size_t taken = osc::whole_lines(text, sizeof chunk.data);
-    std::size_t length = taken;
-    std::memcpy(chunk.data, text.data(), length);
-    if (taken == 0) {
-      // A line longer than a chunk can only be plain text (a log message;
-      // an OSRP line has at most 255 bytes and its `\n`): cut short.
-      const std::size_t end = text.find('\n');
-      taken = end == std::string_view::npos ? text.size() : end + 1;
-      length = std::min(taken, sizeof chunk.data - 1);
-      std::memcpy(chunk.data, text.data(), length);
-      chunk.data[length++] = '\n';
-    }
-    chunk.length = static_cast<uint16_t>(length);
+    // A line longer than a chunk (only plain text) is cut short.
+    chunk.length = static_cast<uint16_t>(osc::next_piece(text, chunk.data, sizeof chunk.data));
     if (!ring.push(chunk)) return;
-    text.remove_prefix(taken);
     first = false;
   }
 }
@@ -141,8 +129,7 @@ void post_log(const char* level, std::string_view text) {
   post(HostMessage::Kind::Log, Transport::Tcp, 0, text, level);
 }
 
-bool take_tcp_output(osc::ConnId& conn, std::string& text) {
-  bool first = false;
+bool take_tcp_output(osc::ConnId& conn, std::string& text, bool& first) {
   return take_from(to_tcp, conn, text, first);
 }
 

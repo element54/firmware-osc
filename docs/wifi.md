@@ -54,6 +54,14 @@ The end of a connection changes nothing either: a host's configuration
 stays in force and the controller keeps its events until the host comes
 back, or someone acts at the controller ([own operation](own-operation.md)).
 
+Over TCP the controller keeps up to 4 KB (ESP32) or 8 KB (Pico 2 W) per
+connection waiting to go out. A host that reads slowly, or one that
+comes back to more events than that, gets as many whole lines as fit, in
+order, and none after the first left out; the next tick shows the host
+that more wait, so it acknowledges what it took in and sends `START`
+again for the rest, as the
+[specification](https://github.com/element54/osrp#44-events) asks of every host.
+
 While a connection is active the controller switches off the radios it
 does not use, so that nobody else reaches it during a race: over USB or
 Ethernet, Wi-Fi and Bluetooth LE; over Wi-Fi, Bluetooth LE; over
