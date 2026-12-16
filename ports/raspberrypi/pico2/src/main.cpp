@@ -19,7 +19,7 @@
 #include "flash_storage.hpp"
 #include "osc/button.hpp"
 #include "osc/device.hpp"
-#include "osc/line_reader.hpp"
+#include "osc/serial_link.hpp"
 #include "osc/paged_storage.hpp"
 #include "osc/radios.hpp"
 #include "osc/settings.hpp"
@@ -77,10 +77,9 @@ struct Core {
   osc::RadioSettingsPort radio_settings;
 #endif
   osc::Device device;
-  /// The host's lines over USB.
-  osc::LineReader lines;
-  /// Whether the core knows the USB link as open.
-  bool usb_open = false;
+  /// The USB link as the core knows it, and the host's lines over it (a
+  /// line cut off when the link closed is forgotten when it opens again).
+  osc::SerialLink usb;
   std::string line;
   /// When to restart after `RESTART` or `UPDATE APPLY`; 0 for not.
   osc::Micros restart_at = 0;
@@ -294,15 +293,17 @@ struct Core {
     // flash): a chaos button does not wait for them.
     device.poll(now());
     // The USB link is open while TinyUSB is ready.
-    if (usb_connected() != usb_open) {
-      usb_open = !usb_open;
-      if (usb_open) {
+    switch (usb.follow(usb_connected())) {
+      case osc::LinkChange::Opened:
         device.opened(kUsb, osc::Transport::Serial, now());
-      } else {
+        break;
+      case osc::LinkChange::Closed:
         device.closed(kUsb, now());
-      }
+        break;
+      case osc::LinkChange::None:
+        break;
     }
-    while (lines.next_line(Serial, line)) {
+    while (usb.lines().next_line(Serial, line)) {
       device.receive(kUsb, line, now());
       flush();
     }

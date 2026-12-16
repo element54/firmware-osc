@@ -10,7 +10,7 @@
 #include "board.hpp"
 #include "flash_storage.hpp"
 #include "osc/device.hpp"
-#include "osc/line_reader.hpp"
+#include "osc/serial_link.hpp"
 #include "osc/wide_clock.hpp"
 #include "usb_link.hpp"
 
@@ -105,12 +105,10 @@ struct Core {
   DueUpdater updater{trial, running};
 #endif
   osc::Device device;
-  /// The host's lines over USB.
-  osc::LineReader lines;
+  /// The USB link as the core knows it, and the host's lines over it.
+  osc::SerialLink usb;
   Clock clock;
   std::string line;
-  /// Whether the core knows the USB link as open.
-  bool usb_open = false;
 
   Core() : device(identity(), track_pins(), hardware, storage, features()) {}
 
@@ -178,16 +176,17 @@ struct Core {
     // reset ends it; without VBUS sensing, an unplugged Due on its own
     // power keeps it open). It becomes active only with a valid HELLO, and
     // its end changes nothing.
-    if (usb_configured() != usb_open) {
-      usb_open = !usb_open;
-      if (usb_open) {
-        lines.clear();
+    switch (usb.follow(usb_configured())) {
+      case osc::LinkChange::Opened:
         device.opened(kUsb, osc::Transport::Serial, clock.now());
-      } else {
+        break;
+      case osc::LinkChange::Closed:
         device.closed(kUsb, clock.now());
-      }
+        break;
+      case osc::LinkChange::None:
+        break;
     }
-    while (lines.next_line(SerialUSB, line)) {
+    while (usb.lines().next_line(SerialUSB, line)) {
       device.receive(kUsb, line, clock.now());
       flush();
     }

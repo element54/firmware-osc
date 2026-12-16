@@ -3,17 +3,25 @@
 #include "driver/usb_serial_jtag.h"
 #include "links.hpp"
 #include "messages.hpp"
+#include "osc/serial_link.hpp"
 
 namespace osc {
 
 namespace {
 
 void usb_task(void*) {
-  LineSplitter lines(kUsbConn);
+  // Follows the link itself, as the core task does, so that a line cut off
+  // when the cable was pulled is forgotten once it is plugged in again.
+  // A read returns at least every 100 ms, so a pulled cable is seen.
+  osc::SerialLink link;
   char buffer[128];
   for (;;) {
     const int n = usb_serial_jtag_read_bytes(buffer, sizeof buffer, pdMS_TO_TICKS(100));
-    if (n > 0) lines.feed(buffer, static_cast<std::size_t>(n));
+    link.follow(usb_connected());
+    if (n <= 0) continue;
+    link.lines().feed(buffer, static_cast<std::size_t>(n), [](std::string_view line) {
+      post(HostMessage::Kind::Line, kUsbConn, line);
+    });
   }
 }
 
