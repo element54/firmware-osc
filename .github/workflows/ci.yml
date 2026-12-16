@@ -9,7 +9,7 @@ jobs:
     name: OSC core (host)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       - name: Build the OSC core, its tests and the simulator
@@ -23,7 +23,7 @@ jobs:
     name: Firmware (${{ matrix.name }})
     runs-on: ubuntu-24.04
     # Espressif's own image: ESP-IDF and its tools, nothing to install.
-    container: espressif/idf:v6.1.1
+    container: espressif/idf:v6.1.1@sha256:2b4f966c37eaedc19542b0637a5f850b2eff9478d8e858192aa0073d92c2dc91
     strategy:
       fail-fast: false
       matrix:
@@ -41,7 +41,7 @@ jobs:
             target: esp32s3
             defaults: sdkconfig.defaults;boards/waveshare-eth-8di-8ro.defaults
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
       - name: Build the firmware
@@ -50,7 +50,7 @@ jobs:
         run: |
           . "$IDF_PATH/export.sh"
           idf.py -D SDKCONFIG_DEFAULTS="${{ matrix.defaults }}" set-target ${{ matrix.target }} build
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
           path: |
@@ -98,18 +98,18 @@ jobs:
               ports/raspberrypi/pico2/.pio/build/pico2w/install.uf2
               ports/raspberrypi/pico2/.pio/build/pico2w/update.bin
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           submodules: true
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
         with:
           python-version: "3.13"
       - name: Install PlatformIO
-        run: pip install "platformio>=6.1,<7"
+        run: pip install "platformio==6.2.0"
       - name: Build the firmware
         working-directory: ${{ matrix.port }}
         run: pio run -e ${{ matrix.env }}
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
           path: ${{ matrix.files }}

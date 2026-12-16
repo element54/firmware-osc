@@ -55,7 +55,7 @@ pio run -e pico2w -t upload  # flash over USB, or copy .pio/build/<env>/firmware
 
 A board without the A/B partition table gets `.pio/build/<env>/install.uf2` once (BOOTSEL drive); `update.bin` is the image a host sends with `UPDATE` (`firmware.bin`/`firmware.uf2` are for flashing by hand).
 
-`.github/workflows/ci.yml` runs on every push and pull request: the host tests (job `host`), the ESP32 firmware built in the `espressif/idf` image (job `firmware-esp32`, a matrix of ESP32-C3, ESP32-S3 and one entry per board) and the PlatformIO firmware (job `firmware-platformio`, a matrix of the Due's `due` and `due_update` and the Pico's `pico2` and `pico2w`; for the Pico `firmware.uf2`, `install.uf2` and `update.bin` too), binaries kept as artifacts (one per matrix entry).
+`.github/workflows/ci.yml` runs on every push and pull request: the host tests (job `host`), the ESP32 firmware built in the `espressif/idf` image (job `firmware-esp32`, a matrix of ESP32-C3, ESP32-S3 and one entry per board) and the PlatformIO firmware (job `firmware-platformio`, a matrix of the Due's `due` and `due_update` and the Pico's `pico2` and `pico2w`; for the Pico `firmware.uf2`, `install.uf2` and `update.bin` too), binaries kept as artifacts (one per matrix entry); its actions are pinned by commit SHA (the image by digest, PlatformIO by exact version) and Dependabot (`.github/dependabot.yml`) updates the actions monthly in one grouped PR.
 
 ## Conventions
 
