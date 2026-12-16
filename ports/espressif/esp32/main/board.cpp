@@ -19,12 +19,26 @@ namespace osc {
 
 namespace {
 
+// The edge interrupt runs with the flash cache off too (the service is
+// installed with ESP_INTR_FLAG_IRAM), so an edge during NVS or update
+// writes is still taken in and stamped at once. All it reaches is in IRAM
+// or internal RAM: esp_timer_get_time (CONFIG_ESP_TIMER_IN_IRAM), the
+// FreeRTOS FromISR calls, the input register read inline, DropCounter::add
+// with its atomics, which `flatten` inlines rather than calling a copy in
+// flash, and the counter, the queue and the handles (no PSRAM).
+#if !CONFIG_ESP_TIMER_IN_IRAM
+#error "the edge interrupt needs esp_timer_get_time in IRAM"
+#endif
+#if CONFIG_FREERTOS_PLACE_ISR_FUNCTIONS_INTO_FLASH
+#error "the edge interrupt needs the FreeRTOS FromISR functions in IRAM"
+#endif
+
 osc::DropCounter dropped_edges;
 
-void edge_isr(void* arg) {
+IRAM_ATTR __attribute__((flatten)) void edge_isr(void* arg) {
   const auto pin = static_cast<uint8_t>(reinterpret_cast<uintptr_t>(arg));
   const EdgeMessage edge{esp_timer_get_time(), pin,
-                         static_cast<uint8_t>(gpio_get_level(static_cast<gpio_num_t>(pin)))};
+                         static_cast<uint8_t>(gpio_ll_get_level(&GPIO, pin))};
   BaseType_t woken = pdFALSE;
   if (xQueueSendFromISR(channels.edges, &edge, &woken) != pdTRUE) dropped_edges.add();
   vTaskNotifyGiveFromISR(channels.core, &woken);
@@ -174,7 +188,7 @@ uint32_t take_dropped_edges() {
 }
 
 GpioHardware::GpioHardware() {
-  gpio_install_isr_service(0);
+  gpio_install_isr_service(ESP_INTR_FLAG_IRAM);
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
   expander.begin(kExpanderSda, kExpanderScl, kExpanderAddress);
 #endif

@@ -1,6 +1,7 @@
 # OSC on the ESP32-C3 and ESP32-S3
 
-ESP-IDF firmware: GPIO edges stamped in the interrupt, USB Serial/JTAG,
+ESP-IDF firmware: GPIO edges stamped in the interrupt (in IRAM, so flash
+writes hold up no edge), USB Serial/JTAG,
 [Wi-Fi](../../../docs/wifi.md) with a setup access point, TCP on port 7350,
 mDNS, [Bluetooth LE](../../../docs/bluetooth.md), storage in NVS, OSRP
 settings for the radios, which are switched off while a connection over
