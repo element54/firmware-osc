@@ -11,6 +11,7 @@
 #include "flash_storage.hpp"
 #include "osc/device.hpp"
 #include "osc/line_reader.hpp"
+#include "osc/wide_clock.hpp"
 #include "usb_link.hpp"
 
 #if OSC_UPDATE
@@ -63,26 +64,20 @@ bool bootloader_touch() {
 }
 #endif
 
-/// micros() as 64 bits: it wraps after about 71 minutes, and the loop
-/// looks far more often.
+/// micros() as 64 bits (`osc::WideClock`): it wraps after about 71
+/// minutes, and the loop looks far more often.
 class Clock {
  public:
-  osc::Micros now() {
-    const uint32_t low = micros();
-    if (low < last_) high_ += uint64_t{1} << 32;
-    last_ = low;
-    return high_ | low;
-  }
+  osc::Micros now() { return wide_.now(micros()); }
 
-  /// The 64-bit time of `stamp`, a micros() value taken shortly before.
-  osc::Micros of(uint32_t stamp) {
-    const osc::Micros current = now();
-    return current - static_cast<uint32_t>(last_ - stamp);
-  }
+  /// The 64-bit time of `stamp`, a micros() value an edge's interrupt took
+  /// shortly before. One a little after the loop's reading (micros() read
+  /// in an interrupt around the SysTick's millisecond may be one ahead)
+  /// counts as now.
+  osc::Micros of(uint32_t stamp) { return wide_.of(stamp, micros()); }
 
  private:
-  uint32_t last_ = 0;
-  uint64_t high_ = 0;
+  osc::WideClock wide_;
 };
 
 struct Core {

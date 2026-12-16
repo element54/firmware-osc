@@ -35,7 +35,7 @@ add_executable(osc_tests tests/main.cpp tests/line_test.cpp tests/line_reader_te
                           tests/session_test.cpp tests/sha256_test.cpp
                           tests/radios_test.cpp tests/device_test.cpp tests/keep_test.cpp
                           tests/image_mark_test.cpp tests/setup_page_test.cpp tests/ethernet_test.cpp
-                          tests/sector_eraser_test.cpp)
+                          tests/sector_eraser_test.cpp tests/wide_clock_test.cpp)
 target_link_libraries(osc_tests PRIVATE osc_core osc_fakes)
 # The core's own helpers (text.hpp), so the tests write hex as it does.
 target_include_directories(osc_tests PRIVATE ../lib/osc-core/src)
