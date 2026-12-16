@@ -53,10 +53,11 @@ the track power off:
 
 - when the host says `BYE` (SlotPilot does when it closes the track);
 - when someone acts at the controller while no host is connected: a
-  press on a chaos button, or a short press on the board's button (BOOT
-  on the ESP32, BOOTSEL on the Pico 2 and Pico 2 W; the Arduino Due has
-  none). The press that ends it switches nothing on; the next press on a
-  chaos button does.
+  press on a chaos button, or a press on the board's button (BOOT on the
+  ESP32, BOOTSEL on the Pico 2 and Pico 2 W; the Arduino Due has none),
+  which counts as it is pressed, not at its release, also when it is
+  held on to reset the settings. The press that ends it switches nothing
+  on; the next press on a chaos button does.
 
 A host whose connection broke does not end its configuration: the
 outputs stay as they were until it comes back, a chaos button is

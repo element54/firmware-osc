@@ -144,13 +144,14 @@ settings, the name and the Bluetooth bonds stay.
 
 GPIO 9 on the C3, GPIO 0 on the S3:
 
-- **A short press** lets a Bluetooth host pair for two minutes
+- **A press** lets a Bluetooth host pair for two minutes
   ([Bluetooth LE](../../../docs/bluetooth.md)), and is an action at the
   controller: while a host's configuration is in force and no host is
   connected, it ends that configuration and switches the outputs off
-  ([own operation](../../../docs/own-operation.md)). It never switches
-  the track power on.
-- **Holding it 5 seconds** resets what could lock you out: the radio
+  ([own operation](../../../docs/own-operation.md)). Both count as it is
+  pressed, not at its release. It never switches the track power on.
+- **Holding it 5 seconds** (the press counted already) resets what could
+  lock you out: the radio
   settings go back to their defaults (both radios on, no Wi-Fi network, so
   the setup access point opens, unless the controller has an address over
   Ethernet), the Ethernet settings too (DHCP), and every Bluetooth bond

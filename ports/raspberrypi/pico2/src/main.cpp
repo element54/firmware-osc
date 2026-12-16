@@ -169,11 +169,12 @@ struct Core {
     return BOOTSEL;
   }
 
-  /// A short press on BOOTSEL is an action at the device (`Device::act`).
+  /// A press on BOOTSEL is an action at the device (`Device::act`), as it
+  /// is pressed.
   void button_step() {
     if (now() - button_at < kButtonEveryMs * 1000) return;
     button_at = now();
-    if (button.update(bootsel_pressed(), now()) != osc::Button::Gesture::Short) return;
+    if (button.update(bootsel_pressed(), now()) != osc::Button::Gesture::Press) return;
     device.act(now());
     flush();
   }

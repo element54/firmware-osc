@@ -31,10 +31,11 @@ is "Just Works" and cannot tell its owner from a stranger; it therefore
 lets a host pair only
 
 - while no host is bonded yet: the first host pairs without more ado;
-- for **two minutes after a short press** of the board's button (BOOT on
-  the ESP32, BOOTSEL on the Pico 2 W): for a second host, or one that lost
-  its bond. The short press also counts as an action at the controller
-  ([own operation](own-operation.md)).
+- for **two minutes after a press** of the board's button (BOOT on the
+  ESP32, BOOTSEL on the Pico 2 W), counted as it is pressed, not at its
+  release: for a second host, or one that lost its bond. The press also
+  counts as an action at the controller ([own
+  operation](own-operation.md)).
 
 Otherwise a pairing request is refused and the link disconnected (on the
 ESP32: a link that has not encrypted with a bond 5 seconds after

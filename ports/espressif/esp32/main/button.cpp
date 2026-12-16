@@ -37,7 +37,7 @@ void button_task(void*) {
   for (;;) {
     vTaskDelay(pdMS_TO_TICKS(50));
     switch (button.update(pressed(), now())) {
-      case osc::Button::Gesture::Short: {
+      case osc::Button::Gesture::Press: {
         ble_open_pairing();
         ESP_LOGW(kTag, "BOOT pressed: Bluetooth pairing open for 2 minutes");
         DeviceRequest act;

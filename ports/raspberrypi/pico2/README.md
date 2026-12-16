@@ -115,13 +115,14 @@ At the device itself:
   network and password; the setup access point opens only while no
   network is set, and the page is served only to requests sent to its
   address from its own subnet (not the joined network's);
-- the BOOTSEL button: a short press is an action at the controller
-  (while a host's configuration is in force and no host is connected, it
-  ends that configuration and switches the outputs off; [own
-  operation](../../../docs/own-operation.md)), and on the Pico 2 W also
-  lets a Bluetooth host pair for two minutes; on the Pico 2 W, holding it
-  5 seconds forgets the Wi-Fi network, switches every radio on again
-  (`radios`), forgets the Bluetooth bonds and restarts.
+- the BOOTSEL button: a press is an action at the controller as it is
+  pressed, not at its release (while a host's configuration is in force
+  and no host is connected, it ends that configuration and switches the
+  outputs off; [own operation](../../../docs/own-operation.md)), and on
+  the Pico 2 W also lets a Bluetooth host pair for two minutes; on the
+  Pico 2 W, holding it 5 seconds (the press counted already) forgets the
+  Wi-Fi network, switches every radio on again (`radios`), forgets the
+  Bluetooth bonds and restarts.
 
 ## Radios while a host is connected (Pico 2 W)
 

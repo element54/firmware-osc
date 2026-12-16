@@ -216,14 +216,15 @@ bool bootsel_pressed() {
   return BOOTSEL;
 }
 
-/// A short press lets a Bluetooth host pair for two minutes and is an
-/// action at the device; holding it for 5 s forgets the network, switches
-/// every radio on again, forgets the Bluetooth bonds and restarts.
+/// A press lets a Bluetooth host pair for two minutes and is an action at
+/// the device, as it is pressed; holding it for 5 s (the press counted
+/// already) forgets the network, switches every radio on again, forgets
+/// the Bluetooth bonds and restarts.
 void button_step(uint32_t now) {
   if (now - last_button < kButtonEveryMs) return;
   last_button = now;
   switch (button.update(bootsel_pressed(), time_us_64())) {
-    case osc::Button::Gesture::Short:
+    case osc::Button::Gesture::Press:
       ble_open_pairing();
       log("warn", "BOOTSEL pressed: Bluetooth pairing open for 2 minutes");
       ask_device(Action::Act);
