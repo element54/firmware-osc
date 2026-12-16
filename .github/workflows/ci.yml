@@ -1,7 +1,9 @@
 name: CI
 
 on:
+  # Branches only: for a version tag the release workflow runs it, once.
   push:
+    branches: ['**']
   pull_request:
   # The release workflow (release.yml) runs it too, before it publishes.
   workflow_call:
