@@ -34,7 +34,10 @@ over OSRP
 
 Changing the chip means a new `set-target` (it starts the build afresh).
 CI builds both in Espressif's `espressif/idf` image and keeps the binaries as
-an artifact.
+an artifact, with `build/merged-binary.bin` (`idf.py merge-bin`: everything
+`flash` writes in one image for offset 0, which covers NVS as well). A
+release has them for every board
+([README](../../../README.md#releases)).
 
 USB Serial/JTAG speaks only OSRP: the firmware has no console. Its log
 messages (warnings and errors, and a few of its own) go to the active

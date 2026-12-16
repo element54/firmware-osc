@@ -23,7 +23,9 @@ pio run -e pico2w -t upload  # flash a Pico 2 W over USB (pico2 for a Pico 2)
 ```
 
 Each build makes these files in `.pio/build/<env>/` (`pico2` or `pico2w`;
-CI keeps them as artifacts):
+CI keeps them as artifacts, and a release has them as
+`osc-<version>-<board>-install.uf2`, `…-update.bin` and
+`osc-<version>-<board>.uf2`):
 
 | File | What for |
 | --- | --- |

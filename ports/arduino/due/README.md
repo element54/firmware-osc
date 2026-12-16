@@ -21,7 +21,10 @@ That is the default build, `due`, unchanged by the update work: linked
 for `0x80000`, storage written through the ROM's IAP in the original
 layout. A second build, `due_update`, adds
 firmware update over OSRP; it is not yet tried on a board (see
-[below](#firmware-update-build-due_update)).
+[below](#firmware-update-build-due_update)). A release has both images
+(`.pio/build/<env>/firmware.bin`) as `osc-<version>-arduino-due.bin` and
+`osc-<version>-arduino-due-update.bin`, for bossac through the programming
+port, as `pio run -t upload` uses it.
 
 The Due has two USB ports, and each has a job:
 

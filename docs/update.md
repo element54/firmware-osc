@@ -93,7 +93,8 @@ ended first anyway.
 
 The [ESP32 port](../ports/espressif/esp32/README.md) uses ESP-IDF's two
 app slots and its bootloader's rollback. The image is `build/osc.bin` of
-an ESP-IDF build of this firmware for the same chip and board.
+an ESP-IDF build of this firmware for the same chip and board (in a
+release `osc-<version>-<board>-update.bin`).
 
 **Two app slots.** The flash holds two app slots (`ota_0`, `ota_1`, 1984 KB
 each, `partitions.csv`) and `otadata`, which says which one starts. An
@@ -125,7 +126,8 @@ the partition table, `otadata` and the app, as `idf.py flash` does:
 idf.py -p /dev/ttyACM0 flash
 ```
 
-or, in the folder of the files of a CI build (`flash_args`, `osc.bin`,
+or, in the folder of the files of a CI build or of a release's
+`osc-<version>-<board>-parts.zip` unpacked (`flash_args`, `osc.bin`,
 `ota_data_initial.bin`, `bootloader/`, `partition_table/`):
 
 ```sh
@@ -134,7 +136,8 @@ python -m esptool --chip esp32c3 write-flash @flash_args   # or esp32s3
 
 Flashing like this again later leaves NVS alone, so the settings, the
 stored configuration and the Bluetooth bonds stay (`erase-flash` would clear them with the
-whole flash). The app starts in `ota_0`. A controller whose partition table was
+whole flash, and so does a release's `osc-<version>-<board>-full.bin`, the
+same files merged into one image for offset 0, since it covers NVS too). The app starts in `ota_0`. A controller whose partition table was
 not flashed has no second slot and offers no `update`.
 
 ## Raspberry Pi Pico 2 and Pico 2 W
@@ -148,8 +151,9 @@ partitions and its boot ROM's "try before you buy":
   and Bluetooth bonds stay; they live outside both partitions. Firmware
   flashed without the table runs, but offers no `update`.
 - **The image to send** is `update.bin` of the board's build
-  (`.pio/build/pico2/` or `.pio/build/pico2w/`, or the CI artifacts
-  `osc-pico2` and `osc-pico2w`): `firmware.bin` with its IMAGE_DEF
+  (`.pio/build/pico2/` or `.pio/build/pico2w/`, the CI artifacts
+  `osc-pico2` and `osc-pico2w`, or a release's
+  `osc-<version>-<board>-update.bin`): `firmware.bin` with its IMAGE_DEF
   flagged "try before you buy". It is the only file of the build that
   carries the flag; `firmware.bin`, `firmware.uf2`, the ELF and
   `install.uf2` do not. `UPDATE APPLY` refuses (`ERR update_failed`) an image without the

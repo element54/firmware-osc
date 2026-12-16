@@ -1,0 +1,116 @@
+# Builds and tests the firmware of every board (ci.yml) when a version tag
+# (v1.2.3, matching the file VERSION) is pushed, and publishes the images
+# as a GitHub release. Run by hand (workflow_dispatch), it is a dry run: it
+# builds and collects the same files, keeps them as the artifact `release`
+# and publishes nothing.
+
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check that the tag matches VERSION
+        id: version
+        run: |
+          version=$(tr -d '[:space:]' < VERSION)
+          if ! printf '%s\n' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$'; then
+            echo "::error::VERSION holds no SemVer version: $version"
+            exit 1
+          fi
+          # A dry run from a branch has no tag to compare.
+          if [ "$GITHUB_REF_TYPE" = tag ] && [ "v$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::tag $GITHUB_REF_NAME does not match VERSION $version"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Build and test
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  files:
+    name: Collect the release files
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The artifacts of the called ci.yml belong to this run.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: osc-*
+          path: artifacts
+      - name: Name the files after board and version
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          a=artifacts
+          d=dist
+          v="osc-$VERSION"
+          mkdir -p "$d"
+          # ESP32: ci.yml's artifact, then the board as HELLO names it.
+          for pair in esp32c3:esp32c3 esp32s3:esp32s3 waveshare-eth-8di-8ro:esp32-s3-8di-8ro; do
+            src="$a/osc-${pair%%:*}"
+            board="${pair#*:}"
+            cp "$src/merged-binary.bin" "$d/$v-$board-full.bin"
+            cp "$src/osc.bin" "$d/$v-$board-update.bin"
+            (cd "$src" && zip -q "$OLDPWD/$d/$v-$board-parts.zip" flash_args \
+              bootloader/bootloader.bin partition_table/partition-table.bin \
+              ota_data_initial.bin osc.bin)
+          done
+          cp "$a/osc-arduino-due/firmware.bin" "$d/$v-arduino-due.bin"
+          cp "$a/osc-arduino-due-update/firmware.bin" "$d/$v-arduino-due-update.bin"
+          for board in pico2 pico2w; do
+            cp "$a/osc-$board/install.uf2" "$d/$v-$board-install.uf2"
+            cp "$a/osc-$board/update.bin" "$d/$v-$board-update.bin"
+            cp "$a/osc-$board/firmware.uf2" "$d/$v-$board.uf2"
+          done
+          cp THIRD-PARTY.md "$d/"
+          zip -q -r "$d/$v-licenses.zip" THIRD-PARTY.md LICENSE licenses
+          (cd "$d" && sha256sum -- * > SHA256SUMS)
+          ls -l "$d"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          if-no-files-found: error
+          path: dist/
+
+  publish:
+    name: Publish the release
+    needs: files
+    # Never from anything but a pushed version tag.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: dist
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          prerelease=
+          case "$GITHUB_REF_NAME" in *-*) prerelease=--prerelease ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag \
+            --title "OSC ${GITHUB_REF_NAME#v}" \
+            --generate-notes \
+            $prerelease
