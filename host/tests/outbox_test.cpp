@@ -89,3 +89,39 @@ TEST(outbox_takes_nothing_empty) {
   char piece[4];
   CHECK_EQ(box.peek(piece, 0), 0u);
 }
+
+TEST(whole_lines_gives_the_longest_front_of_whole_lines_within_a_size) {
+  const std::string text = "R1 OK\nE1 IN 4 L 5\nT 9\n";
+  CHECK_EQ(osc::whole_lines(text, 64), text.size());
+  CHECK_EQ(osc::whole_lines(text, text.size()), text.size());
+  // Never a torn line: the front ends at a line end.
+  CHECK_EQ(osc::whole_lines(text, text.size() - 1), 18u);
+  CHECK_EQ(osc::whole_lines(text, 18), 18u);
+  CHECK_EQ(osc::whole_lines(text, 17), 6u);
+  CHECK_EQ(osc::whole_lines(text, 6), 6u);
+  // The first line longer than that: nothing.
+  CHECK_EQ(osc::whole_lines(text, 5), 0u);
+  CHECK_EQ(osc::whole_lines(text, 0), 0u);
+  // Text after the last line end is no whole line.
+  CHECK_EQ(osc::whole_lines("R1 OK\nE1 IN", 64), 6u);
+  CHECK_EQ(osc::whole_lines("E1 IN", 64), 0u);
+  CHECK_EQ(osc::whole_lines("", 64), 0u);
+}
+
+TEST(outbox_adds_as_many_whole_lines_as_fit) {
+  osc::Outbox<16> box;
+  CHECK(box.add("T 1\n"));
+  // 12 bytes of room: the first two lines, and the third left out, as is
+  // every line after it, so the host sees a gap only at the end.
+  CHECK_EQ(box.add_lines("R1 OK\nE1 IN\nE2 IN 4 L\nE3\n"), 12u);
+  CHECK_EQ(box.size(), 16u);
+  CHECK_EQ(box.add_lines("T 2\n"), 0u);
+  CHECK_EQ(drain(box, 64), std::string("[T 1\nR1 OK\nE1 IN\n]"));
+  // Everything fits: all of it.
+  CHECK_EQ(box.add_lines("E2 IN 4 L\nE3\n"), 13u);
+  CHECK_EQ(drain(box, 64), std::string("[E2 IN 4 L\nE3\n]"));
+  // A line longer than the outbox never goes in, nor what follows it.
+  CHECK_EQ(box.add_lines("0123456789abcdefg\nT 3\n"), 0u);
+  CHECK(box.empty());
+  CHECK_EQ(box.add_lines(""), 0u);
+}

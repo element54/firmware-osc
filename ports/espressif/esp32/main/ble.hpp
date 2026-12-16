@@ -46,8 +46,8 @@ void start_ble(const osc::Identity& identity, const std::string& name);
 /// The device's name changed: advertise the new one.
 void ble_set_name(const std::string& name);
 
-/// From the core task: queues `text` for the link `conn` (dropped whole if
-/// it does not fit; the host asks again).
+/// From the core task: queues as many whole lines from the front of `text`
+/// for the link `conn` as fit, the rest left out (the host asks again).
 void ble_send(osc::ConnId conn, std::string_view text);
 
 /// From the core task, often: sends what is queued, as far as the stack

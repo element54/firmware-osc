@@ -448,10 +448,13 @@ void ble_set_name(const std::string& name) {
 }
 
 void ble_send(osc::ConnId conn, std::string_view text) {
+  // As many whole lines from the front as fit: after START the response
+  // and the first events go out even when every buffered event does not
+  // fit, and the host sends START again for the rest.
   Queued* free_one = nullptr;
   for (Queued& q : queued) {
     if (q.id == conn) {
-      q.outbox.add(text);
+      q.outbox.add_lines(text);
       return;
     }
     if (q.id == kNoConn && free_one == nullptr) free_one = &q;
@@ -459,7 +462,7 @@ void ble_send(osc::ConnId conn, std::string_view text) {
   if (free_one == nullptr) return;
   free_one->id = conn;
   free_one->outbox.clear();
-  free_one->outbox.add(text);
+  free_one->outbox.add_lines(text);
 }
 
 void ble_pump() {

@@ -70,6 +70,13 @@ active one with a valid `HELLO`, as every connection does
 and a link that has not subscribed on an encrypted link within 5 seconds
 (30 seconds while the pairing window is open) is disconnected.
 
+The device keeps up to 4 KB per link waiting to go out. After a host was
+away for a while, more events may wait than that: the response to `START`
+then comes with as many whole events as fit, in order, and the next tick
+shows the host that more wait, so it acknowledges what it took in and
+sends `START` again for the rest, as the
+[specification](https://github.com/element54/osrp#44-events) asks of every host.
+
 While a connection over USB or TCP is active, the controller switches
 Bluetooth LE off (no advertising, no links) until 30 seconds after no
 connection is active any more ([Wi-Fi](wifi.md#one-host-at-a-time)); the

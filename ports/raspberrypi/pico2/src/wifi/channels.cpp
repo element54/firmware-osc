@@ -7,6 +7,7 @@
 #include <cstring>
 #include <deque>
 
+#include "osc/outbox.hpp"
 #include "osc/ring.hpp"
 
 #include <Arduino.h>
@@ -15,8 +16,11 @@ namespace osc {
 
 namespace {
 
+/// Whole lines of the device's output, the first chunk of each text it
+/// handed on marked.
 struct Chunk {
   osc::ConnId conn;
+  bool first;
   uint16_t length;
   char data[256];
 };
@@ -93,23 +97,41 @@ void flush_posts() {
 namespace {
 
 template <uint32_t N>
-bool take_from(osc::Ring<Chunk, N>& ring, osc::ConnId& conn, std::string& text) {
+bool take_from(osc::Ring<Chunk, N>& ring, osc::ConnId& conn, std::string& text, bool& first) {
   Chunk chunk;
   if (!ring.pop(chunk)) return false;
   conn = chunk.conn;
+  first = chunk.first;
   text.assign(chunk.data, chunk.length);
   return true;
 }
 
+/// Hands on `text` in chunks of whole lines, so a chunk dropped leaves no
+/// torn line; from the first chunk that finds no room on, the rest of
+/// `text` is dropped.
 template <uint32_t N>
 void send_to(osc::Ring<Chunk, N>& ring, osc::ConnId conn, std::string_view text) {
+  bool first = true;
   while (!text.empty()) {
     Chunk chunk;
     chunk.conn = conn;
-    chunk.length = static_cast<uint16_t>(std::min(text.size(), sizeof chunk.data));
-    std::memcpy(chunk.data, text.data(), chunk.length);
+    chunk.first = first;
+    std::size_t taken = osc::whole_lines(text, sizeof chunk.data);
+    std::size_t length = taken;
+    std::memcpy(chunk.data, text.data(), length);
+    if (taken == 0) {
+      // A line longer than a chunk can only be plain text (a log message;
+      // an OSRP line has at most 255 bytes and its `\n`): cut short.
+      const std::size_t end = text.find('\n');
+      taken = end == std::string_view::npos ? text.size() : end + 1;
+      length = std::min(taken, sizeof chunk.data - 1);
+      std::memcpy(chunk.data, text.data(), length);
+      chunk.data[length++] = '\n';
+    }
+    chunk.length = static_cast<uint16_t>(length);
     if (!ring.push(chunk)) return;
-    text.remove_prefix(chunk.length);
+    text.remove_prefix(taken);
+    first = false;
   }
 }
 
@@ -120,11 +142,12 @@ void post_log(const char* level, std::string_view text) {
 }
 
 bool take_tcp_output(osc::ConnId& conn, std::string& text) {
-  return take_from(to_tcp, conn, text);
+  bool first = false;
+  return take_from(to_tcp, conn, text, first);
 }
 
-bool take_ble_output(osc::ConnId& conn, std::string& text) {
-  return take_from(to_ble, conn, text);
+bool take_ble_output(osc::ConnId& conn, std::string& text, bool& first) {
+  return take_from(to_ble, conn, text, first);
 }
 
 bool take_close(Transport& transport, osc::ConnId& conn) {

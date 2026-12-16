@@ -73,6 +73,8 @@ struct Stream {
   osc::ConnId conn = 0;
   osc::LineReader lines;
   osc::Outbox<4096> outbox;
+  /// A line of the text being taken was left out: so is the rest of it.
+  bool cut = false;
 };
 
 /// Whether the setting `radios` has Bluetooth on: else nothing here runs.
@@ -277,6 +279,7 @@ void open_stream(Stream& stream, osc::ConnId conn) {
   stream.conn = conn;
   stream.lines.clear();
   stream.outbox.clear();
+  stream.cut = false;
   post(HostMessage::Kind::Opened, Transport::Ble, conn);
 }
 
@@ -284,6 +287,7 @@ void close_stream(Stream& stream) {
   post(HostMessage::Kind::Closed, Transport::Ble, stream.conn);
   stream.conn = 0;
   stream.outbox.clear();
+  stream.cut = false;
 }
 
 /// The streams as the links are now: a change lost in a full ring (or not
@@ -338,12 +342,18 @@ void take_from_host() {
   }
 }
 
+/// As many whole lines of each text the device handed on as fit, none
+/// after the first left out: after START the response and the first
+/// events go out, and the host sends START again for the rest.
 void take_output() {
   std::string chunk;
   osc::ConnId conn = 0;
-  while (take_ble_output(conn, chunk)) {
+  bool first = false;
+  while (take_ble_output(conn, chunk, first)) {
     for (Stream& stream : streams) {
-      if (stream.conn != 0 && stream.conn == conn) stream.outbox.add(chunk);
+      if (stream.conn == 0 || stream.conn != conn) continue;
+      if (first) stream.cut = false;
+      if (!stream.cut && stream.outbox.add_lines(chunk) < chunk.size()) stream.cut = true;
     }
   }
 }

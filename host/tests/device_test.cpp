@@ -13,6 +13,7 @@
 #include "device_access.hpp"
 #include "osc/device.hpp"
 #include "osc/fakes.hpp"
+#include "osc/outbox.hpp"
 #include "osc/sha256.hpp"
 #include "text.hpp"
 
@@ -437,6 +438,69 @@ TEST(buffer_holds_at_least_64_events) {
   CHECK_EQ(osc::DeviceTestAccess::last_seq(*bench.device), uint32_t(64));
   bench.send(1, "A64");
   CHECK_EQ(osc::DeviceTestAccess::last_seq(*bench.device), uint32_t(65));
+}
+
+TEST(events_a_link_left_out_come_again_with_the_next_start) {
+  // A host away for a while: more events wait than a Bluetooth LE link's
+  // outbox holds. The port takes the response to START and as many whole
+  // events after it as fit; the host acknowledges those, sees from the
+  // next tick that it misses some, and sends START again for the rest.
+  osc::Features features;
+  features.buffer = 512;
+  Bench bench(features);
+  bench.start();
+  bench.greet(1, Transport::Ble);
+  bench.configure(1, {"IN 4"});
+  for (int i = 0; i < 400; ++i) {
+    bench.edge(4, i % 2 == 0 ? Level::Low : Level::High, bench.now + 1000);
+  }
+  CHECK_EQ(osc::DeviceTestAccess::last_seq(*bench.device), uint32_t(400));
+  bench.lines(1);
+  uint32_t taken = 0;
+  int rounds = 0;
+  bool tick_above = true;
+  while (tick_above && rounds < 10) {
+    ++rounds;
+    bench.send(1, "C" + std::to_string(bench.next++) + " START");
+    // The port's outbox, sent empty before the tick that follows.
+    osc::Outbox<4096> box;
+    std::string sent;
+    for (int part = 0; part < 2; ++part) {
+      if (part == 1) {
+        bench.now += 250000;
+        bench.device->poll(bench.now);
+      }
+      box.add_lines(bench.device->take_output(1));
+      std::string piece(box.size(), ' ');
+      box.drop(box.peek(&piece[0], piece.size()));
+      sent += piece;
+    }
+    // What the host gets: the response first, then events in order.
+    tick_above = false;
+    bool answered = false;
+    std::size_t start = 0;
+    while (start < sent.size()) {
+      const std::size_t end = sent.find('\n', start);
+      CHECK(end != std::string::npos);
+      osc::Line line;
+      CHECK(osc::Line::parse(sent.substr(start, end - start), line) == osc::LineError::None);
+      start = end + 1;
+      if (line.kind == osc::Kind::Response) {
+        CHECK_EQ(line.fields[1], "first=" + std::to_string(taken + 1));
+        answered = true;
+      } else if (line.kind == osc::Kind::Event) {
+        CHECK(answered);
+        CHECK_EQ(line.number, taken + 1);
+        taken = line.number;
+      } else if (line.kind == osc::Kind::Tick) {
+        if (std::stoul(line.fields[1]) > taken) tick_above = true;
+      }
+    }
+    CHECK(answered);
+    bench.send(1, "A" + std::to_string(taken));
+  }
+  CHECK(rounds > 1);
+  CHECK_EQ(taken, uint32_t(400));
 }
 
 // --- Settings the ports declare ---------------------------------------------

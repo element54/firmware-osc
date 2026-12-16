@@ -16,8 +16,9 @@
 //
 // Core 0 numbers its connections (`new_conn_id`, never the same twice in a
 // row), so a request to close one never hits a newer connection in its
-// place. What does not fit is dropped: a host asks for events again, a
-// torn line fails its checksum.
+// place. The device's output goes in chunks of whole lines; what does not
+// fit is dropped from the first chunk that finds no room on, and the host
+// asks for events again.
 //
 // Besides, the radio settings live in the device (osc::radio_settings,
 // stored by the core on core 1): core 1 hands core 0 those in force at
@@ -97,8 +98,9 @@ void post_log(const char* level, std::string_view text);
 /// there is none.
 bool take_tcp_output(osc::ConnId& conn, std::string& text);
 
-/// The same for a Bluetooth LE link.
-bool take_ble_output(osc::ConnId& conn, std::string& text);
+/// The same for a Bluetooth LE link; `first` tells the first chunk of what
+/// the device handed on at once (a chunk holds whole lines).
+bool take_ble_output(osc::ConnId& conn, std::string& text, bool& first);
 
 /// A connection the device ended (a HELLO on another took over, or one
 /// more TCP connection found no room); `false` if there is none.
