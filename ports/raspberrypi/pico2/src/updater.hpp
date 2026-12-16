@@ -39,8 +39,8 @@ class PicoUpdater : public osc::Updater {
   /// Confirms the running firmware (explicit buy): it starts from now on,
   /// and the old one is gone. With interrupts off and the other core idle
   /// for an erase; the boot ROM turns the watchdog off, so it is started
-  /// again. A refusal is logged; the old firmware starts next.
-  void keep() override;
+  /// again. `false` if the boot ROM refuses: the old firmware starts next.
+  bool keep() override;
   /// After `Request::Apply`: restarts into the new image by a flash update
   /// boot. Should that fail, an ordinary restart (the old firmware).
   [[noreturn]] void restart_into_image();

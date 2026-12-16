@@ -216,7 +216,9 @@ class Device {
 
   /// The port's own rule keeps the firmware on trial (section 8): only
   /// after a valid `HELLO` since the start; buffers `KEPT`. `false` if
-  /// there is nothing to keep or no `HELLO` came yet.
+  /// there is nothing to keep, no `HELLO` came yet or keeping failed
+  /// (`Updater::keep`; then no `KEPT` and no second try until the next
+  /// start).
   bool keep_firmware(Micros now);
 
   /// For the host's tests and simulator: from now on, the flash work of
@@ -423,7 +425,8 @@ class Device {
   /// on trial once its time has come (section 8), before the line is
   /// carried out.
   void watch_trial(ConnId conn, Micros now);
-  void kept(Micros now);
+  /// `Updater::keep`, then `KEPT`; `false`, logged once, if it failed.
+  bool keep(Micros now);
 
   /// Stores `value` under `key`; flash work.
   bool save(std::string_view key, std::string_view value);
@@ -452,6 +455,8 @@ class Device {
   Micros last_tick_ = 0;
   /// When a valid HELLO made the active connection active (section 8).
   KeepRule keep_rule_;
+  /// `Updater::keep` failed: not tried again until the next start.
+  bool keep_failed_ = false;
   /// A valid HELLO came since the start.
   bool greeted_ = false;
 

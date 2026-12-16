@@ -42,7 +42,7 @@ class OtaUpdater : public osc::Updater {
   /// so `trial=0` from the moment `keep_running_firmware` marked it valid.
   bool on_trial() const override;
   /// `keep_running_firmware()`.
-  void keep() override;
+  bool keep() override;
 
  private:
   const esp_partition_t* slot_ = nullptr;

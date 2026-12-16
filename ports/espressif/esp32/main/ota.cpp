@@ -109,8 +109,8 @@ bool OtaUpdater::on_trial() const {
   return running_firmware_on_trial();
 }
 
-void OtaUpdater::keep() {
-  keep_running_firmware();
+bool OtaUpdater::keep() {
+  return keep_running_firmware();
 }
 
 bool running_firmware_on_trial() {

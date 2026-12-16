@@ -93,9 +93,11 @@ class MemoryUpdater : public Updater {
     return true;
   }
   bool on_trial() const override { return trial; }
-  void keep() override {
-    trial = false;
+  bool keep() override {
     ++keeps;
+    if (keep_fails) return false;
+    trial = false;
+    return true;
   }
 
   std::vector<uint8_t> image;
@@ -104,6 +106,8 @@ class MemoryUpdater : public Updater {
   bool trial = false;
   /// How often `keep` was called.
   int keeps = 0;
+  /// `keep` fails: the firmware stays on trial.
+  bool keep_fails = false;
 
  private:
   uint32_t max_;

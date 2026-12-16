@@ -102,10 +102,10 @@ bool PicoUpdater::start() {
   return true;
 }
 
-void PicoUpdater::keep() {
-  if (!on_trial_) return;
+bool PicoUpdater::keep() {
+  if (!on_trial_) return true;
   const auto buy = reinterpret_cast<BuyFunction>(rom_func_lookup(ROM_FUNC_EXPLICIT_BUY));
-  if (buy == nullptr) return;
+  if (buy == nullptr) return false;
   // The sector holding the flag, read, erased and written again.
   std::vector<uint32_t> buffer(kSectorSize / sizeof(uint32_t));
   int rc;
@@ -120,6 +120,7 @@ void PicoUpdater::keep() {
   }
   rp2040.wdt_begin(kWatchdogMs);
   if (rc == BOOTROM_OK) on_trial_ = false;
+  return !on_trial_;
 }
 
 void PicoUpdater::restart_into_image() {

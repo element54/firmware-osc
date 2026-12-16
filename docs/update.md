@@ -81,7 +81,10 @@ shortly after (a crash, a hang, a link that breaks) still falls back.
 Until it is kept, `HELLO` reports `trial=1`, any restart starts the old
 firmware again, and `UPDATE BEGIN` answers `ERR busy`: the place the new
 image would go holds the firmware to fall back on. From the moment it is
-kept, `HELLO` reports `trial=0`.
+kept, `HELLO` reports `trial=0`. Should keeping it fail (the flash
+refuses), the controller sends no `KEPT` but a log line, does not try
+again until it restarts, and stays on trial (`trial=1`): the host sees
+no `KEPT` and reports it, as OSRP asks.
 
 Never update a controller while a race runs: the configuration must be
 ended first anyway.

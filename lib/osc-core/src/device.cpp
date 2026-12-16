@@ -561,19 +561,29 @@ void Device::edges_lost(uint32_t count, Micros now) {
 // Trial
 
 void Device::watch_trial(ConnId conn, Micros now) {
-  if (features_.updater == nullptr || !features_.updater->on_trial()) return;
-  if (keep_rule_.keeps(conn, now)) kept(now);
+  if (features_.updater == nullptr || keep_failed_ || !features_.updater->on_trial()) return;
+  if (keep_rule_.keeps(conn, now)) keep(now);
 }
 
-void Device::kept(Micros now) {
-  features_.updater->keep();
+bool Device::keep(Micros now) {
+  // A keep that fails leaves the firmware on trial: no KEPT, so the host
+  // does not take it for kept (section 8), and no second try, each of
+  // which may block the board for its flash work, until the next start.
+  if (!features_.updater->keep()) {
+    keep_failed_ = true;
+    log("error", "could not keep the firmware: it stays on trial");
+    return false;
+  }
   push_event("KEPT " + std::to_string(now), now);
+  return true;
 }
 
 bool Device::keep_firmware(Micros now) {
-  if (features_.updater == nullptr || !features_.updater->on_trial() || !greeted_) return false;
-  kept(now);
-  return true;
+  if (features_.updater == nullptr || keep_failed_ || !features_.updater->on_trial() ||
+      !greeted_) {
+    return false;
+  }
+  return keep(now);
 }
 
 }  // namespace osc

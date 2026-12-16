@@ -99,8 +99,9 @@ void BootTrial::at_start() {
   on_trial_ = true;
 }
 
-void BootTrial::confirm() {
-  if (!on_trial_ || confirm_failed_) return;
+bool BootTrial::confirm() {
+  if (!on_trial_) return true;
+  if (confirm_failed_) return false;
   // `kept` in the copy read first: from here on no count can come back,
   // whatever erase a power cut interrupts (at_start drops a record it
   // cannot read as a trial).
@@ -108,9 +109,10 @@ void BootTrial::confirm() {
                     storage_.erase("boot");
   if (kept || erase()) {
     on_trial_ = false;
-  } else {
-    confirm_failed_ = true;
+    return true;
   }
+  confirm_failed_ = true;
+  return false;
 }
 
 bool BootTrial::begin(int bank) {

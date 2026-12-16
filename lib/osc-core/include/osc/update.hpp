@@ -43,8 +43,11 @@ class Updater {
   /// slot holds the way back.
   virtual bool on_trial() const = 0;
   /// Keeps the firmware running (it was on trial): from now on a restart
-  /// starts it again. The device buffers `KEPT` right after.
-  virtual void keep() = 0;
+  /// starts it again. `true` once it is kept, and the device buffers `KEPT`
+  /// right after; `false` if it could not be kept: it stays on trial (the
+  /// next restart falls back), the device sends no `KEPT`, logs it once and
+  /// does not try again until the next restart.
+  virtual bool keep() = 0;
 };
 
 }  // namespace osc

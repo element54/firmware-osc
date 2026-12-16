@@ -60,9 +60,9 @@ class BootTrial {
   bool on_trial() const { return on_trial_; }
   /// The firmware is kept (`DueUpdater::keep`): the record becomes `kept`
   /// first, then both copies are erased, so a power cut in between never
-  /// brings back a count. If that fails, it is not tried again until the
-  /// next start, which asks again.
-  void confirm();
+  /// brings back a count. `false` if that fails: the firmware stays on
+  /// trial, and it is not tried again until the next start.
+  bool confirm();
   /// Before booting `bank`: its trial begins; `false` if the record cannot
   /// be stored (then the update is refused).
   bool begin(int bank);
@@ -95,7 +95,7 @@ class DueUpdater : public osc::Updater {
   /// stored the firmware as kept.
   bool on_trial() const override { return trial_.on_trial(); }
   /// `BootTrial::confirm`.
-  void keep() override { trial_.confirm(); }
+  bool keep() override { return trial_.confirm(); }
 
   /// After `Request::Apply` and the response: boots the new image.
   [[noreturn]] void boot_new() { eefc::boot_from(target()); }

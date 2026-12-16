@@ -361,6 +361,53 @@ TEST(own_rule_keeps_only_after_a_hello) {
   CHECK(!bench.device->keep_firmware(bench.now));
 }
 
+TEST(a_keep_that_fails_sends_no_kept_and_is_not_tried_again) {
+  osc::fakes::MemoryUpdater updater(4096, 128);
+  updater.trial = true;
+  updater.keep_fails = true;
+  osc::Features features;
+  features.updater = &updater;
+  Bench bench(features);
+  bench.start();
+  bench.greet(1);
+  CHECK_EQ(bench.ask(1, "START"), std::string("OK first=1"));
+  bench.now += 61 * kSecond;
+  int logs = 0;
+  for (int i = 0; i < 5; ++i) {
+    bench.now += kSecond;
+    std::vector<std::string> plain;
+    bench.send(1, "C" + std::to_string(bench.next++) + " PING");
+    for (const osc::Line& line : bench.lines(1, &plain)) CHECK(line.kind != osc::Kind::Event);
+    for (const std::string& text : plain) {
+      if (text.find("could not keep") != std::string::npos) ++logs;
+    }
+  }
+  // Tried once, told once; still on trial, so the next restart falls back.
+  CHECK_EQ(updater.keeps, 1);
+  CHECK_EQ(logs, 1);
+  CHECK(updater.trial);
+  CHECK(!bench.device->keep_firmware(bench.now));
+  CHECK_EQ(updater.keeps, 1);
+  bench.device->opened(2, Transport::Serial, bench.now);
+  CHECK(bench.ask(2, "HELLO 1").find("trial=1") != std::string::npos);
+}
+
+TEST(own_rule_sends_no_kept_when_the_keep_fails) {
+  osc::fakes::MemoryUpdater updater(4096, 128);
+  updater.trial = true;
+  updater.keep_fails = true;
+  osc::Features features;
+  features.updater = &updater;
+  Bench bench(features);
+  bench.start();
+  bench.greet(1);
+  CHECK(!bench.device->keep_firmware(bench.now));
+  CHECK(!bench.device->keep_firmware(bench.now));
+  CHECK_EQ(updater.keeps, 1);
+  CHECK_EQ(bench.ask(1, "START"), std::string("OK first=1"));
+  for (const osc::Line& line : bench.lines(1)) CHECK(line.kind != osc::Kind::Event);
+}
+
 TEST(flash_work_that_misses_edges_reads_the_inputs_again) {
   osc::Features features;
   features.flash_misses_edges = true;
