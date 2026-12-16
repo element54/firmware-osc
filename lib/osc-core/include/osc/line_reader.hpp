@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Bytes from a link (USB, TCP, a UART), as they come, into OSRP lines: a
 // line ends in `\n`, a `\r` before it is dropped, and a line longer than

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The pins the Raspberry Pi Pico 2 and Pico 2 W offer OSRP, what the device
 // says about itself, and the input edges, stamped in the pin interrupt.

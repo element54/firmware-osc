@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The name a device advertises on every transport that has one, section 3
 // of the OSRP specification: `OSRP <name>` with the name people gave it, or

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Firmware update over OSRP (capability `update`, section 8) with the
 // RP2350's A/B partitions and "try before you buy": the image goes into

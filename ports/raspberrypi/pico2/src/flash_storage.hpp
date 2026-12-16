@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The flash below the firmware: what survives a restart, in raw sectors of
 // a 32 KB area before the EEPROM sector at the end of flash, and the

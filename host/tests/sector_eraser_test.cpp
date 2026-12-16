@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // osc::SectorEraser: each flash sector of an image erased once, when the
 // first write reaches it.

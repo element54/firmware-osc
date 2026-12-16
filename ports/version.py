@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 #
 # PlatformIO pre script (extra_scripts in the ports' platformio.ini): the
 # firmware version, OSC_VERSION, from the file VERSION at the repository's

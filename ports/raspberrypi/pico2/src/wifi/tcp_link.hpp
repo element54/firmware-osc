@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSRP on TCP port 7350, on core 0. The device keeps two connections at
 // once (section 3 of the specification); a third is taken too, and core 1

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // When a new firmware image, started on trial after an update (OSRP
 // section 8, `trial=1`), is kept: at the first valid line from the host

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What a port with Ethernet needs beside its driver: the settings of a
 // fixed address (`ethernet_settings`) and their rules, and when and with

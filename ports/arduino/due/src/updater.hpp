@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Firmware update over OSRP (capability `update`, update build only): the
 // image goes into the flash bank the firmware does not run from, and

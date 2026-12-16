@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Firmware update (capability `update`, section 8 of the OSRP
 // specification): the core speaks `UPDATE BEGIN/DATA/END/APPLY` over

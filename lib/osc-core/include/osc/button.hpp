@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The gestures of a board's one button (BOOT on an ESP32, BOOTSEL on a
 // Pico), polled: a short press, released within 5 s, and holding it for

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What the ports with Wi-Fi share around it, without the SDK: the setup
 // page the setup access point serves (a form for the network, the answers

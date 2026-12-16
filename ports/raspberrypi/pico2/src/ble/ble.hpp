@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSRP over Bluetooth LE on the Pico 2 W (section 3.2 of the
 // specification), with BTstack on the CYW43, on core 0 beside Wi-Fi (see

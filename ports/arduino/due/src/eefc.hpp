@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The SAM3X8E's flash: two banks of 256 KB (1024 pages of 256 bytes), each
 // with a controller of its own (EEFC0 at 0x80000, EEFC1 at 0xC0000), and

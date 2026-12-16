@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The device's side of OSRP where the session vectors (session_test.cpp)
 // do not reach: OSC's own operation, what the ports see of the device

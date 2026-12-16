@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Firmware update over OSRP (section 8) with ESP-IDF's app slots
 // (partitions.csv: ota_0, ota_1, otadata) and the bootloader's rollback.

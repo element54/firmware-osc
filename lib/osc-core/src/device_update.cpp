@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Firmware update over a serial link (section 8): UPDATE BEGIN, DATA, END
 // and APPLY.

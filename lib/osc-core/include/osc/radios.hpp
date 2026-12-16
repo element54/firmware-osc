@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Which radios a port keeps on. Section 3 of the OSRP specification lets a
 // device switch off its other transports while a connection is active, so

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 #
 # The update build is linked for the boot alias at address 0, where the
 # SAM3X shows the flash bank it booted (GPNVM2), so that one image runs

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Counts what an interrupt had to drop (e.g. input edges into a full
 // queue), for the task that owns the device to report with

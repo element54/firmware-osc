@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // For an updater that writes an image in blocks, in any order: nothing is
 // erased at `begin`, each flash sector when the first write reaches it,

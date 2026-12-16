@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Reading and writing the values of OSRP lines (section 2): numbers, pins,
 // levels, `key=value`, hex and Base64. Inside the core (and its host tests)

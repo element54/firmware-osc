@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 #
 # OSC firmware for the ESP32-C3 and ESP32-S3:
 # `idf.py set-target esp32c3 build` or `idf.py set-target esp32s3 build`.

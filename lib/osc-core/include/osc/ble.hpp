@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What every port's Bluetooth LE link shares, without a Bluetooth stack.
 // Section 3 of the OSRP specification: a GATT service with a

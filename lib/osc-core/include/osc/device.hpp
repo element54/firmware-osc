@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The device's side of OSRP (https://github.com/element54/osrp), without
 // any hardware: the port hands it its connections and the lines that come

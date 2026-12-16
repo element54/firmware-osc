@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The device's side of the OSRP session vectors: every conversation in
 // test-vectors/sessions that is meant for devices is played to the core,

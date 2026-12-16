@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSC on the Arduino Due: the OSC core in the Arduino loop, fed by the pin
 // interrupts (edges stamped there) and the native USB port. The update

@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 #
 # PlatformIO script (extra_scripts in platformio.ini): the files to flash
 # and to update, made after linking, in the build folder.

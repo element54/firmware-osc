@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The Wi-Fi setup page and the mDNS announcement the ports with Wi-Fi
 // share (osc/setup_page.hpp).

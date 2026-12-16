@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The device's configuration (section 4.3), its own operation, inputs
 // (4.4), outputs (4.5) and actions at the device (4.6).

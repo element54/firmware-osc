@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 set(sources main.cpp board.cpp button.cpp expander.cpp storage.cpp usb_link.cpp tcp_link.cpp
             wifi.cpp discovery.cpp ble.cpp ota.cpp)
 # Only for a board with Ethernet; without it, nothing refers to the

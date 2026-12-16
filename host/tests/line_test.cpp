@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The line layer against the test vectors that the host's connector uses
 // too, so that both ends read lines alike.

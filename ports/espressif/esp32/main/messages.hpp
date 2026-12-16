@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What the tasks around the OSC core hand it. One task, the core task in
 // main.cpp, owns the osc::Device; everything else reaches it through

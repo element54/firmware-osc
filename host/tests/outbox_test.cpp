@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What a link that sends in pieces (Bluetooth LE notifications) still has
 // to send.

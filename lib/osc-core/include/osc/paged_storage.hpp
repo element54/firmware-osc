@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // `Storage` in pages of raw flash, for boards without a file system or
 // key-value store of their own (the Arduino Due; a Raspberry Pi Pico 2).

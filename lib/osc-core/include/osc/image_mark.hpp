@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The image mark: 48 bytes, word-aligned, once in every firmware image of
 // the ESP32 ports, the Pico 2, Pico 2 W and Arduino Due, saying what board the image is

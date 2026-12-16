@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The pins the Arduino Due offers OSRP, what the device says about itself,
 // and the input edges, stamped in the pin interrupt.

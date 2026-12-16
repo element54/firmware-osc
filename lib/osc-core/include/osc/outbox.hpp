@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What the device still has to send over a link that sends in pieces, e.g.
 // Bluetooth LE, where each notification carries at most the negotiated MTU

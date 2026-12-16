@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // A TCA9554 I/O expander on I2C: eight ports, each an input (high
 // impedance, as after power-up) or an output. OSC drives outputs only.

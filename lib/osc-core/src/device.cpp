@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The device: connections, HELLO, commands and their timing, events and
 // ticks, the trial of a new firmware. The configuration, the own

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The firmware's OSC core (lib/osc-core), shared by every port, built on
 # the host: its tests against the language-neutral test vectors in
 # the osrp/ submodule, and a simulator that speaks OSRP over TCP for trying a

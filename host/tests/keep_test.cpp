@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // When a firmware on trial is kept (section 8): the rule on its own. How
 // the device applies it, with KEPT, is in the session vectors

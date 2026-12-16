@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-License-Identifier: MIT
 #
 # Two app slots for firmware updates over OSRP, on 4 MB of flash (the least
 # the supported boards have; larger flash leaves the rest unused). nvs and

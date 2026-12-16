@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Pins, storage and a firmware slot without hardware,
 // for the core's tests and the simulator on the host: what the core asked

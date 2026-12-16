@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // SHA-256 against the examples of FIPS 180-4 and data checked elsewhere.
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What Wi-Fi and Ethernet share: the network stack, and the announcement
 // of the device by mDNS as the OSRP specification says (section 3.1), the

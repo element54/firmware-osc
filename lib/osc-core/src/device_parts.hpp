@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What the parts of `osc::Device` (device*.cpp) share: building response
 // lines and reading a command's arguments and fields (section 2).

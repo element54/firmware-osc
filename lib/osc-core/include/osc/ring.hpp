@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // A ring of `N` items from one writer (an interrupt, e.g. with input edges)
 // to one reader (the loop or task that owns the device), without locks.

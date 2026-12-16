@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Wi-Fi: joins the network of the settings `wifi_ssid` and `wifi_password`
 // (osc::radio_settings), and joins it again whenever it is lost. Only

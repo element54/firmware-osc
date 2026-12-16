@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // osc::ImageMark: the mark of board and version in a firmware image, and
 // the updater's search for it.

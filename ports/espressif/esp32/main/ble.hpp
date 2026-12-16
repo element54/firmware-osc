@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSRP over Bluetooth LE (section 3.2 of the specification), with NimBLE: a
 // GATT server with the OSRP service, advertised with the service's UUID; its

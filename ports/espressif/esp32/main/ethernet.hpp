@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Ethernet, on boards with a W5500 on SPI (`CONFIG_OSC_ETHERNET`, by the
 // choice of the board): an address by DHCP, a link-local one while no DHCP

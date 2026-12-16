@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Between the two cores of the Pico 2 W. Wi-Fi and Bluetooth in the
 // Arduino-Pico core may only run on core 0 (where the CYW43 driver runs),

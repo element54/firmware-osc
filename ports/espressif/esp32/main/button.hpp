@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The BOOT button (GPIO 9 on the C3, GPIO 0 on the S3), polled by a task of
 // its own (osc::Button):

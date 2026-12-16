@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 # The OSC core of the firmware: lines and the device's side of OSRP,
 # without any hardware. Built as an ESP-IDF component on the device and as
 # a plain library elsewhere: on the host for the tests (see host/) and in

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What survives a restart (the name and the own operation's configuration;
 // in the update build also the trial of a new image), in the last 32 pages

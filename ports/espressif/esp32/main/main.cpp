@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSC on the ESP32-C3 and ESP32-S3: the OSC core in one task, fed by the GPIO
 // interrupt, USB Serial/JTAG, TCP (over Wi-Fi, and Ethernet on boards that

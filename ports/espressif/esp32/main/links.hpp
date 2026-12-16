@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Two of the ways a host reaches the device: USB Serial/JTAG and TCP (the
 // third, Bluetooth LE, is in ble.hpp). Each runs a task of its own that

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The pins each supported chip offers OSRP (ESP32-C3, ESP32-S3) and what
 // the device says about itself.

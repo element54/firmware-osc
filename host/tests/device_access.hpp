@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What the host tests look at inside `osc::Device`, and the own operation
 // driving a pin as a firmware would (`@own` of the session vectors).

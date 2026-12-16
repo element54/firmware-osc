@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Where BTstack keeps its bonds (its TLV store, two banks of one sector).
 // Arduino-Pico puts them in an 8 KB array inside the program image, so

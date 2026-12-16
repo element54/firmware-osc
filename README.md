@@ -11,7 +11,10 @@ Without a host it runs the track by itself with the configuration a host
 set last: track power on, and the chaos buttons switch it off and on
 ([own operation](docs/own-operation.md)).
 
-Licensed under GPL-3.0-or-later (see [LICENSE](LICENSE)).
+Licensed under the [MIT License](LICENSE). Firmware images also contain the
+board makers' SDKs and cores, under their own licences (e.g. ESP-IDF under
+Apache-2.0, the Arduino cores for the Due and the Pico under LGPL-2.1, BTstack
+under its own licence).
 
 ## Status
 

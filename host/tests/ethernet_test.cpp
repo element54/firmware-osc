@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Ethernet without the hardware: its settings, the fixed address they give
 // and the link-local address used when no DHCP server answers.

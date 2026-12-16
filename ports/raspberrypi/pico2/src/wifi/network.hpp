@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // The Pico 2 W's network side, on core 0 (see channels.hpp). Wi-Fi joins
 // the network of the device's settings (`wifi_ssid`, `wifi_password`).

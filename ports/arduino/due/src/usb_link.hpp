@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSRP on the Due's native USB port (CDC-ACM). The host keeps DTR low, as
 // OSRP asks, so the Arduino core's SerialUSB would send nothing: lines go

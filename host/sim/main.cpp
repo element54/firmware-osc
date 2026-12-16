@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // osc_sim: the firmware's OSC core on the host, listening on TCP, so a
 // host such as SlotPilot can be tried without a board. Pins are simulated;

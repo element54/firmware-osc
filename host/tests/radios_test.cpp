@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Which radios a port keeps on: those the setting `radios` allows, less
 // those an active connection on another transport switches off until 30 s

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // SHA-256 (FIPS 180-4), small and without any SDK: a firmware image is
 // checked by its SHA-256 (section 8 of the OSRP specification).

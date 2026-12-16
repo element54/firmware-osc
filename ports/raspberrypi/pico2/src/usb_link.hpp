@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSRP on the Pico's USB port (CDC-ACM, the Arduino core's `Serial`; the
 // baud rate is ignored). The host keeps DTR low, as OSRP asks, so `Serial`

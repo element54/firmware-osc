@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // What every port's Bluetooth LE link shares: the service as section 3 of
 // the OSRP specification gives it, the size of a piece and when it

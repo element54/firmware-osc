@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // OSC on the Raspberry Pi Pico 2 and Pico 2 W: the OSC core in an Arduino
 // loop, fed by the pin interrupts (edges stamped there) and the USB port.

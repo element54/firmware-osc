@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 //
 // Settings (capability `settings`, section 4.8 of the OSRP specification):
 // what a port lets people choose besides the configuration, described to
