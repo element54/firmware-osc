@@ -64,3 +64,9 @@ A board without the A/B partition table gets `.pio/build/<env>/install.uf2` once
 - Versions follow SemVer 2.0.0, set only in the file `VERSION` at the root (read by `ports/espressif/esp32/CMakeLists.txt` as `PROJECT_VER`, by `ports/version.py`, a pre script of both PlatformIO ports, as `OSC_VERSION`, and by `host/CMakeLists.txt` for the simulator, which appends `-sim`); before 1.0.0 a breaking change raises MINOR.
 - Commit messages follow Conventional Commits 1.0.0 (`feat`, `fix`, `docs`, `refactor`, `perf`, `test`, `build`, `ci`, `chore`, `style`); scopes: `core` (the OSC core in `lib/osc-core`), `esp32` (the ESP-IDF firmware), `arduino-due` (the Arduino Due firmware), `pico2` (the Raspberry Pi Pico 2 and Pico 2 W firmware), `host` (host tests and simulator in `host/`).
 - Test-driven: the core has no hardware code, so its behaviour is built test-first on the host. Only the ESP-IDF, Arduino and Arduino-Pico glue is tried on a board.
+
+## Naming rule and local notes
+
+- **Nothing checked in may name or point to the third-party race software or the controller hardware and firmware named in the local notes.** This holds also where OSC runs on the same board (the Arduino Due) or takes the place of that firmware. It covers identifiers, file names, comments, strings, tests, docs and commit messages. Describe hardware generically (board, number of inputs and outputs), not by vendor variant names, and describe what OSC does rather than which software it resembles.
+- `../private/` (beside this repo) is local only and does use those names. Never commit it, link to it from tracked files or paste its prose; when carrying text from it into a tracked file, remove the names.
+- Never put requirement IDs from the local notes in anything checked in (code, comments, docs, commit messages). Describe the behaviour instead.
