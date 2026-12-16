@@ -27,6 +27,14 @@ class Tca9554 {
   /// The level `port` is driven at.
   bool level(uint8_t port) const { return (output_ >> port) & 1; }
 
+  /// Lets every port go (all low, then all inputs, as at power-up) by
+  /// driving the bus pins itself, without the I2C driver, FreeRTOS or
+  /// interrupts: for the panic handler, where neither may work. A slave
+  /// holding SDA from a transfer the panic cut short is clocked free
+  /// first. Each write is tried three times; a few milliseconds at most,
+  /// never waiting on the bus. `true` if the expander took both writes.
+  static bool release_all_polled(gpio_num_t sda, gpio_num_t scl, uint8_t address);
+
  private:
   /// Writes a register, tried three times; `false` if it failed.
   bool send(uint8_t reg, uint8_t value);

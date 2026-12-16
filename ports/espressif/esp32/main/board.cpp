@@ -10,6 +10,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "expander.hpp"
+#include "hal/gpio_ll.h"
 #include "messages.hpp"
 #include "osc/drop_counter.hpp"
 #include "sdkconfig.h"
@@ -90,6 +91,23 @@ uint8_t port_of(uint8_t pin) {
 }
 #endif
 
+/// Switches off the output driver of every track pin on the chip itself:
+/// `esp_restart` and the panic handler reset the CPUs only, not the GPIO
+/// peripheral, so a pin driven before would stay driven until the new
+/// firmware configures it. Register writes only, so that the panic
+/// handler can call it too. A pin made an output had its pulls switched
+/// off (`make_output`), so it floats as after power-up.
+void release_gpio_outputs() {
+#if !CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
+  for (uint8_t pin : kTrackPins) {
+    gpio_ll_output_disable(&GPIO, pin);
+    gpio_ll_set_output_enable_ctrl(&GPIO, pin, false, false);
+  }
+#endif
+  // The Waveshare board drives no GPIO of its own: its relays are on the
+  // expander.
+}
+
 }  // namespace
 
 __attribute__((used)) const ImageMark kImageMark = image_mark(OSC_BOARD_NAME, OSC_VERSION);
@@ -131,7 +149,7 @@ void release_outputs() {
 #if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
   for (uint8_t port = 0; port < kRelays; ++port) expander.release(port);
 #endif
-  // The chip's own GPIOs float from the reset on by themselves.
+  release_gpio_outputs();
 }
 
 bool outputs_stuck(osc::Micros now) {
@@ -222,3 +240,28 @@ osc::Level GpioHardware::read(uint8_t pin) {
 }
 
 }  // namespace osc
+
+// Every panic (the task watchdog, an abort, a crash) ends in ESP-IDF's
+// esp_panic_handler, which restarts the chip without the core task and so
+// without release_outputs. The linker sends it here first (`--wrap`,
+// main/CMakeLists.txt), so the outputs go off before that restart too. It
+// runs with the other core stalled, interrupts off and the flash cache on
+// (ESP-IDF's own handler runs from flash): no driver, lock or FreeRTOS
+// call, only register writes, each with a bounded time.
+extern "C" void __real_esp_panic_handler(void* info);
+
+extern "C" void __wrap_esp_panic_handler(void* info) {
+  // Once: a panic while letting go goes straight on to the restart.
+  static bool released = false;
+  if (!released) {
+    released = true;
+    osc::release_gpio_outputs();
+#if CONFIG_OSC_BOARD_WAVESHARE_ETH_8DI_8RO
+    // Best effort: the expander may not answer (it may be why the core
+    // task hung), and the restart follows either way.
+    osc::Tca9554::release_all_polled(osc::kExpanderSda, osc::kExpanderScl,
+                                     osc::kExpanderAddress);
+#endif
+  }
+  __real_esp_panic_handler(info);
+}

@@ -40,8 +40,9 @@ gpio_num_t boot_button();
 osc::Identity identity();
 
 /// Lets go of every output before a restart the firmware makes itself:
-/// the Waveshare board's relays sit on an expander that keeps its outputs
-/// through a restart of the chip, so they go off now, as at power-up. Only
+/// `esp_restart` resets the CPUs, not the GPIOs or the Waveshare board's
+/// relay expander, which would keep their outputs through it, so they go
+/// off now, as at power-up. (A panic does the same in board.cpp.) Only
 /// from the core task.
 void release_outputs();
 
