@@ -93,6 +93,10 @@ void LineSplitter::feed(const char* data, std::size_t size) {
 namespace {
 
 constexpr const char* kTag = "osc";
+// How long the core task sleeps between rounds unless woken. At least one
+// tick: with the default tick of 10 ms, pdMS_TO_TICKS(5) is 0, the task would
+// never block and would starve every task below it, IDLE among them.
+constexpr TickType_t kRoundWait = std::max<TickType_t>(1, pdMS_TO_TICKS(5));
 
 const char* level_name(char level) {
   switch (level) {
@@ -384,7 +388,7 @@ struct Core {
     ESP_LOGW(kTag, "OSC %s ready, %u bytes of heap free", device.name().c_str(),
              static_cast<unsigned>(esp_get_free_heap_size()));
     for (;;) {
-      ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(5));
+      ulTaskNotifyTake(pdTRUE, kRoundWait);
       esp_task_wdt_reset();
       const uint32_t dropped = take_dropped_edges();
       EdgeMessage edge;
