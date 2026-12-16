@@ -4,6 +4,16 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+# A new push to a pull request cancels its run still going. Pushes (to main
+# among them) each get a group of their own, so none waits for or cancels
+# another.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   host:
     name: OSC core (host)
@@ -53,6 +63,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
+          if-no-files-found: error
           path: |
             ports/espressif/esp32/build/osc.bin
             ports/espressif/esp32/build/bootloader/bootloader.bin
@@ -112,4 +123,5 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ matrix.artifact }}
+          if-no-files-found: error
           path: ${{ matrix.files }}
