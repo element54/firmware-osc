@@ -19,8 +19,8 @@ namespace {
 /// The two the device keeps, and one more until core 1 has closed the
 /// oldest that is not active. A host beyond waits in lwIP's backlog.
 constexpr int kSlots = 3;
-/// How long a host may take nothing before it is dropped.
-constexpr uint32_t kSendTimeoutMs = 1000;
+/// How long a host may take nothing before it is dropped, as on the ESP32.
+constexpr uint32_t kSendTimeoutMs = 3000;
 /// What waits for a host, at most; more is dropped, whole lines only and
 /// none after the first left out of a text (events are asked for again).
 constexpr std::size_t kMaxPending = 8192;

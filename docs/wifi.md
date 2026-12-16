@@ -61,6 +61,8 @@ order, and none after the first left out; the next tick shows the host
 that more wait, so it acknowledges what it took in and sends `START`
 again for the rest, as the
 [specification](https://github.com/element54/osrp#44-events) asks of every host.
+A host that takes nothing of what waits for 3 s is taken for gone: the
+controller closes its connection (both ports alike).
 
 While a connection is active the controller switches off the radios it
 does not use, so that nobody else reaches it during a race: over USB or
