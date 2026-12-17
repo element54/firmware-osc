@@ -1,7 +1,9 @@
 # The user handbook. Build with `mdbook build docs/user` (mdBook 0.5.4); the
 # output goes to docs/user/book/ (git-ignored). Nothing is loaded from
 # elsewhere: fonts and search are local, MathJax and the Rust playground are
-# off.
+# off. The online handbook on GitHub Pages (tools/pages.sh) sets site-url
+# per folder with MDBOOK_OUTPUT__HTML__SITE_URL and adds the files in
+# online/ with MDBOOK_OUTPUT__HTML__ADDITIONAL_CSS and _JS.
 
 [book]
 title = "OSC Handbook"

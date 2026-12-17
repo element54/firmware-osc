@@ -35,7 +35,10 @@ Handbook and link check, from the repo root (the installed `mdbook` 0.5.4 and `l
 ```sh
 mdbook build docs/user   # into docs/user/book/ (git-ignored)
 lychee '*.md' 'docs/**/*.md' 'ports/*/*/README.md' 'docs/user/book/**/*.html'   # links and anchors, offline (lychee.toml); after mdbook build
+tools/pages.sh build dev <out-dir>   # the online handbook of dev/, as GitHub Pages gets it (or vX.Y.Z: vX.Y/ and latest/)
 ```
+
+`.github/workflows/pages.yml` publishes the handbook on GitHub Pages (https://element54.github.io/firmware-osc/, branch `gh-pages`, one commit pushed with `--force-with-lease`) through `tools/pages.sh`: every push to `main` as `dev/` (with the notice of the development version, `docs/user/online/dev-notice.js`), every release, called by `release.yml` after publishing, as `vX.Y/` and, unless it is a pre-release, `latest/`, which never goes back to an older version; the root leads to `latest/`, or to `dev/` while there is no release.
 
 Firmware: ESP-IDF 6.1, installed under `/opt/esp-idf` on the development machine:
 
