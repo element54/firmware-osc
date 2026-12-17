@@ -1,0 +1,510 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Troubleshooting - OSC Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../online/online-5913651a.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-e1d5edef.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-86def9b8.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">OSC Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/element54/firmware-osc" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="troubleshooting"><a class="header" href="#troubleshooting">Troubleshooting</a></h1>
+<p>Symptoms, their likely causes and what to do, collected from the pages of
+this handbook. Each section lists the symptom as its heading, then cause
+and fix.</p>
+<blockquote>
+<p><strong>Note:</strong> Most boards have not been tried with the current firmware yet
+(<a href="../reference/status.html">how far each board is tested</a>). If something
+here does not match what your board does, that is worth an
+<a href="https://github.com/element54/firmware-osc/issues">issue</a>.</p>
+</blockquote>
+<h2 id="usb-and-flashing"><a class="header" href="#usb-and-flashing">USB and flashing</a></h2>
+<h3 id="the-serial-port-cannot-be-opened"><a class="header" href="#the-serial-port-cannot-be-opened">The serial port cannot be opened</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Cause</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td>On Linux, serial ports belong to the group <code>dialout</code> (<code>uucp</code> on Arch Linux).</td><td>Add your user (and the user a host service such as SlotPilot runs as) to it, e.g. <code>sudo usermod -aG dialout $USER</code>, then log out and in again.</td></tr>
+<tr><td>Another program has the port open: one serial port takes one program at a time.</td><td>Close the other program.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="no-serial-port-shows-up"><a class="header" href="#no-serial-port-shows-up">No serial port shows up</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Cause</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td>The cable carries power only.</td><td>Try one that carries data.</td></tr>
+<tr><td><strong>ESP32-C3, ESP32-S3:</strong> OSRP and the serial port are on the chip’s own USB port (USB Serial/JTAG). A board whose connector goes to a USB-to-UART bridge, or the bridge’s connector on a board with two, shows a port, but OSC does not speak there.</td><td>Use the chip’s own port (<a href="../getting-started/esp32.html#1-what-you-need">ESP32-C3 and ESP32-S3</a>).</td></tr>
+<tr><td><strong>Arduino Due:</strong> OSRP is on the <strong>native</strong> USB port only; the programming port is for flashing (<a href="../getting-started/arduino-due.html#the-two-usb-ports">Arduino Due</a>). The native port is gone while the Due restarts, and for good when the firmware was lost (below).</td><td>Use the native port; flash the Due again if its firmware was lost.</td></tr>
+<tr><td><strong>Pico 2, Pico 2 W:</strong> a board held in BOOTSEL mode shows a drive, not a serial port.</td><td>Unplug it and plug it in without BOOTSEL.</td></tr>
+<tr><td><strong>Port opened at 1200 baud:</strong> on the Due and the Pico that is the signal for the bootloader. The Pico restarts into it; the Due loses its firmware until it is flashed again.</td><td>Open the port at any other baud rate.</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="esptool-cannot-connect-to-an-esp32"><a class="header" href="#esptool-cannot-connect-to-an-esp32">esptool cannot connect to an ESP32</a></h3>
+<p>Start the chip in its download mode by hand:</p>
+<ol>
+<li>Hold the BOOT button while the board starts (reset it or plug it in).</li>
+<li>Let go, and run esptool again.</li>
+<li>Start the board once more after flashing (<a href="../getting-started/esp32.html#3-flash-it">ESP32-C3 and
+ESP32-S3</a>).</li>
+</ol>
+<h3 id="after-flashing-the-board-forgot-its-name-settings-or-configuration"><a class="header" href="#after-flashing-the-board-forgot-its-name-settings-or-configuration">After flashing, the board forgot its name, settings or configuration</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Board</th><th>Cause</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>ESP32</strong></td><td><code>osc-&lt;version&gt;-&lt;board&gt;-full.bin</code> covers the whole flash and clears the settings, the name, the own operation’s configuration and the Bluetooth bonds.</td><td>To flash and keep them, use the release’s <code>-parts.zip</code> with <code>write-flash @flash_args</code>.</td></tr>
+<tr><td><strong>Arduino Due</strong></td><td>bossac erases the whole flash.</td><td>Let the host configure the Due again.</td></tr>
+<tr><td><strong>Pico 2, Pico 2 W</strong></td><td>Flashing by UF2 file or update leaves the stored area alone.</td><td>This should not happen.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="wi-fi-and-the-network"><a class="header" href="#wi-fi-and-the-network">Wi-Fi and the network</a></h2>
+<h3 id="the-setup-access-point-does-not-appear"><a class="header" href="#the-setup-access-point-does-not-appear">The setup access point does not appear</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Cause</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td>A network is already set: the access point opens only while none is.</td><td>Set another network from a host over USB (<code>wifi_ssid</code>, <code>wifi_password</code>, then a restart), or hold the board’s button for 5 seconds to forget it (<a href="wifi.html">Wi-Fi setup</a>).</td></tr>
+<tr><td>The setting <code>radios</code> leaves Wi-Fi out.</td><td>Set it back from a host, or hold the button for 5 seconds.</td></tr>
+<tr><td>A connection over USB, Ethernet or Bluetooth LE is active: the controller switches Wi-Fi off, the access point with it.</td><td>Wait until 30 seconds after no connection is active any more (<a href="wifi.html#one-host-at-a-time">one host at a time</a>).</td></tr>
+<tr><td><strong>Waveshare board:</strong> while it has an address over Ethernet, Wi-Fi is off.</td><td>Pull the cable (<a href="ethernet.html">Ethernet</a>).</td></tr>
+<tr><td>The board has no Wi-Fi: the Pico 2 (also the Pico 2 firmware on a Pico 2 W) and the Arduino Due.</td><td>—</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="the-controller-does-not-join-the-network"><a class="header" href="#the-controller-does-not-join-the-network">The controller does not join the network</a></h3>
+<ul>
+<li><strong>Cause:</strong> a wrong name or password. The controller keeps trying the
+network it was given (the Pico 2 W every 30 seconds, and not while a
+Bluetooth host is connected), but never opens the access point again
+by itself.</li>
+<li><strong>Fix:</strong> set the name and password anew from a host over USB, or hold
+the button for 5 seconds and start over at the access point. A
+password is empty (an open network) or 8 to 63 characters.</li>
+</ul>
+<h3 id="the-setup-page-does-not-load"><a class="header" href="#the-setup-page-does-not-load">The setup page does not load</a></h3>
+<ul>
+<li><strong>Cause:</strong> the page is served only to devices that joined the access
+point, not over the network the controller joined or over Ethernet.</li>
+<li><strong>Fix:</strong> open http://192.168.4.1/ while joined to the access point
+<code>OSC-…</code>.</li>
+</ul>
+<h3 id="a-host-cannot-reach-the-controller-over-wi-fi-bluetooth-le-or-ethernet"><a class="header" href="#a-host-cannot-reach-the-controller-over-wi-fi-bluetooth-le-or-ethernet">A host cannot reach the controller over Wi-Fi, Bluetooth LE or Ethernet</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Cause</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td>Another connection is active and switched that radio off: over USB or Ethernet, Wi-Fi and Bluetooth LE are off; over Wi-Fi, Bluetooth LE; over Bluetooth LE, Wi-Fi. A connection that broke without the controller noticing stays active.</td><td>They come back 30 seconds after no connection is active any more (<code>BYE</code>, or the connection closed). USB always works (<a href="wifi.html#one-host-at-a-time">one host at a time</a>).</td></tr>
+<tr><td>Too many connections: the ESP32 keeps three TCP connections, the Pico 2 W two.</td><td>One more closes the oldest one that is not active.</td></tr>
+<tr><td>Over Ethernet with no DHCP server, the controller takes a link-local address (169.254.x.x) after 6 seconds.</td><td>A computer at the other end of the cable needs one in the same range.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="bluetooth-le"><a class="header" href="#bluetooth-le">Bluetooth LE</a></h2>
+<h3 id="pairing-is-refused"><a class="header" href="#pairing-is-refused">Pairing is refused</a></h3>
+<ul>
+<li><strong>Cause:</strong> the controller lets a host pair only while no host is
+bonded, or for two minutes after a press of the board’s button (BOOT
+on the ESP32, BOOTSEL on the Pico 2 W).</li>
+<li><strong>Fix:</strong> press it, then pair in the operating system (<a href="bluetooth.html#pairing">Bluetooth
+LE</a>).</li>
+</ul>
+<h3 id="the-host-no-longer-connects-after-the-bonds-were-forgotten"><a class="header" href="#the-host-no-longer-connects-after-the-bonds-were-forgotten">The host no longer connects after the bonds were forgotten</a></h3>
+<ul>
+<li><strong>Cause:</strong> holding the button for 5 seconds forgets every bond; the
+host keeps trying its old keys.</li>
+<li><strong>Fix:</strong> remove the controller from the host’s Bluetooth devices too
+(e.g. <code>bluetoothctl remove &lt;address&gt;</code>) and pair again (<a href="bluetooth.html#forgetting-the-bonds">Bluetooth
+LE</a>).</li>
+</ul>
+<h3 id="a-host-cannot-get-back-in-after-its-link-broke"><a class="header" href="#a-host-cannot-get-back-in-after-its-link-broke">A host cannot get back in after its link broke</a></h3>
+<ul>
+<li><strong>Cause:</strong> two links can be connected; the controller makes room for a
+third by disconnecting the oldest link that is not active, but a
+stranger who connects again at once can win the free slot.</li>
+<li><strong>Fix:</strong> USB always works (<a href="bluetooth.html">Bluetooth LE</a>).</li>
+</ul>
+<h2 id="the-track-and-the-outputs"><a class="header" href="#the-track-and-the-outputs">The track and the outputs</a></h2>
+<h3 id="the-track-power-came-on-by-itself"><a class="header" href="#the-track-power-came-on-by-itself">The track power came on by itself</a></h3>
+<ul>
+<li><strong>Cause:</strong> that is the <a href="own-operation.html">own operation</a>: a controller
+a host configured once switches the track power on at power-up, and the
+chaos buttons switch it off and on. On ESP32 boards the reset (EN)
+button counts as power-up too.</li>
+<li><strong>Fix:</strong> a chaos button pressed at power-up keeps it off. Mark outputs
+that must not come on (lamps) as <code>chaos=0</code> in the track’s
+configuration.</li>
+</ul>
+<h3 id="the-track-power-stays-off-after-a-restart"><a class="header" href="#the-track-power-stays-off-after-a-restart">The track power stays off after a restart</a></h3>
+<ul>
+<li><strong>Cause:</strong> after any start but power-up (<code>RESTART</code>, a firmware update,
+a crash, the watchdog, a brownout), after <code>BYE</code> and after a host’s
+configuration was ended at the controller, the own operation starts
+with the power off.</li>
+<li><strong>Fix:</strong> press a chaos button to switch it on.</li>
+</ul>
+<h3 id="nothing-is-driven-at-all"><a class="header" href="#nothing-is-driven-at-all">Nothing is driven at all</a></h3>
+<ul>
+<li><strong>Cause:</strong> the controller was never configured, or its stored
+configuration was erased (flashing the Due, or an ESP32 with the
+<code>-full.bin</code> file).</li>
+<li><strong>Fix:</strong> let a host configure it once.</li>
+</ul>
+<h3 id="a-chaos-button-does-not-switch-the-power-back-on"><a class="header" href="#a-chaos-button-does-not-switch-the-power-back-on">A chaos button does not switch the power back on</a></h3>
+<ul>
+<li><strong>Cause:</strong> while a host’s configuration is in force, chaos buttons only
+switch the outputs off; switching them on is the host’s.</li>
+<li><strong>Fix:</strong> press the board’s button, or a chaos button, while no host is
+connected. That ends the host’s configuration, with the power off; the
+next press on a chaos button switches it on.</li>
+</ul>
+<h3 id="waveshare-board-the-controller-restarted-on-its-own"><a class="header" href="#waveshare-board-the-controller-restarted-on-its-own">Waveshare board: the controller restarted on its own</a></h3>
+<ul>
+<li><strong>Cause:</strong> when the relays cannot be switched for a second (the I/O
+expander does not answer), the controller restarts once, which lets
+every relay go (<a href="../boards/waveshare-eth-8di-8ro.html">Waveshare
+ESP32-S3-ETH-8DI-8RO</a>).</li>
+<li><strong>Also:</strong> on ESP32 boards the watchdog restarts the chip when the task
+that runs OSRP hangs for 5 seconds (<a href="inputs-and-outputs.html#esp32-the-watchdog">inputs and
+outputs</a>).</li>
+</ul>
+<h2 id="firmware-update"><a class="header" href="#firmware-update">Firmware update</a></h2>
+<h3 id="update-begin-answers-err-busy"><a class="header" href="#update-begin-answers-err-busy"><code>UPDATE BEGIN</code> answers <code>ERR busy</code></a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Cause</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td>A host’s configuration is in force.</td><td>End it with <code>BYE</code> and greet the controller again.</td></tr>
+<tr><td>The running firmware is still on trial (<code>trial=1</code> in <code>HELLO</code>).</td><td>Keep a host connected until the controller sends <code>KEPT</code> (<a href="update.html#keeping-the-new-firmware">keeping the new firmware</a>).</td></tr>
+</tbody>
+</table>
+</div>
+<h3 id="err-unsupported"><a class="header" href="#err-unsupported"><code>ERR unsupported</code></a></h3>
+<ul>
+<li><strong>Cause:</strong> the update goes over USB only, never over TCP or Bluetooth
+LE.</li>
+<li><strong>Fix:</strong> connect the controller by its USB cable.</li>
+</ul>
+<h3 id="err-update_failed-at-update-apply"><a class="header" href="#err-update_failed-at-update-apply"><code>ERR update_failed</code> at <code>UPDATE APPLY</code></a></h3>
+<ul>
+<li><strong>Cause:</strong> the image is for another board (its image mark names
+another <code>board=</code>), has no image mark, or is not the update image.</li>
+<li><strong>Fix:</strong> send the release’s <code>osc-&lt;version&gt;-&lt;board&gt;-update.bin</code> (on the
+Due <code>-arduino-due-update.bin</code>) of the same board (<a href="update.html#the-image-mark">the image
+mark</a>).</li>
+</ul>
+<h3 id="the-host-refuses-the-image"><a class="header" href="#the-host-refuses-the-image">The host refuses the image</a></h3>
+<ul>
+<li><strong>Cause:</strong> a host that knows only the firmware before the simplified
+OSRP refuses the images of this firmware.</li>
+<li><strong>Fix:</strong> move such a controller by cable once (the <a href="../getting-started/choosing-a-board.html">getting
+started</a> page of its board),
+and update over OSRP from then on.</li>
+</ul>
+<h3 id="the-old-firmware-is-back-after-an-update"><a class="header" href="#the-old-firmware-is-back-after-an-update">The old firmware is back after an update</a></h3>
+<ul>
+<li><strong>Cause:</strong> a new firmware runs on trial until a host was active on it
+for 60 seconds and sent a line after that (<code>KEPT</code>). Any restart before
+that (power, a crash, the watchdog, the button) starts the old firmware
+again.</li>
+<li><strong>Fix:</strong> update again and keep the host connected for that minute
+(<a href="update.html#keeping-the-new-firmware">keeping the new firmware</a>).</li>
+</ul>
+<h3 id="no-update-among-the-capabilities"><a class="header" href="#no-update-among-the-capabilities">No <code>update</code> among the capabilities</a></h3>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Board</th><th>Cause</th><th>Fix</th></tr>
+</thead>
+<tbody>
+<tr><td><strong>Pico 2, Pico 2 W</strong></td><td>The partition table is missing.</td><td>Copy <code>osc-&lt;version&gt;-&lt;board&gt;-install.uf2</code> to the BOOTSEL drive once.</td></tr>
+<tr><td><strong>Arduino Due</strong></td><td>Only the build <code>due_update</code> offers it.</td><td>Flash the build <code>due_update</code> (<a href="update.html#the-build-due_update">update</a>).</td></tr>
+<tr><td><strong>ESP32</strong></td><td>A controller flashed without its partition table has no second slot.</td><td>Flash the release’s <code>-full.bin</code> or <code>-parts.zip</code>.</td></tr>
+</tbody>
+</table>
+</div>
+<h2 id="getting-a-due-back"><a class="header" href="#getting-a-due-back">Getting a Due back</a></h2>
+<p>The chip has no fallback of its own: it boots whatever bank GPNVM2
+names. An image that fails before it can count its starts leaves the Due
+stuck in it, and so does an erased bank that GPNVM2 points at.</p>
+<h3 id="through-the-programming-port"><a class="header" href="#through-the-programming-port">Through the programming port</a></h3>
+<ol>
+<li>Flash it again as on <a href="../getting-started/arduino-due.html#3-flash-it">Arduino
+Due</a> (or, building it
+yourself, <code>pio run -e due_update -t upload</code>).</li>
+<li>Opening the port at 1200 baud makes the 16U2 press the chip’s ERASE:
+that erases both banks and clears GPNVM1 (perhaps every GPNVM bit,
+not confirmed).</li>
+<li>bossac (PlatformIO’s <code>tool-bossac</code>, BOSSA 1.7) then writes bank 0 and
+sets GPNVM1.</li>
+</ol>
+<p><strong>If the Due stays dark after flashing:</strong> whether ERASE also clears
+GPNVM2 is not proven yet. If it does not, GPNVM2 still names bank 1,
+which ERASE emptied, and no firmware runs to help.</p>
+<ul>
+<li><strong>The dependable way out</strong> is an SWD debugger clearing the bit, e.g.
+OpenOCD’s <code>at91sam3 gpnvm clr 2</code>.</li>
+<li><strong>Without one</strong> (untried), the update build’s image would have to go
+into both banks in the same SAM-BA session, since every 1200-baud touch
+presses ERASE again and empties bank 0 too:
+<ol>
+<li>the usual upload without its reset (<code>-R</code>);</li>
+<li>then, without a new touch, <code>bossac --port=&lt;port&gt; -U false --offset=0x40000 -w -v -b osc-&lt;version&gt;-arduino-due-update.bin -R</code>
+with a bossac that knows <code>--offset</code> (see <code>bossac --help</code>).</li>
+</ol>
+</li>
+</ul>
+<h3 id="through-the-native-port-at-1200-baud"><a class="header" href="#through-the-native-port-at-1200-baud">Through the native port at 1200 baud</a></h3>
+<p>This is the Arduino core’s way into SAM-BA. The update build clears
+GPNVM2 as well as GPNVM1 before resetting into SAM-BA, so bossac’s image
+in bank 0 is the one booted.</p>
+<blockquote>
+<p><strong>Note:</strong> The update build looks for the request in its loop. Should
+the Arduino core’s own reset come first (250 ms later), GPNVM2 stays as
+it was: then go <a href="#through-the-programming-port">through the programming
+port</a>.</p>
+</blockquote>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../using/update.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../reference/status.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../using/update.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../reference/status.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-682f82ff.js"></script>
+
+
+
+    </div>
+    </body>
+</html>

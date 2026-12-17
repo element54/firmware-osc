@@ -1,0 +1,626 @@
+<!DOCTYPE HTML>
+<html lang="en" class="light sidebar-visible" dir="ltr">
+    <head>
+        <!-- Book generated using mdBook -->
+        <meta charset="UTF-8">
+        <title>Firmware update and rollback - OSC Handbook</title>
+
+
+        <!-- Custom HTML head -->
+
+        <meta name="description" content="">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#ffffff">
+
+        <link rel="icon" href="../favicon-de23e50b.svg">
+        <link rel="shortcut icon" href="../favicon-8114d1fc.png">
+        <link rel="stylesheet" href="../css/variables-8adf115d.css">
+        <link rel="stylesheet" href="../css/general-e96d0476.css">
+        <link rel="stylesheet" href="../css/chrome-d279d366.css">
+        <link rel="stylesheet" href="../css/print-9e4910d8.css" media="print">
+
+        <!-- Fonts -->
+        <link rel="stylesheet" href="../fonts/fonts-9644e21d.css">
+
+        <!-- Highlight.js Stylesheets -->
+        <link rel="stylesheet" id="mdbook-highlight-css" href="../highlight-493f70e1.css">
+        <link rel="stylesheet" id="mdbook-tomorrow-night-css" href="../tomorrow-night-4c0ae647.css">
+        <link rel="stylesheet" id="mdbook-ayu-highlight-css" href="../ayu-highlight-3fdfc3ac.css">
+
+        <!-- Custom theme stylesheets -->
+        <link rel="stylesheet" href="../online/online-5913651a.css">
+
+
+        <!-- Provide site root and default themes to javascript -->
+        <script>
+            const path_to_root = "../";
+            const default_light_theme = "light";
+            const default_dark_theme = "navy";
+            window.path_to_searchindex_js = "../searchindex-e1d5edef.js";
+        </script>
+        <!-- Start loading toc.js asap -->
+        <script src="../toc-86def9b8.js"></script>
+    </head>
+    <body>
+    <div id="mdbook-help-container">
+        <div id="mdbook-help-popup">
+            <h2 class="mdbook-help-title">Keyboard shortcuts</h2>
+            <div>
+                <p>Press <kbd>←</kbd> or <kbd>→</kbd> to navigate between chapters</p>
+                <p>Press <kbd>S</kbd> or <kbd>/</kbd> to search in the book</p>
+                <p>Press <kbd>?</kbd> to show this help</p>
+                <p>Press <kbd>Esc</kbd> to hide this help</p>
+            </div>
+        </div>
+    </div>
+    <div id="mdbook-body-container">
+        <!-- Work around some values being stored in localStorage wrapped in quotes -->
+        <script>
+            try {
+                let theme = localStorage.getItem('mdbook-theme');
+                let sidebar = localStorage.getItem('mdbook-sidebar');
+
+                if (theme.startsWith('"') && theme.endsWith('"')) {
+                    localStorage.setItem('mdbook-theme', theme.slice(1, theme.length - 1));
+                }
+
+                if (sidebar.startsWith('"') && sidebar.endsWith('"')) {
+                    localStorage.setItem('mdbook-sidebar', sidebar.slice(1, sidebar.length - 1));
+                }
+            } catch (e) { }
+        </script>
+
+        <!-- Set the theme before any content is loaded, prevents flash -->
+        <script>
+            const default_theme = window.matchMedia("(prefers-color-scheme: dark)").matches ? default_dark_theme : default_light_theme;
+            let theme;
+            try { theme = localStorage.getItem('mdbook-theme'); } catch(e) { }
+            if (theme === null || theme === undefined) { theme = default_theme; }
+            const html = document.documentElement;
+            html.classList.remove('light')
+            html.classList.add(theme);
+            html.classList.add("js");
+        </script>
+
+        <input type="checkbox" id="mdbook-sidebar-toggle-anchor" class="hidden">
+
+        <!-- Hide / unhide sidebar before it is displayed -->
+        <script>
+            let sidebar = null;
+            const sidebar_toggle = document.getElementById("mdbook-sidebar-toggle-anchor");
+            if (document.body.clientWidth >= 1080) {
+                try { sidebar = localStorage.getItem('mdbook-sidebar'); } catch(e) { }
+                sidebar = sidebar || 'visible';
+            } else {
+                sidebar = 'hidden';
+                sidebar_toggle.checked = false;
+            }
+            if (sidebar === 'visible') {
+                sidebar_toggle.checked = true;
+            } else {
+                html.classList.remove('sidebar-visible');
+            }
+        </script>
+
+        <nav id="mdbook-sidebar" class="sidebar" aria-label="Table of contents">
+            <!-- populated by js -->
+            <mdbook-sidebar-scrollbox class="sidebar-scrollbox"></mdbook-sidebar-scrollbox>
+            <noscript>
+                <iframe class="sidebar-iframe-outer" src="../toc.html"></iframe>
+            </noscript>
+            <div id="mdbook-sidebar-resize-handle" class="sidebar-resize-handle">
+                <div class="sidebar-resize-indicator"></div>
+            </div>
+        </nav>
+
+        <div id="mdbook-page-wrapper" class="page-wrapper">
+
+            <div class="page">
+                <div id="mdbook-menu-bar-hover-placeholder"></div>
+                <div id="mdbook-menu-bar" class="menu-bar sticky">
+                    <div class="left-buttons">
+                        <label id="mdbook-sidebar-toggle" class="icon-button" for="mdbook-sidebar-toggle-anchor" title="Toggle Table of Contents" aria-label="Toggle Table of Contents" aria-controls="mdbook-sidebar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 448 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M0 96C0 78.3 14.3 64 32 64H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32C14.3 128 0 113.7 0 96zM0 256c0-17.7 14.3-32 32-32H416c17.7 0 32 14.3 32 32s-14.3 32-32 32H32c-17.7 0-32-14.3-32-32zM448 416c0 17.7-14.3 32-32 32H32c-17.7 0-32-14.3-32-32s14.3-32 32-32H416c17.7 0 32 14.3 32 32z"/></svg></span>
+                        </label>
+                        <button id="mdbook-theme-toggle" class="icon-button" type="button" title="Change theme" aria-label="Change theme" aria-haspopup="true" aria-expanded="false" aria-controls="mdbook-theme-list">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M371.3 367.1c27.3-3.9 51.9-19.4 67.2-42.9L600.2 74.1c12.6-19.5 9.4-45.3-7.6-61.2S549.7-4.4 531.1 9.6L294.4 187.2c-24 18-38.2 46.1-38.4 76.1L371.3 367.1zm-19.6 25.4l-116-104.4C175.9 290.3 128 339.6 128 400c0 3.9 .2 7.8 .6 11.6c1.8 17.5-10.2 36.4-27.8 36.4H96c-17.7 0-32 14.3-32 32s14.3 32 32 32H240c61.9 0 112-50.1 112-112c0-2.5-.1-5-.2-7.5z"/></svg></span>
+                        </button>
+                        <ul id="mdbook-theme-list" class="theme-popup" aria-label="Themes" role="menu">
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-default_theme">Auto</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-light">Light</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-rust">Rust</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-coal">Coal</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-navy">Navy</button></li>
+                            <li role="none"><button role="menuitem" class="theme" id="mdbook-theme-ayu">Ayu</button></li>
+                        </ul>
+                        <button id="mdbook-search-toggle" class="icon-button" type="button" title="Search (`/`)" aria-label="Toggle Searchbar" aria-expanded="false" aria-keyshortcuts="/ s" aria-controls="mdbook-searchbar">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M416 208c0 45.9-14.9 88.3-40 122.7L502.6 457.4c12.5 12.5 12.5 32.8 0 45.3s-32.8 12.5-45.3 0L330.7 376c-34.4 25.2-76.8 40-122.7 40C93.1 416 0 322.9 0 208S93.1 0 208 0S416 93.1 416 208zM208 352c79.5 0 144-64.5 144-144s-64.5-144-144-144S64 128.5 64 208s64.5 144 144 144z"/></svg></span>
+                        </button>
+                    </div>
+
+                    <h1 class="menu-title">OSC Handbook</h1>
+
+                    <div class="right-buttons">
+                        <a href="../print.html" title="Print this book" aria-label="Print this book">
+                            <span class=fa-svg id="print-button"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M128 0C92.7 0 64 28.7 64 64v96h64V64H354.7L384 93.3V160h64V93.3c0-17-6.7-33.3-18.7-45.3L400 18.7C388 6.7 371.7 0 354.7 0H128zM384 352v32 64H128V384 368 352H384zm64 32h32c17.7 0 32-14.3 32-32V256c0-35.3-28.7-64-64-64H64c-35.3 0-64 28.7-64 64v96c0 17.7 14.3 32 32 32H64v64c0 35.3 28.7 64 64 64H384c35.3 0 64-28.7 64-64V384zm-16-88c-13.3 0-24-10.7-24-24s10.7-24 24-24s24 10.7 24 24s-10.7 24-24 24z"/></svg></span>
+                        </a>
+                        <a href="https://github.com/element54/firmware-osc" title="Git repository" aria-label="Git repository">
+                            <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 496 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M165.9 397.4c0 2-2.3 3.6-5.2 3.6-3.3.3-5.6-1.3-5.6-3.6 0-2 2.3-3.6 5.2-3.6 3-.3 5.6 1.3 5.6 3.6zm-31.1-4.5c-.7 2 1.3 4.3 4.3 4.9 2.6 1 5.6 0 6.2-2s-1.3-4.3-4.3-5.2c-2.6-.7-5.5.3-6.2 2.3zm44.2-1.7c-2.9.7-4.9 2.6-4.6 4.9.3 2 2.9 3.3 5.9 2.6 2.9-.7 4.9-2.6 4.6-4.6-.3-1.9-3-3.2-5.9-2.9zM244.8 8C106.1 8 0 113.3 0 252c0 110.9 69.8 205.8 169.5 239.2 12.8 2.3 17.3-5.6 17.3-12.1 0-6.2-.3-40.4-.3-61.4 0 0-70 15-84.7-29.8 0 0-11.4-29.1-27.8-36.6 0 0-22.9-15.7 1.6-15.4 0 0 24.9 2 38.6 25.8 21.9 38.6 58.6 27.5 72.9 20.9 2.3-16 8.8-27.1 16-33.7-55.9-6.2-112.3-14.3-112.3-110.5 0-27.5 7.6-41.3 23.6-58.9-2.6-6.5-11.1-33.3 2.6-67.9 20.9-6.5 69 27 69 27 20-5.6 41.5-8.5 62.8-8.5s42.8 2.9 62.8 8.5c0 0 48.1-33.6 69-27 13.7 34.7 5.2 61.4 2.6 67.9 16 17.7 25.8 31.5 25.8 58.9 0 96.5-58.9 104.2-114.8 110.5 9.2 7.9 17 22.9 17 46.4 0 33.7-.3 75.4-.3 83.6 0 6.5 4.6 14.4 17.3 12.1C428.2 457.8 496 362.9 496 252 496 113.3 383.5 8 244.8 8zM97.2 352.9c-1.3 1-1 3.3.7 5.2 1.6 1.6 3.9 2.3 5.2 1 1.3-1 1-3.3-.7-5.2-1.6-1.6-3.9-2.3-5.2-1zm-10.8-8.1c-.7 1.3.3 2.9 2.3 3.9 1.6 1 3.6.7 4.3-.7.7-1.3-.3-2.9-2.3-3.9-2-.6-3.6-.3-4.3.7zm32.4 35.6c-1.6 1.3-1 4.3 1.3 6.2 2.3 2.3 5.2 2.6 6.5 1 1.3-1.3.7-4.3-1.3-6.2-2.2-2.3-5.2-2.6-6.5-1zm-11.4-14.7c-1.6 1-1.6 3.6 0 5.9 1.6 2.3 4.3 3.3 5.6 2.3 1.6-1.3 1.6-3.9 0-6.2-1.4-2.3-4-3.3-5.6-2z"/></svg></span>
+                        </a>
+
+                    </div>
+                </div>
+
+                <div id="mdbook-search-wrapper" class="hidden">
+                    <form id="mdbook-searchbar-outer" class="searchbar-outer">
+                        <div class="search-wrapper">
+                            <input type="search" id="mdbook-searchbar" name="searchbar" placeholder="Search this book ..." aria-controls="mdbook-searchresults-outer" aria-describedby="searchresults-header">
+                            <div class="spinner-wrapper">
+                                <span class=fa-svg id="fa-spin"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M304 48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zm0 416c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM48 304c26.5 0 48-21.5 48-48s-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48zm464-48c0-26.5-21.5-48-48-48s-48 21.5-48 48s21.5 48 48 48s48-21.5 48-48zM142.9 437c18.7-18.7 18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zm0-294.2c18.7-18.7 18.7-49.1 0-67.9S93.7 56.2 75 75s-18.7 49.1 0 67.9s49.1 18.7 67.9 0zM369.1 437c18.7 18.7 49.1 18.7 67.9 0s18.7-49.1 0-67.9s-49.1-18.7-67.9 0s-18.7 49.1 0 67.9z"/></svg></span>
+                            </div>
+                        </div>
+                    </form>
+                    <div id="mdbook-searchresults-outer" class="searchresults-outer hidden">
+                        <div id="mdbook-searchresults-header" class="searchresults-header"></div>
+                        <ul id="mdbook-searchresults">
+                        </ul>
+                    </div>
+                </div>
+
+                <!-- Apply ARIA attributes after the sidebar and the sidebar toggle button are added to the DOM -->
+                <script>
+                    document.getElementById('mdbook-sidebar-toggle').setAttribute('aria-expanded', sidebar === 'visible');
+                    document.getElementById('mdbook-sidebar').setAttribute('aria-hidden', sidebar !== 'visible');
+                    Array.from(document.querySelectorAll('#mdbook-sidebar a')).forEach(function(link) {
+                        link.setAttribute('tabIndex', sidebar === 'visible' ? 0 : -1);
+                    });
+                </script>
+
+                <div id="mdbook-content" class="content">
+                    <main>
+                        <h1 id="firmware-update-over-osrp"><a class="header" href="#firmware-update-over-osrp">Firmware update over OSRP</a></h1>
+<p>A host such as SlotPilot updates a controller’s firmware over a USB
+cable. The controller writes the new image beside the firmware it runs,
+switches only after checking it, and starts the old firmware again if
+the new one does not start.</p>
+<h2 id="overview"><a class="header" href="#overview">Overview</a></h2>
+<ul>
+<li><strong>Protocol:</strong> OSRP section 8, capability <code>update</code>: <code>UPDATE BEGIN</code>, the
+image in blocks, <code>UPDATE END</code> checks it and <code>UPDATE APPLY</code> starts it.</li>
+<li><strong>Which boards:</strong> a board offers it when its port lists the capability
+<code>update</code> in <code>CAPS</code>, with <code>max</code>, the largest image it takes.</li>
+<li><strong>USB only:</strong> TCP and Bluetooth LE refuse it (<code>ERR unsupported</code>), so
+that nobody replaces the firmware from afar.</li>
+<li><strong>Trial:</strong> a new firmware starts on trial and is kept only once a host
+has worked with it for a minute (<a href="#keeping-the-new-firmware">keeping the new
+firmware</a>).</li>
+</ul>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Port</th><th>Image to send</th><th>Block size</th><th>Where it goes</th></tr>
+</thead>
+<tbody>
+<tr><td><a href="#esp32-c3-and-esp32-s3">ESP32-C3 and ESP32-S3</a></td><td><code>osc-&lt;version&gt;-&lt;board&gt;-update.bin</code></td><td>160 bytes</td><td>the app slot the firmware does not run from</td></tr>
+<tr><td><a href="#raspberry-pi-pico-2-and-pico-2-w">Pico 2 and Pico 2 W</a></td><td><code>osc-&lt;version&gt;-&lt;board&gt;-update.bin</code></td><td>128 bytes</td><td>the partition the firmware does not run from</td></tr>
+<tr><td><a href="#arduino-due">Arduino Due</a> (build <code>due_update</code> only)</td><td><code>osc-&lt;version&gt;-arduino-due-update.bin</code></td><td>128 bytes</td><td>the flash bank the firmware does not run from</td></tr>
+</tbody>
+</table>
+</div>
+<p>Each port says below what it writes where and what happens when a new
+firmware does not start.</p>
+<blockquote>
+<p><strong>Note:</strong> Never update a controller while a race runs: the
+configuration must be ended first anyway.</p>
+</blockquote>
+<h2 id="what-the-host-sends"><a class="header" href="#what-the-host-sends">What the host sends</a></h2>
+<ol>
+<li>
+<p><strong>Check the image.</strong> It must be for the board: <code>HELLO</code> says <code>board=</code>,
+the image says its board too (<a href="#the-image-mark">the image mark</a>). Each
+port names the file to send.</p>
+</li>
+<li>
+<p><strong>End the configuration.</strong> End a configuration in force with <code>BYE</code>
+and greet the controller again: while one is in force, <code>UPDATE BEGIN</code>
+answers <code>ERR busy</code>.</p>
+</li>
+<li>
+<p><strong>Send the image</strong>, every line over USB:</p>
+<pre><code>UPDATE BEGIN size=&lt;bytes&gt; sha256=&lt;hex&gt;            → OK chunk=&lt;bytes&gt;
+UPDATE DATA &lt;offset&gt; &lt;Base64 of chunk bytes&gt;      → OK   (every block, in order)
+UPDATE END                                        → OK   (every byte there, SHA-256 right)
+UPDATE APPLY                                      → OK   (then the restart)
+</code></pre>
+<ul>
+<li>Blocks come in order, each once: <code>offset</code> is where the block before
+ended.</li>
+<li><code>END</code> reads the whole image back for its SHA-256 and takes a few
+seconds on a large one. It sends <code>WAIT</code> first; meanwhile the
+controller takes acknowledgements and answers a refused <code>HELLO</code>, and
+drops other commands.</li>
+<li>A valid <code>HELLO</code>, <code>BYE</code> or the end of the connection drops the
+update, and so does any refused <code>UPDATE</code> line.</li>
+<li>After <code>APPLY</code> the controller lets go of its outputs and restarts
+into the new firmware, which reports its new <code>fw</code> and <code>boot</code>, and
+<code>trial=1</code>, in <code>HELLO</code>.</li>
+</ul>
+</li>
+<li>
+<p><strong>Keep it.</strong> Greet it at once (a valid <code>HELLO</code>) and send <code>START</code>. Keep
+the connection, send a line (e.g. <code>PING</code>) a little more than 60
+seconds after the <code>HELLO</code> was answered, and wait for the event <code>KEPT</code>:
+the controller has kept the new firmware.</p>
+</li>
+</ol>
+<h2 id="the-image-mark"><a class="header" href="#the-image-mark">The image mark</a></h2>
+<p>Every image of the ESP32-C3, the ESP32-S3, the Pico 2, the Pico 2 W and
+the Arduino Due (all builds) carries a mark of 48 bytes, once, at an
+offset that is a multiple of 4. With it a host can check the board and
+show the version before it sends an image.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th>Bytes</th><th>Field</th><th>Holds</th></tr>
+</thead>
+<tbody>
+<tr><td>0–15</td><td>magic</td><td><code>7F</code> <code>OSC image mark</code> <code>03</code> (16 bytes)</td></tr>
+<tr><td>16–31</td><td>board</td><td>the board as <code>HELLO</code> sends it in <code>board=</code>, zero-padded</td></tr>
+<tr><td>32–47</td><td>version</td><td>the firmware version as <code>HELLO</code> sends it in <code>fw=</code>, zero-padded</td></tr>
+</tbody>
+</table>
+</div>
+<p>A text of 16 bytes has no terminating zero.</p>
+<p><strong>Boards:</strong> <code>esp32c3</code>, <code>esp32s3</code>, <code>esp32-s3-8di-8ro</code> (the Waveshare
+ESP32-S3-ETH-8DI-8RO), <code>pico2</code>, <code>pico2w</code> and <code>arduino-due</code>.</p>
+<p><strong>How it is checked:</strong></p>
+<ul>
+<li><strong>By the host:</strong> the magic occurs nowhere else in an image. A host
+searches for it, takes an image only with exactly one mark, and
+compares the board with the device’s <code>board=</code>.</li>
+<li><strong>By the device</strong>, again at <code>UPDATE APPLY</code>: an image without the mark,
+with the magic twice or for another board is refused
+(<code>ERR update_failed</code>).</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> The magic’s last byte was <code>02</code> for the firmware before it
+spoke the simplified OSRP. A host that knows only <code>02</code> refuses the
+images of this firmware, since it could not talk to them after the
+update. Move such a controller to this firmware by cable (the <a href="../getting-started/choosing-a-board.html">getting
+started</a> page of its board
+says how), and update it over OSRP from then on.</p>
+</blockquote>
+<h2 id="keeping-the-new-firmware"><a class="header" href="#keeping-the-new-firmware">Keeping the new firmware</a></h2>
+<p>A new firmware starts on trial. Every port keeps it by OSRP’s rule,
+which the core carries out:</p>
+<ul>
+<li><strong>When:</strong> at the first valid line from the host that comes 60 seconds
+or more after a valid <code>HELLO</code>, on the connection of that <code>HELLO</code>.</li>
+<li><strong>Condition:</strong> that connection must have stayed active since: no
+<code>BYE</code>, no break, no <code>HELLO</code> on another connection.</li>
+<li><strong>Then</strong> the controller buffers the event <code>KEPT &lt;time&gt;</code>.</li>
+</ul>
+<p>It is not kept at <code>HELLO</code> already, so that a firmware that fails shortly
+after (a crash, a hang, a link that breaks) still falls back.</p>
+<div class="table-wrapper">
+<table>
+<thead>
+<tr><th></th><th>On trial</th><th>Kept</th></tr>
+</thead>
+<tbody>
+<tr><td><code>HELLO</code> reports</td><td><code>trial=1</code></td><td><code>trial=0</code></td></tr>
+<tr><td>A restart starts</td><td>the old firmware again</td><td>the new firmware</td></tr>
+<tr><td><code>UPDATE BEGIN</code></td><td>answers <code>ERR busy</code>: the place the new image would go holds the firmware to fall back on</td><td>works</td></tr>
+</tbody>
+</table>
+</div>
+<blockquote>
+<p><strong>Note:</strong> Should keeping it fail (the flash refuses), the controller
+sends no <code>KEPT</code> but a log line, does not try again until it restarts,
+and stays on trial (<code>trial=1</code>). The host sees no <code>KEPT</code> and reports it,
+as OSRP asks.</p>
+</blockquote>
+<h2 id="esp32-c3-and-esp32-s3"><a class="header" href="#esp32-c3-and-esp32-s3">ESP32-C3 and ESP32-S3</a></h2>
+<p>The ESP32 firmware uses ESP-IDF’s two app slots and its bootloader’s
+rollback (<a href="https://github.com/element54/firmware-osc/blob/main/docs/development/port-esp32.md#firmware-update">the port’s
+internals</a>).</p>
+<h3 id="in-short"><a class="header" href="#in-short">In short</a></h3>
+<ul>
+<li><strong>Image to send:</strong> a release’s <code>osc-&lt;version&gt;-&lt;board&gt;-update.bin</code> for
+the same chip and board (<code>build/osc.bin</code> of an ESP-IDF build of this
+firmware).</li>
+<li><strong>Transfer:</strong> over USB (not over TCP or Bluetooth LE), in blocks of
+160 bytes, into the app slot the firmware does not run from (<a href="#what-the-host-sends">what the
+host sends</a>).</li>
+<li><strong>Check:</strong> <code>UPDATE APPLY</code> refuses an image for another chip or board
+(its image mark names the board as <code>board=</code> does: <code>esp32c3</code>, <code>esp32s3</code>
+or <code>esp32-s3-8di-8ro</code>) and one ESP-IDF finds broken. Otherwise the
+controller restarts into it.</li>
+<li><strong>Trial:</strong> the new firmware is kept at the first line 60 seconds after
+the <code>HELLO</code> of a host still active (<code>KEPT</code>). Every reset before that
+(power, a crash, the watchdog, the button, the setup page) goes back to
+the old firmware (ESP-IDF’s bootloader rollback), and it refuses an
+update meanwhile (<code>UPDATE BEGIN</code> answers <code>ERR busy</code>). <code>HELLO</code> says
+<code>trial=1</code> while it is on trial, <code>trial=0</code> once kept.</li>
+<li><strong>From older firmware:</strong> a controller running firmware from before the
+simplified OSRP is moved to this firmware by cable, with a release’s
+<code>-parts.zip</code> as on <a href="../getting-started/esp32.html#3-flash-it">ESP32-C3 and
+ESP32-S3</a>. The settings, the
+name and the Bluetooth bonds stay.</li>
+</ul>
+<h3 id="two-app-slots"><a class="header" href="#two-app-slots">Two app slots</a></h3>
+<ul>
+<li>
+<p>The flash holds two app slots (<code>ota_0</code>, <code>ota_1</code>, 1984 KB each,
+<code>partitions.csv</code>) and <code>otadata</code>, which says which one starts.</p>
+</li>
+<li>
+<p>An update goes to the slot the firmware does not run from, in blocks
+of 160 bytes. Each 4 KB flash sector is erased when the first block
+reaches it.</p>
+</li>
+<li>
+<p><code>APPLY</code> refuses (<code>update_failed</code>, the old firmware stays):</p>
+<ul>
+<li>an image for another chip (the image header’s chip id);</li>
+<li>an image that is no OSC firmware (the project name in ESP-IDF’s app
+description);</li>
+<li>an image whose image mark is missing or names another board
+(<a href="#the-image-mark">above</a>, e.g. <code>esp32c3</code> or <code>esp32-s3-8di-8ro</code>).</li>
+</ul>
+<p>Then ESP-IDF checks the image itself (segments, checksum, SHA-256, chip
+revision).</p>
+</li>
+</ul>
+<h3 id="rollback"><a class="header" href="#rollback">Rollback</a></h3>
+<ul>
+<li>When the new firmware is kept by <a href="#keeping-the-new-firmware">the rule
+above</a> (a host active over USB, TCP or
+Bluetooth LE for 60 seconds after its <code>HELLO</code>), it marks itself valid
+for ESP-IDF’s bootloader.</li>
+<li>Until then the other slot holds the old firmware, which every reset
+starts again. So a firmware that no host can talk to, or that fails
+soon after, is gone after one power cycle.</li>
+<li>The next host after a rollback gets a debug line naming the firmware
+that was not kept, once.</li>
+<li>Settings, bonds, the own operation’s configuration and the name live
+in NVS, not in the slots: the old firmware finds them as the new one
+left them.</li>
+</ul>
+<h3 id="once-by-cable"><a class="header" href="#once-by-cable">Once by cable</a></h3>
+<p>The first installation goes by cable: the bootloader, the partition
+table, <code>otadata</code> and the app (<a href="../getting-started/esp32.html#3-flash-it">ESP32-C3 and
+ESP32-S3</a>; <a href="../reference/building.html">building from
+source</a> for your own build). In the folder of
+a release’s <code>osc-&lt;version&gt;-&lt;board&gt;-parts.zip</code> unpacked (<code>flash_args</code>,
+<code>osc.bin</code>, <code>ota_data_initial.bin</code>, <code>bootloader/</code>, <code>partition_table/</code>):</p>
+<pre><code class="language-sh">python -m esptool --chip esp32c3 write-flash @flash_args   # or esp32s3
+</code></pre>
+<ul>
+<li>Flashing like this again later leaves NVS alone, so the settings, the
+stored configuration and the Bluetooth bonds stay.</li>
+<li><code>erase-flash</code> would clear them with the whole flash, and so does a
+release’s <code>osc-&lt;version&gt;-&lt;board&gt;-full.bin</code> (the same files merged into
+one image for offset 0), since it covers NVS too.</li>
+<li>The app starts in <code>ota_0</code>.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> A controller whose partition table was not flashed has no
+second slot and offers no <code>update</code>.</p>
+</blockquote>
+<h2 id="raspberry-pi-pico-2-and-pico-2-w"><a class="header" href="#raspberry-pi-pico-2-and-pico-2-w">Raspberry Pi Pico 2 and Pico 2 W</a></h2>
+<p>The Pico firmware uses the RP2350’s partitions and its boot ROM’s “try
+before you buy” (<a href="https://github.com/element54/firmware-osc/blob/main/docs/development/port-pico2.md#firmware-update">the port’s
+internals</a>).</p>
+<h3 id="in-short-1"><a class="header" href="#in-short-1">In short</a></h3>
+<p>Both boards offer OSRP’s <code>update</code> (section 8 of OSRP; the host’s side in
+<a href="#what-the-host-sends">what the host sends</a>):</p>
+<ul>
+<li><strong>Size:</strong> images up to 2024 KB (a partition; the Pico 2 W’s firmware is
+about 560 KB, the Pico 2’s about 110 KB).</li>
+<li><strong>Transfer:</strong> in blocks of 128 bytes, over USB only.</li>
+<li><strong><code>UPDATE BEGIN</code></strong> erases the first sector of the partition the
+firmware does not run from. Each further sector is erased when the
+first block for it comes (up to 0.4 s). The image’s first sector stays
+in memory until <code>APPLY</code>, so the partition never holds an image that
+could start before it was checked.</li>
+<li><strong><code>UPDATE APPLY</code></strong> checks the image once more: an RP2350 Arm image,
+flagged “try before you buy” (<code>update.bin</code>, not <code>firmware.bin</code>), built
+for this board (<code>pico2</code> or <code>pico2w</code>, as its image mark says, <a href="#the-image-mark">the image
+mark</a>; else <code>ERR update_failed</code>). 0.5 s later the
+board restarts into the new image.</li>
+<li><strong>Trial:</strong> the boot ROM starts the new firmware on trial. It is kept at
+the first line 60 seconds after the <code>HELLO</code> of a host still active,
+over any link (<code>KEPT</code>). A restart before that (power, a crash, the
+watchdog, <code>RESTART</code>) starts the firmware from before again, which stays
+in its partition until the new one is kept.</li>
+<li><strong>Busy:</strong> while the running firmware is still on trial (<code>trial=1</code> in
+<code>HELLO</code>; <code>trial=0</code> once kept), <code>UPDATE BEGIN</code> is refused (<code>ERR busy</code>):
+the other partition holds the firmware to fall back on.</li>
+</ul>
+<h3 id="once-per-board-the-partition-table"><a class="header" href="#once-per-board-the-partition-table">Once per board: the partition table</a></h3>
+<p>Flash <code>install.uf2</code> (a release’s <code>osc-&lt;version&gt;-&lt;board&gt;-install.uf2</code>) in
+BOOTSEL mode. It writes a partition table with two partitions for
+firmware, A and B (2024 KB each), and the firmware into A.</p>
+<ul>
+<li>The stored configuration, name, settings and Bluetooth bonds stay; they
+live outside both partitions.</li>
+<li>Firmware flashed without the table runs, but offers no <code>update</code>.</li>
+</ul>
+<h3 id="the-image-to-send"><a class="header" href="#the-image-to-send">The image to send</a></h3>
+<p>A release’s <code>osc-&lt;version&gt;-&lt;board&gt;-update.bin</code>: <code>update.bin</code> of the
+board’s build, in <code>.pio/build/pico2/</code> or <code>.pio/build/pico2w/</code>, or the CI
+artifacts <code>osc-pico2</code> and <code>osc-pico2w</code>.</p>
+<ul>
+<li>It is <code>firmware.bin</code> with its IMAGE_DEF flagged “try before you buy”.</li>
+<li>It is the only file of the build that carries the flag;
+<code>firmware.bin</code>, <code>firmware.uf2</code>, the ELF and <code>install.uf2</code> do not.</li>
+<li><code>UPDATE APPLY</code> refuses (<code>ERR update_failed</code>) an image without the flag,
+one whose image mark is missing or names another board (<code>pico2</code> and
+<code>pico2w</code> are not interchangeable) or no RP2350 Arm image at all.</li>
+</ul>
+<h3 id="after-update-apply"><a class="header" href="#after-update-apply">After <code>UPDATE APPLY</code></a></h3>
+<ul>
+<li>The board restarts into the new image by a flash update boot, and the
+boot ROM starts it on trial.</li>
+<li>The new firmware keeps itself (the boot ROM’s explicit buy) when the
+core keeps it by <a href="#keeping-the-new-firmware">the rule above</a> (a host
+active over any link for 60 seconds after its <code>HELLO</code>) and sends
+<code>KEPT</code>.</li>
+<li>If it does not get that far (it crashes, hangs, cannot reach a host, or
+the board restarts first), the next start is the old firmware, which
+stays in its partition until the new one is kept.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> After an update, keep a host connected for those 60 seconds
+before anything restarts the board.</p>
+</blockquote>
+<h3 id="flashing-by-hand"><a class="header" href="#flashing-by-hand">Flashing by hand</a></h3>
+<p>A release’s <code>osc-&lt;version&gt;-&lt;board&gt;.uf2</code> (which is <code>firmware.uf2</code>) on the
+BOOTSEL drive, or, building it yourself, <code>pio run -t upload</code> (which runs
+<code>picotool load -x</code> with <code>firmware.bin</code>), uses the unflagged image:</p>
+<ul>
+<li><strong>On a board with the table</strong> the boot ROM puts it into the partition
+that would not start now and starts it by a flash update boot, kept at
+once, no trial.</li>
+<li><strong>Without the table</strong> it goes to the start of flash as before.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> <code>update.bin</code> is not for flashing by hand. The boot ROM starts
+a flagged image only by the flash update boot right after it was
+written, not after a later restart unless it was kept, and not at all
+on a board without the table.</p>
+</blockquote>
+<h2 id="arduino-due"><a class="header" href="#arduino-due">Arduino Due</a></h2>
+<p><strong>Only in the build <code>due_update</code>, and not yet tried on a board.</strong> The
+default build <code>due</code> has no update and is unchanged by it: linked for
+<code>0x80000</code> like any Arduino build, its storage written through the ROM’s
+IAP in the original layout. See <a href="#the-build-due_update">the build <code>due_update</code>
+below</a> and
+<a href="troubleshooting.html#getting-a-due-back">troubleshooting</a> for flashing it
+the first time and for getting a Due back with bossac.</p>
+<h3 id="two-flash-banks"><a class="header" href="#two-flash-banks">Two flash banks</a></h3>
+<ul>
+<li>The SAM3X8E has two flash banks of 256 KB. The firmware runs from one
+and writes the image into the other.</li>
+<li>GPNVM bit 2 says which bank the chip boots, and that bank also appears
+at address 0, for which the update build is linked. So one image runs
+from either bank.</li>
+<li><code>CAP update max=253952</code>: an image takes at most 992 pages (248 KB).
+The last 8 KB of each bank are no image’s, and those of the second bank
+hold what the Due stores (name, the trial record twice, the own
+operation’s configuration). An update leaves them alone.</li>
+<li>Blocks of 128 bytes (<code>chunk=128</code>), two to a flash page. Writing the
+other bank does not stop the firmware or its interrupts.</li>
+</ul>
+<h3 id="checks-and-the-switch"><a class="header" href="#checks-and-the-switch">Checks and the switch</a></h3>
+<ul>
+<li><code>APPLY</code> also checks that the image looks like a Due image linked for
+address 0 (its stack pointer in RAM, its reset handler inside it).</li>
+<li>A plain Arduino build, linked for 0x80000, is refused with
+<code>ERR update_failed</code>, and so is an image without the image mark of
+<code>arduino-due</code> (each build of this firmware carries it, <code>due</code> too).</li>
+<li>Then the Due sets GPNVM2 to the new bank and resets.</li>
+</ul>
+<h3 id="trial"><a class="header" href="#trial">Trial</a></h3>
+<ul>
+<li>The new firmware is on trial until it is kept by <a href="#keeping-the-new-firmware">the rule
+above</a>: a host greets it over USB with a
+valid <code>HELLO</code> and stays connected for 60 s, then sends a line.</li>
+<li>Until then any start after the first one on trial boots the old
+firmware again, which is still in the other bank.</li>
+<li>While on trial, <code>UPDATE BEGIN</code> is refused (<code>ERR busy</code>): it would
+overwrite the way back.</li>
+<li>The trial record is stored twice, so a power cut while it is written
+leaves the one before or after; a start that cannot count itself boots
+the old firmware at once.</li>
+<li>Keeping turns the record into <code>kept</code> before both copies are erased, so
+no power cut brings a count back.</li>
+</ul>
+<blockquote>
+<p><strong>Note:</strong> The chip itself has no fallback: an image that fails before
+it gets to count its starts (it hangs or crashes at once) leaves the
+Due stuck in it. The SHA-256 and the check of the vector table make
+that unlikely; the way out is bossac through the programming port
+(<a href="troubleshooting.html#getting-a-due-back">getting a Due back</a>).</p>
+</blockquote>
+<h3 id="the-build-due_update"><a class="header" href="#the-build-due_update">The build <code>due_update</code></a></h3>
+<p><strong>Not yet tried on a board.</strong> Everything below follows the SAM3X
+datasheet and the Arduino core, but has to be proven on a Due first;
+until then keep to the default build for a track.</p>
+<ol>
+<li><strong>Flash it once with bossac</strong> through the programming port: the
+release’s <code>osc-&lt;version&gt;-arduino-due-update.bin</code> as on <a href="../getting-started/arduino-due.html#3-flash-it">Arduino
+Due</a> (building it
+yourself, the environment <code>due_update</code>; <a href="../reference/building.html">building from
+source</a>). That erases the whole flash (what
+was stored, too: the host configures again) and writes bank 0.</li>
+<li><strong>From then on, update over OSRP</strong>, through the native USB port, with
+the same file of a later release.</li>
+</ol>
+<ul>
+<li>Only the board is checked, not the version: an older or the same
+version is taken too.</li>
+<li><code>HELLO</code> says <code>trial=1</code> until the new firmware is kept, <code>trial=0</code> from
+then on; a RESET while on trial boots the old firmware too. See
+<a href="#keeping-the-new-firmware">keeping the new firmware</a>.</li>
+</ul>
+
+                    </main>
+
+                    <nav class="nav-wrapper" aria-label="Page navigation">
+                        <!-- Mobile navigation buttons -->
+                            <a rel="prev" href="../using/button-and-settings.html" class="mobile-nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                            </a>
+
+                            <a rel="next prefetch" href="../using/troubleshooting.html" class="mobile-nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                                <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                            </a>
+
+                        <div style="clear: both"></div>
+                    </nav>
+                </div>
+            </div>
+
+            <nav class="nav-wide-wrapper" aria-label="Page navigation">
+                    <a rel="prev" href="../using/button-and-settings.html" class="nav-chapters previous" title="Previous chapter" aria-label="Previous chapter" aria-keyshortcuts="Left">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M41.4 233.4c-12.5 12.5-12.5 32.8 0 45.3l160 160c12.5 12.5 32.8 12.5 45.3 0s12.5-32.8 0-45.3L109.3 256 246.6 118.6c12.5-12.5 12.5-32.8 0-45.3s-32.8-12.5-45.3 0l-160 160z"/></svg></span>
+                    </a>
+
+                    <a rel="next prefetch" href="../using/troubleshooting.html" class="nav-chapters next" title="Next chapter" aria-label="Next chapter" aria-keyshortcuts="Right">
+                        <span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M278.6 233.4c12.5 12.5 12.5 32.8 0 45.3l-160 160c-12.5 12.5-32.8 12.5-45.3 0s-12.5-32.8 0-45.3L210.7 256 73.4 118.6c-12.5-12.5-12.5-32.8 0-45.3s32.8-12.5 45.3 0l160 160z"/></svg></span>
+                    </a>
+            </nav>
+
+        </div>
+
+        <template id=fa-eye><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 576 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M288 32c-80.8 0-145.5 36.8-192.6 80.6C48.6 156 17.3 208 2.5 243.7c-3.3 7.9-3.3 16.7 0 24.6C17.3 304 48.6 356 95.4 399.4C142.5 443.2 207.2 480 288 480s145.5-36.8 192.6-80.6c46.8-43.5 78.1-95.4 93-131.1c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C433.5 68.8 368.8 32 288 32zM432 256c0 79.5-64.5 144-144 144s-144-64.5-144-144s64.5-144 144-144s144 64.5 144 144zM288 192c0 35.3-28.7 64-64 64c-11.5 0-22.3-3-31.6-8.4c-.2 2.8-.4 5.5-.4 8.4c0 53 43 96 96 96s96-43 96-96s-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6z"/></svg></span></template>
+        <template id=fa-eye-slash><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M38.8 5.1C28.4-3.1 13.3-1.2 5.1 9.2S-1.2 34.7 9.2 42.9l592 464c10.4 8.2 25.5 6.3 33.7-4.1s6.3-25.5-4.1-33.7L525.6 386.7c39.6-40.6 66.4-86.1 79.9-118.4c3.3-7.9 3.3-16.7 0-24.6c-14.9-35.7-46.2-87.7-93-131.1C465.5 68.8 400.8 32 320 32c-68.2 0-125 26.3-169.3 60.8L38.8 5.1zM223.1 149.5C248.6 126.2 282.7 112 320 112c79.5 0 144 64.5 144 144c0 24.9-6.3 48.3-17.4 68.7L408 294.5c5.2-11.8 8-24.8 8-38.5c0-53-43-96-96-96c-2.8 0-5.6 .1-8.4 .4c5.3 9.3 8.4 20.1 8.4 31.6c0 10.2-2.4 19.8-6.6 28.3l-90.3-70.8zm223.1 298L373 389.9c-16.4 6.5-34.3 10.1-53 10.1c-79.5 0-144-64.5-144-144c0-6.9 .5-13.6 1.4-20.2L83.1 161.5C60.3 191.2 44 220.8 34.5 243.7c-3.3 7.9-3.3 16.7 0 24.6c14.9 35.7 46.2 87.7 93 131.1C174.5 443.2 239.2 480 320 480c47.8 0 89.9-12.9 126.2-32.5z"/></svg></span></template>
+        <template id=fa-copy><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M502.6 70.63l-61.25-61.25C435.4 3.371 427.2 0 418.7 0H255.1c-35.35 0-64 28.66-64 64l.0195 256C192 355.4 220.7 384 256 384h192c35.2 0 64-28.8 64-64V93.25C512 84.77 508.6 76.63 502.6 70.63zM464 320c0 8.836-7.164 16-16 16H255.1c-8.838 0-16-7.164-16-16L239.1 64.13c0-8.836 7.164-16 16-16h128L384 96c0 17.67 14.33 32 32 32h47.1V320zM272 448c0 8.836-7.164 16-16 16H63.1c-8.838 0-16-7.164-16-16L47.98 192.1c0-8.836 7.164-16 16-16H160V128H63.99c-35.35 0-64 28.65-64 64l.0098 256C.002 483.3 28.66 512 64 512h192c35.2 0 64-28.8 64-64v-32h-47.1L272 448z"/></svg></span></template>
+        <template id=fa-play><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 384 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M73 39c-14.8-9.1-33.4-9.4-48.5-.9S0 62.6 0 80V432c0 17.4 9.4 33.4 24.5 41.9s33.7 8.1 48.5-.9L361 297c14.3-8.7 23-24.2 23-41s-8.7-32.2-23-41L73 39z"/></svg></span></template>
+        <template id=fa-clock-rotate-left><span class=fa-svg><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><!--! Font Awesome Free 6.2.0 by @fontawesome - https://fontawesome.com License - https://fontawesome.com/license/free (Icons: CC BY 4.0, Fonts: SIL OFL 1.1, Code: MIT License) Copyright 2022 Fonticons, Inc. --><path d="M75 75L41 41C25.9 25.9 0 36.6 0 57.9V168c0 13.3 10.7 24 24 24H134.1c21.4 0 32.1-25.9 17-41l-30.8-30.8C155 85.5 203 64 256 64c106 0 192 86 192 192s-86 192-192 192c-40.8 0-78.6-12.7-109.7-34.4c-14.5-10.1-34.4-6.6-44.6 7.9s-6.6 34.4 7.9 44.6C151.2 495 201.7 512 256 512c141.4 0 256-114.6 256-256S397.4 0 256 0C185.3 0 121.3 28.7 75 75zm181 53c-13.3 0-24 10.7-24 24V256c0 6.4 2.5 12.5 7 17l72 72c9.4 9.4 24.6 9.4 33.9 0s9.4-24.6 0-33.9l-65-65V152c0-13.3-10.7-24-24-24z"/></svg></span></template>
+
+
+
+        <script>
+            window.playground_copyable = true;
+        </script>
+
+
+        <script src="../elasticlunr-ef4e11c1.min.js"></script>
+        <script src="../mark-09e88c2c.min.js"></script>
+        <script src="../searcher-09f2665d.js"></script>
+
+        <script src="../clipboard-1626706a.min.js"></script>
+        <script src="../highlight-abc7f01d.js"></script>
+        <script src="../book-609e4cb8.js"></script>
+
+        <!-- Custom JS scripts -->
+        <script src="../online/dev-notice-682f82ff.js"></script>
+
+
+
+    </div>
+    </body>
+</html>
