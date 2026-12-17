@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+#
+# git-cliff configuration (https://git-cliff.org/docs/configuration), for git-cliff 2.x.
+# Makes CHANGELOG.md in the Keep a Changelog format from the Conventional Commits:
+#
+#   git-cliff -o CHANGELOG.md
+#
+# The first release has no list of commits but the summary in the body below; every later
+# version lists its commits. The release workflow publishes a version's section as the notes
+# of its GitHub release (tools/release-notes.sh).
+
+[changelog]
+header = """
+# Changelog
+
+All notable changes to OSC are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+It is generated from the commit messages with [git-cliff](https://git-cliff.org) (`git-cliff -o CHANGELOG.md`).
+
+"""
+# Groups are named "<!-- n -->Name" to keep the Keep a Changelog order; striptags removes the prefix.
+body = """
+{%- set repo_url = "https://github.com/element54/firmware-osc" -%}
+{% if version -%}
+## [{{ version | trim_start_matches(pat="v") }}] - {{ timestamp | date(format="%Y-%m-%d") }}
+{% else -%}
+## [Unreleased]
+{% endif -%}
+{% if not previous or not previous.version -%}
+{# The first release (and Unreleased before it): a summary instead of every commit before it.
+   PLACEHOLDER: a short summary from the README's facts; to be rewritten before the first
+   release is tagged. #}
+First release. OSC is open firmware for a slot-car track controller that speaks OSRP, the \
+Open Slot Racing Protocol: it reports the sensors of an analog track with microsecond \
+timestamps, switches the track power and other outputs, and cuts the power by itself when a \
+chaos button is pressed.
+
+### Boards
+
+- ESP32-C3, ESP32-S3, the Waveshare ESP32-S3-ETH-8DI-8RO and its PoE version, the Raspberry \
+Pi Pico 2 and Pico 2 W, and the Arduino Due.
+
+### Features
+
+- OSRP over USB, TCP (Wi-Fi, or Ethernet on the Waveshare board) and Bluetooth LE, as far as \
+each board has them.
+- Own operation without a host, firmware update over OSRP with a way back to the firmware \
+before, and a simulator for trying a host without a board.
+
+How far each board is tested is in the \
+[handbook](https://element54.github.io/firmware-osc/), which describes it all.
+{% else -%}
+{% for group, commits in commits | group_by(attribute="group") %}
+### {{ group | striptags | trim }}
+{% for commit in commits %}
+- {% if commit.scope %}**{{ commit.scope | replace(from=",", to=", ") }}:** {% endif %}\
+{% if commit.breaking %}**BREAKING:** {% endif %}\
+{{ commit.message | split(pat="\n") | first | upper_first | trim }} \
+([{{ commit.id | truncate(length=7, end="") }}]({{ repo_url }}/commit/{{ commit.id }}))\
+{% if commit.breaking and commit.breaking_description and commit.breaking_description != commit.message %}
+{{ "  " }}- {{ commit.breaking_description | split(pat="\n\n") | first | replace(from="\n", to=" ") | trim | upper_first }}\
+{% endif %}
+{%- endfor %}
+{% endfor %}\
+{% endif %}\n
+"""
+# git-cliff strips the leading spaces of template lines, hence {{ "  " }} for the nested list above.
+footer = """
+{%- set repo_url = "https://github.com/element54/firmware-osc" -%}
+{% for release in releases -%}
+{% if release.version -%}
+{% if release.previous and release.previous.version -%}
+[{{ release.version | trim_start_matches(pat="v") }}]: {{ repo_url }}/compare/{{ release.previous.version }}...{{ release.version }}
+{% else -%}
+[{{ release.version | trim_start_matches(pat="v") }}]: {{ repo_url }}/releases/tag/{{ release.version }}
+{% endif -%}
+{% elif release.previous and release.previous.version -%}
+[unreleased]: {{ repo_url }}/compare/{{ release.previous.version }}...HEAD
+{% else -%}
+[unreleased]: {{ repo_url }}/commits/main
+{% endif -%}
+{% endfor %}
+"""
+trim = true
+
+[git]
+conventional_commits = true
+# Keep commits that do not follow Conventional Commits (the parsers below still sort or skip them).
+filter_unconventional = false
+split_commits = false
+commit_preprocessors = [
+  # Drop the trailers that credit co-authors.
+  { pattern = '(?im)^co-authored-by:.*$', replace = "" },
+]
+# The first parser that matches decides. Types: feat, fix, docs, refactor, perf, test, build,
+# ci, chore, style; scopes core, esp32, arduino-due, pico2, host (see CLAUDE.md). The changelog
+# is for the people who use OSC: only
+# perf of the other types is listed (under Changed); the rest are left out unless breaking,
+# and a breaking change of any type is kept under Changed.
+commit_parsers = [
+  { message = "^Merge ", skip = true },
+  { message = '^(fix|build)(\(.*\))?!?: .*(advisor|vulnerab|CVE-|security)', group = "<!-- 5 -->Security" },
+  { message = '^(feat|refactor)(\(.*\))?!: (remove|drop|delete) ', group = "<!-- 3 -->Removed" },
+  { message = '^feat', group = "<!-- 0 -->Added" },
+  { message = '^fix', group = "<!-- 4 -->Fixed" },
+  { message = '^perf', group = "<!-- 1 -->Changed" },
+  { message = '^(docs|refactor|build|test|ci|chore|style)(\(.*\))?!:', group = "<!-- 1 -->Changed" },
+  { body = 'BREAKING[ -]CHANGE', group = "<!-- 1 -->Changed" },
+  { message = '^(docs|refactor|build|test|ci|chore|style)', skip = true },
+  { message = '.*', group = "<!-- 1 -->Changed" },
+]
+# Never let a parser skip a breaking change.
+protect_breaking_commits = true
+filter_commits = false
+# Versions are the tags v*, e.g. v0.1.0.
+tag_pattern = "v[0-9].*"
+# Pre-release tags (v1.3.0-rc.1) get no section once they exist: their commits go into the
+# next version, so a release's section lists everything since the previous release, and
+# a pre-release of 0.1.0 does not take the summary from it. Before a pre-release is tagged,
+# `git-cliff --tag v1.3.0-rc.1` still gives it a section, for its release notes.
+ignore_tags = "^v[0-9]+\\.[0-9]+\\.[0-9]+-"
+topo_order = false
+sort_commits = "oldest"
+
+# For `git-cliff --bumped-version` and `--bump`: before 1.0.0 a breaking change raises the
+# minor version, from 1.0.0 on the major one (see CLAUDE.md); `feat` always raises the minor
+# version, `fix` and the rest the patch version. Without a tag yet, the next version is v0.1.0.
+[bump]
+breaking_always_bump_major = false
+features_always_bump_minor = true
+initial_tag = "v0.1.0"

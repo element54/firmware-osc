@@ -1,8 +1,10 @@
 # Builds and tests the firmware of every board (ci.yml) when a version tag
 # (v1.2.3, matching the file VERSION) is pushed, and publishes the images
-# as a GitHub release. Run by hand (workflow_dispatch), it is a dry run: it
-# builds and collects the same files, keeps them as the artifact `release`
-# and publishes nothing.
+# as a GitHub release with the version's section of CHANGELOG.md as its
+# notes (tools/release-notes.sh). Once the release is out, pages.yml
+# publishes its handbook on GitHub Pages. Run by hand (workflow_dispatch),
+# it is a dry run: it builds and collects the same files, keeps them as the
+# artifact `release` and publishes nothing.
 
 name: Release
 
@@ -36,6 +38,16 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      # Made by `git-cliff --tag v<version> -o CHANGELOG.md` before tagging.
+      # A dry run only warns: a branch may not have the section yet.
+      - name: Check that the changelog has a section for the version
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if ! tools/release-notes.sh "$VERSION" > /dev/null; then
+            if [ "$GITHUB_REF_TYPE" = tag ]; then exit 1; fi
+            echo "::warning::CHANGELOG.md has no section for $VERSION yet"
+          fi
 
   build:
     name: Build and test
@@ -98,10 +110,14 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
           path: dist
+      # The version's section of CHANGELOG.md, as git-cliff made it before the tag.
+      - name: Release notes
+        run: tools/release-notes.sh "${GITHUB_REF_NAME#v}" > "$RUNNER_TEMP/notes.md"
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -112,5 +128,15 @@ jobs:
           gh release create "$GITHUB_REF_NAME" dist/* \
             --verify-tag \
             --title "OSC ${GITHUB_REF_NAME#v}" \
-            --generate-notes \
+            --notes-file "$RUNNER_TEMP/notes.md" \
             $prerelease
+
+  # The handbook of this version on GitHub Pages (/v<major>.<minor>/, and
+  # /latest/ unless it is a pre-release), once the release is out.
+  pages:
+    name: Handbook on GitHub Pages
+    needs: publish
+    uses: ./.github/workflows/pages.yml
+    # Its publishing job pushes to gh-pages.
+    permissions:
+      contents: write
