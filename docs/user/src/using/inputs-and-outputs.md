@@ -34,8 +34,12 @@ mind when wiring:
 
 A host such as [SlotPilot](https://github.com/element54/slotpilot) tells
 the controller which pins are inputs and which are outputs, over OSRP
-(`CFG BEGIN` … `CFG END`; how SlotPilot does it is on its [OSRP devices
-page](https://element54.github.io/slotpilot/latest/operations/hardware/osrp.html)):
+(`CFG BEGIN` … `CFG END`). In SlotPilot you wire the pins in the track
+profile ([wiring](https://element54.github.io/slotpilot/latest/race-control/track-profiles.html#wiring),
+[chaos](https://element54.github.io/slotpilot/latest/race-control/track-profiles.html#chaos)),
+and it sets the controller up when it connects ([what SlotPilot does with
+the device](https://element54.github.io/slotpilot/latest/operations/hardware/osrp.html#what-slotpilot-does-with-the-device)).
+What a host sets:
 
 | For | The host sets | Default |
 | --- | --- | --- |
