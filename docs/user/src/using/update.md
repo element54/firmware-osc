@@ -91,7 +91,7 @@ ended first anyway.
 
 ## ESP32-C3 and ESP32-S3
 
-The [ESP32 port](https://github.com/element54/firmware-osc/blob/main/ports/espressif/esp32/README.md) uses ESP-IDF's two
+The [ESP32 port](https://github.com/element54/firmware-osc/blob/main/docs/development/port-esp32.md#firmware-update) uses ESP-IDF's two
 app slots and its bootloader's rollback. The image is `build/osc.bin` of
 an ESP-IDF build of this firmware for the same chip and board (in a
 release `osc-<version>-<board>-update.bin`).
@@ -164,7 +164,7 @@ not flashed has no second slot and offers no `update`.
 
 ## Raspberry Pi Pico 2 and Pico 2 W
 
-The [Pico port](https://github.com/element54/firmware-osc/blob/main/ports/raspberrypi/pico2/README.md) uses the RP2350's
+The [Pico port](https://github.com/element54/firmware-osc/blob/main/docs/development/port-pico2.md#firmware-update) uses the RP2350's
 partitions and its boot ROM's "try before you buy":
 
 ### In short

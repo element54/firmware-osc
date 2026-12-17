@@ -21,7 +21,7 @@ set last: track power on, and the chaos buttons switch it off and on
 ## Documentation
 
 - The [user handbook](https://element54.github.io/firmware-osc/dev/): choosing a board, flashing a release, the pins, and using the controller. Its source is in `docs/user/`.
-- Building the firmware: the README of each port ([ESP32](ports/espressif/esp32/README.md), [Raspberry Pi Pico 2](ports/raspberrypi/pico2/README.md), [Arduino Due](ports/arduino/due/README.md)); the [tests on the host](docs/development/testing.md) and the [layout of the code](docs/development/layout.md).
+- Building the firmware: [building and flashing from source](docs/development/building.md), per port; the [tests on the host](docs/development/testing.md) and the [layout of the code](docs/development/layout.md); the README of each port ([ESP32](ports/espressif/esp32/README.md), [Raspberry Pi Pico 2](ports/raspberrypi/pico2/README.md), [Arduino Due](ports/arduino/due/README.md)) points there.
 
 ## Licence
 
