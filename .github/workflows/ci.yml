@@ -35,6 +35,30 @@ jobs:
       - name: Test the OSC core against the test vectors
         run: ctest --test-dir build/osc-host --output-on-failure
 
+  handbook:
+    name: Handbook
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # The same version as in pages.yml: the release archive, checked by
+      # the SHA-256 in the action's manifest, never built from source.
+      - uses: taiki-e/install-action@501bf3595e5fdb7b77ce4ef5d2296dfecfe6602c # v2.91.3
+        with:
+          tool: mdbook@0.5.4
+          fallback: none
+      - name: Build the handbook
+        run: mdbook build docs/user
+      # Links and anchors between the docs (the Markdown files and the built
+      # handbook) only, with the options in lychee.toml; links to other
+      # sites are not followed. The same version as in pages.yml.
+      - name: Check the links
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          lycheeVersion: v0.24.2
+          args: "'*.md' 'docs/**/*.md' 'ports/*/*/README.md' 'docs/user/book/**/*.html'"
+          fail: true
+          jobSummary: false
+
   firmware-esp32:
     name: Firmware (${{ matrix.name }})
     runs-on: ubuntu-24.04
