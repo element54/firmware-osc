@@ -112,8 +112,9 @@ The BOOT button (GPIO 0) is the board's button for OSC
 
 - **A press** opens Bluetooth pairing for two minutes and ends a host's
   configuration while no host is connected.
-- **Held for 5 seconds** it sets the radio and Ethernet settings back,
-  forgets the Bluetooth bonds and restarts.
+- **Held for 5 seconds** it sets the radio settings (both radios on, no
+  Wi-Fi network) and the Ethernet settings (DHCP) back to their
+  defaults, forgets the Bluetooth bonds and restarts.
 
 ## 5. Connect a host
 

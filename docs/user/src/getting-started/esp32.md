@@ -134,8 +134,9 @@ The controller restarts, joins the network and is then
 by mDNS.
 
 Once a network is set, the access point does not open again by itself.
-Holding the BOOT button for 5 seconds forgets the network (and the
-Bluetooth bonds) and starts over. Details: [Wi-Fi setup](../using/wifi.md).
+Holding the BOOT button for 5 seconds sets the radio settings back to
+their defaults (both radios on, no Wi-Fi network), forgets the Bluetooth
+bonds and restarts, so the access point opens again. Details: [Wi-Fi setup](../using/wifi.md).
 
 ## 6. Bluetooth LE
 

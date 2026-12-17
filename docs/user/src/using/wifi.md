@@ -41,14 +41,15 @@ change them too (`SET`; they take effect at the next restart).
 
 ### Resetting with the button
 
-Holding the board's button for 5 seconds forgets the network, and the
-[Bluetooth bonds](bluetooth.md) with it, switches every radio back on
-(the setting `radios`), sets Ethernet back to DHCP and restarts:
+Holding the board's button for 5 seconds sets the radio settings back
+to their defaults (both radios on, no Wi-Fi network), forgets the
+[Bluetooth bonds](bluetooth.md) and restarts; on the Waveshare board it
+also sets the Ethernet settings back (DHCP):
 
 | Board | Button |
 | --- | --- |
 | ESP32-C3 | BOOT (GPIO 9) |
-| ESP32-S3 | BOOT (GPIO 0) |
+| ESP32-S3, Waveshare ESP32-S3-ETH-8DI-8RO | BOOT (GPIO 0) |
 | Pico 2 W | BOOTSEL |
 
 ### On the network

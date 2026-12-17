@@ -100,7 +100,7 @@ On Linux it shows up as `/dev/ttyACM0` (or the next number;
 > [troubleshooting](../using/troubleshooting.md#the-serial-port-cannot-be-opened)).
 
 > **Warning:** Do not open it at 1200 baud: that is the signal to restart
-> into the boot loader for an upload.
+> into the bootloader for an upload.
 
 ### The BOOTSEL button
 
@@ -110,7 +110,9 @@ The BOOTSEL button is the board's button for OSC while the firmware runs
 - **A press** is an action at the controller (it ends a host's
   configuration while no host is connected); on the Pico 2 W it also
   opens Bluetooth pairing for two minutes.
-- **Held for 5 seconds** it resets the Pico 2 W's radio settings.
+- **Held for 5 seconds** on the Pico 2 W it sets the radio settings back
+  to their defaults (both radios on, no Wi-Fi network), forgets the
+  Bluetooth bonds and restarts.
 
 ## 5. Wi-Fi and Bluetooth LE (Pico 2 W)
 

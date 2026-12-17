@@ -151,7 +151,7 @@ Repeat pairing is allowed only while pairing is allowed, deleting the old bond.
 The BOOT button is polled in `button.cpp` (`osc::Button`):
 
 - **A press** opens pairing and is an action at the device (`DeviceRequest::Act`, `Device::act`), both at the press.
-- **Held 5 s on top** (a `DeviceRequest::Reset`): sets the settings (radios and Ethernet) to their defaults with `Device::reset_settings`, forgets bonds (`ble_store_clear`, and NimBLE's NVS namespace `nimble_bond` also when NimBLE is not started) and restarts.
+- **Held 5 s on top** (a `DeviceRequest::Reset`): sets the settings (radios, and Ethernet on the Waveshare board) to their defaults with `Device::reset_settings`, forgets bonds (`ble_store_clear`, and NimBLE's NVS namespace `nimble_bond` also when NimBLE is not started) and restarts.
 
 `take_request()`: `Restart` and `Apply` restart after 200 ms of sending.
 

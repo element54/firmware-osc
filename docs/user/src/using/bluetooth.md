@@ -71,8 +71,10 @@ controller's characteristic.
 
 Holding the button for 5 seconds:
 
-- forgets every bonded host together with the Wi-Fi network;
-- switches every radio back on (the setting `radios`);
+- forgets every bonded host;
+- sets the radio settings back to their defaults (both radios on, no
+  Wi-Fi network), on the Waveshare board also the Ethernet settings
+  (DHCP);
 - restarts. The next host then pairs freely.
 
 Remove the controller from the host's Bluetooth devices too, or it keeps

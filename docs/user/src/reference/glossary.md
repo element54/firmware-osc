@@ -20,8 +20,10 @@ the page that explains it.
   ESP32-C3, GPIO 0 on the ESP32-S3), BOOTSEL on the Pico 2 and Pico 2 W.
   A press is an action at the controller and, on boards with Bluetooth
   LE, opens the pairing window; on boards with radios, held 5 seconds it
-  resets the radio settings and forgets the bonds. Held while the board
-  starts, it starts the chip's own boot loader for flashing instead. The
+  sets the radio settings (on the Waveshare board also the Ethernet
+  settings) back to their defaults, forgets the bonds and restarts. Held
+  while the board starts, it starts the chip's own bootloader for
+  flashing instead. The
   Arduino Due has none. See [the board's button and
   settings](../using/button-and-settings.md).
 

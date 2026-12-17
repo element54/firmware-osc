@@ -71,6 +71,6 @@ The pairing rule of both ports (`osc::ble::Pairing`):
 
 - Just Works, bonded.
 - Allowed only while no host is bonded, or for two minutes after a press of the board's button (counted at the press).
-- Holding the button 5 s forgets bonds and Wi-Fi and sets `radios` back to every radio.
+- Holding the button 5 s sets the settings to their defaults (`Device::reset_settings`: `radios` back to every radio, no Wi-Fi network, and on the Waveshare board the Ethernet settings), forgets bonds and restarts.
 
 The OSRP specification (section 3.2) asks for this rule, with a pairing window of at most two minutes opened at the device and bonds cleared only there. Which button and gestures is this firmware's choice (documented in [`docs/user/src/using/bluetooth.md`](../user/src/using/bluetooth.md) and [`button-and-settings.md`](../user/src/using/button-and-settings.md)).

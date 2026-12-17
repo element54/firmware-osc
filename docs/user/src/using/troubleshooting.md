@@ -26,7 +26,7 @@ and fix.
 | **ESP32-C3, ESP32-S3:** OSRP and the serial port are on the chip's own USB port (USB Serial/JTAG). A board whose connector goes to a USB-to-UART bridge, or the bridge's connector on a board with two, shows a port, but OSC does not speak there. | Use the chip's own port ([ESP32-C3 and ESP32-S3](../getting-started/esp32.md#1-what-you-need)). |
 | **Arduino Due:** OSRP is on the **native** USB port only; the programming port is for flashing ([Arduino Due](../getting-started/arduino-due.md#the-two-usb-ports)). The native port is gone while the Due restarts, and for good when the firmware was lost (below). | Use the native port; flash the Due again if its firmware was lost. |
 | **Pico 2, Pico 2 W:** a board held in BOOTSEL mode shows a drive, not a serial port. | Unplug it and plug it in without BOOTSEL. |
-| **Port opened at 1200 baud:** on the Due and the Pico that is the signal for the boot loader. The Pico restarts into it; the Due loses its firmware until it is flashed again. | Open the port at any other baud rate. |
+| **Port opened at 1200 baud:** on the Due and the Pico that is the signal for the bootloader. The Pico restarts into it; the Due loses its firmware until it is flashed again. | Open the port at any other baud rate. |
 
 ### esptool cannot connect to an ESP32
 

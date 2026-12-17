@@ -59,7 +59,7 @@ Flashing goes through the **programming port** with bossac, from
 the Arduino IDE's support for the Due. It takes two steps:
 
 1. Opening the port at 1200 baud makes the board erase the chip and wait
-   in its boot loader.
+   in its ROM bootloader.
 2. bossac writes the image into the first flash bank and sets the chip
    to boot from flash.
 

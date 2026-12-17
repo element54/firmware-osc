@@ -6,9 +6,10 @@ settings.
 
 | Board | Button | Press | Hold 5 seconds |
 | --- | --- | --- | --- |
-| ESP32-C3 | BOOT (GPIO 9) | pairing window, action at the controller | resets radio and Ethernet settings, forgets the bonds, restarts |
-| ESP32-S3 | BOOT (GPIO 0) | pairing window, action at the controller | resets radio and Ethernet settings, forgets the bonds, restarts |
-| Pico 2 W | BOOTSEL | pairing window, action at the controller | forgets the Wi-Fi network and the bonds, radios on, restarts |
+| ESP32-C3 | BOOT (GPIO 9) | pairing window, action at the controller | radio settings to their defaults, forgets the bonds, restarts |
+| ESP32-S3 | BOOT (GPIO 0) | pairing window, action at the controller | radio settings to their defaults, forgets the bonds, restarts |
+| Waveshare ESP32-S3-ETH-8DI-8RO | BOOT (GPIO 0) | pairing window, action at the controller | radio and Ethernet settings to their defaults, forgets the bonds, restarts |
+| Pico 2 W | BOOTSEL | pairing window, action at the controller | radio settings to their defaults, forgets the bonds, restarts |
 | Pico 2 | BOOTSEL | action at the controller | — |
 
 ## ESP32-C3 and ESP32-S3: the BOOT button
@@ -33,7 +34,7 @@ out, then the controller restarts:
 - the radio settings go back to their defaults: both radios on, no Wi-Fi
   network, so the setup access point opens (unless the controller has an
   address over Ethernet);
-- the Ethernet settings too (DHCP);
+- on the Waveshare board the Ethernet settings too (DHCP);
 - every Bluetooth bond is forgotten.
 
 The own operation's configuration and the name stay.
@@ -73,5 +74,5 @@ The Pico 2 has no settings.
   ([own operation](../using/own-operation.md)). On the Pico 2 W it also
   lets a Bluetooth host pair for two minutes.
 - **BOOTSEL, held 5 seconds (Pico 2 W):** the press is counted already.
-  It forgets the Wi-Fi network, switches every radio on again
-  (`radios`), forgets the Bluetooth bonds and restarts.
+  It sets the radio settings back to their defaults (both radios on, no
+  Wi-Fi network), forgets the Bluetooth bonds and restarts.
