@@ -14,7 +14,13 @@ The user handbook is an mdBook in `docs/user/` (`book.toml`, pages in `src/`, `S
 
 ## Where the internals are described
 
-How the code works is described per area in `docs/development/` (for people and for Claude; `README.md` there is the index).
+How the code works is described per area in `docs/development/` (for people and for Claude; `README.md` there is the index). Five guides walk people through the work around the code:
+
+- `docs/development/getting-started.md`: the tools, the clone with its submodule, the first host build and tests, the simulator.
+- `docs/development/building.md`: building and flashing each port from source (ESP-IDF, PlatformIO), consoles, flash layouts, the Waveshare build and the Due's `due_update`.
+- `docs/development/testing.md`: the host tests against the OSRP test vectors, how they and the simulator are built, what CI runs.
+- `docs/development/releasing.md`: `VERSION`, the tag, the release workflow and its files, the changelog and the handbook online.
+- `docs/development/adding-a-port.md`: a new board in an existing port, a new port, and the docs a board needs.
 
 The areas:
 

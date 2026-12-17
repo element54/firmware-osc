@@ -1,5 +1,7 @@
 # Tests on the host
 
+The core is built test-first on the host: it has no hardware code, so its behaviour is tested there, against the test vectors of the OSRP specification. Only the glue of ESP-IDF, Arduino and Arduino-Pico in the ports is tried on a board. This page has the host tests, [the OSRP test vectors](#the-osrp-test-vectors), [how the tests and the simulator are built](#how-the-host-tests-and-the-simulator-are-built), [what CI runs](#what-ci-runs) and [trying a board](#trying-a-board).
+
 Needs CMake and a C++17 compiler. The test vectors come from the
 [OSRP specification](https://github.com/element54/osrp), a Git submodule at
 `osrp/`: clone with `--recurse-submodules`, or run
@@ -29,3 +31,36 @@ The simulator `osc_sim`, built with the tests, is described in the handbook: [Si
 ## How the host tests and the simulator are built
 
 `host/` builds the core on the host with CMake (`add_subdirectory` of `lib/osc-core`): its tests against the test vectors (no test framework but its own `check.hpp`; fake pins, storage and updater shared with the simulator in `fakes/osc/fakes.hpp`; `tests/device_access.hpp` reaches the device's privates for tests) and `osc_sim`, the core on TCP with simulated pins (Unix only). `tests/session_test.cpp` plays every conversation of `test-vectors/sessions` meant for devices to the core with every directive of the vectors' README and their time model (steps of 1 ms with `poll`, `@at`; connections by name over serial, TCP and Bluetooth LE with `@connect`, `@disconnect`, `@vanish` and `@closed`; `@device`, `@pin`, `@power-on`, `@edge` as an edge, `@out` and `@own` checked on the fake pins, `@act`, `@setting`, `@change`, `@flash`, `@keep`, `@restart`, `@taken`, `@silence`, `@use`, `@end`; an image on a `MemoryUpdater`; ERR texts, `WAIT` lines and the vectors' ticks not compared) and checks every line it sends on each connection, the first line of each response within 1 s and a tick at least every 250 ms; `-DOSRP_VECTORS_DIR=<folder>` tests against another checkout of the vectors, e.g. changes to the specification not yet in the submodule. `tests/device_test.cpp` covers what the vectors do not reach (the own operation, `Start`, requests, flash work, lost edges, takeover, settings ports). `tests/data/sha256.txt` has SHA-256 cases checked with Python. `osc_sim` keeps two TCP connections, a serial link on stdin (lines beginning with `C` or `A`, the checksum added; `b` presses the board's button), the radio settings (with `RadioSettingsPort`), the own operation and an updater in memory.
+
+## The OSRP test vectors
+
+The vectors are in the submodule `osrp/test-vectors/` ([README](../../osrp/test-vectors/README.md)), MIT like the specification. Where a vector disagrees with the specification, the vector is wrong. The host tests read them from there (`OSRP_VECTORS_DIR` in `host/CMakeLists.txt`):
+
+- `crc.tsv`: texts and their CRC-16/CCITT-FALSE checksums.
+- `lines.tsv`: lines that must be read, with their parts, and lines that must be dropped, with the reason.
+- `sessions/`: whole conversations between a host and a device, one per file; the format, the directives and the time model are in [its README](../../osrp/test-vectors/sessions/README.md). `tests/session_test.cpp` plays those meant for devices.
+
+A protocol change is made in the specification first, with its vectors ([core.md](core.md#the-osrp-specification)). To test the core against vectors not yet in the submodule, point the build at another checkout:
+
+```sh
+cmake -S host -B build/osc-host -DOSRP_VECTORS_DIR=$HOME/src/osrp/test-vectors   # a checkout of the specification
+cmake --build build/osc-host
+ctest --test-dir build/osc-host --output-on-failure
+```
+
+## What CI runs
+
+`.github/workflows/ci.yml` runs on every push to a branch and every pull request; for a version tag the release workflow calls it instead, once ([releasing.md](releasing.md)). Its jobs:
+
+| Job | What it does |
+| --- | --- |
+| `host` | Builds the core, its tests and the simulator and runs `ctest`, as [above](#tests-on-the-host). |
+| `handbook` | Builds the handbook with mdBook 0.5.4 and checks the links of the docs with lychee 0.24.2 (`lychee.toml`), as in [getting-started.md](getting-started.md#the-handbook-and-the-link-check). |
+| `firmware-esp32` | Builds the ESP32 firmware in Espressif's `espressif/idf` image (ESP-IDF 6.1.1): ESP32-C3, ESP32-S3 and the Waveshare board, each with `merge-bin`. |
+| `firmware-platformio` | Builds the PlatformIO firmware with PlatformIO 6.2.0: the Due's `due` and `due_update`, the Pico's `pico2` and `pico2w`. |
+
+Each firmware build keeps its files as an artifact (`osc-<board>`), which the release takes; a missing file fails the job. How to build the same by hand is in [building.md](building.md). The workflow's actions are pinned by commit SHA, and Dependabot (`.github/dependabot.yml`) updates them monthly.
+
+## Trying a board
+
+CI builds the firmware but runs none of it. What the host tests cannot reach, the SDK glue of each port, is tried by hand on a board: flash it ([building.md](building.md)), connect a host over each transport the board has, and follow the handbook's pages for the board. The handbook keeps how far each board is tested: [How far each board is tested](../user/src/reference/status.md); what is still to be proven on the Arduino Due is listed in [Firmware update and rollback](../user/src/using/update.md) and [Troubleshooting](../user/src/using/troubleshooting.md).
