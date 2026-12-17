@@ -1,0 +1,23 @@
+# The user handbook. Build with `mdbook build docs/user` (mdBook 0.5.4); the
+# output goes to docs/user/book/ (git-ignored). Nothing is loaded from
+# elsewhere: fonts and search are local, MathJax and the Rust playground are
+# off.
+
+[book]
+title = "OSC Handbook"
+authors = ["The OSC contributors"]
+language = "en"
+src = "src"
+
+[build]
+create-missing = false
+
+[output.html]
+mathjax-support = false
+git-repository-url = "https://github.com/element54/firmware-osc"
+
+[output.html.playground]
+runnable = false
+
+[output.html.search]
+enable = true

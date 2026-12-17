@@ -1,0 +1,17 @@
+# The link check of the docs with lychee (0.24), from the repository root,
+# after `mdbook build docs/user`:
+#
+#   lychee '*.md' 'docs/**/*.md' 'ports/*/*/README.md' 'docs/user/book/**/*.html'
+#
+# Only the built handbook's HTML, not its CSS, whose data: URIs lychee takes
+# for links.
+
+# Links between the files and their anchors only. Links to other sites are
+# not followed: they break without anything changing here.
+offline = true
+include_fragments = "anchor-only"
+no_progress = true
+
+# 404.html of the handbook has `<base href="/">`: root-relative links are
+# resolved in the built book.
+root_dir = "docs/user/book"

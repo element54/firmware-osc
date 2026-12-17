@@ -7,3 +7,6 @@
 /ports/espressif/esp32/.cache/
 /ports/arduino/due/.pio/
 /ports/raspberrypi/pico2/.pio/
+
+# User handbook (mdBook output)
+/docs/user/book/
