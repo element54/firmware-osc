@@ -9,7 +9,7 @@ free practice without a computer, with the same buttons that stop a race.
 
 Every time a host configures the controller (OSRP `CFG END`), the
 controller stores that configuration in its flash. Without a host it
-runs the stored configuration as follows:
+runs the stored configuration:
 
 - **Track power.** Every output of the configuration is track power,
   except those the host marked `chaos=0` (lamps, such as start lights):
@@ -34,19 +34,26 @@ When it does this:
 | A host's configuration was ended at the controller (below) | off, until a chaos button is pressed |
 | Never configured (new, or the flash was erased) | nothing is driven at all |
 
-On ESP32 boards the reset (EN) button counts as switching on: the chip
-reports a reset from that pin as a power-on reset and cannot tell the two
-apart, so the track power comes on after it. The Pico 2 and the Due tell
-their reset button apart from power-up.
+> **Note:** On ESP32 boards the reset (EN) button counts as switching on:
+> the chip reports a reset from that pin as a power-on reset and cannot
+> tell the two apart, so the track power comes on after it. The Pico 2
+> and the Due tell their reset button apart from power-up.
 
 ## A host and the own operation
 
+### When the host takes over
+
 A host takes over as soon as its configuration comes into force
-(`CFG END`): from then on the outputs do what the host says, and the
-chaos buttons only switch the power off, as OSRP says; switching it on
-again is the host's. `HELLO` alone changes nothing: a host that only
-looks at the controller leaves the own operation running, and reports
-`cfg=none`.
+(`CFG END`):
+
+- the outputs do what the host says;
+- the chaos buttons only switch the power off, as OSRP says; switching
+  it on again is the host's.
+
+`HELLO` alone changes nothing: a host that only looks at the controller
+leaves the own operation running, and reports `cfg=none`.
+
+### When the host's configuration ends
 
 The host's configuration ends, and the own operation comes back with
 the track power off:
@@ -59,9 +66,11 @@ the track power off:
   held on to reset the settings. The press that ends it switches nothing
   on; the next press on a chaos button does.
 
-A host whose connection broke does not end its configuration: the
-outputs stay as they were until it comes back, a chaos button is
-pressed or the controller restarts.
+> **Note:** A host whose connection broke does not end its
+> configuration: the outputs stay as they were until it comes back, a
+> chaos button is pressed or the controller restarts.
+
+### The stored configuration
 
 The configuration stored is always the latest one a host put in force,
 so the own operation uses the same pins and buttons as the last race.
@@ -70,13 +79,15 @@ from then on.
 
 ## Wiring
 
-Since the track power comes on by itself at power-up, wire the track so
-that this is safe: with at least one chaos button within reach, and
-outputs that hold the power off while the controller does not drive them
-(e.g. a resistor that holds a relay off), since a pin the controller
-lets go of is an input without pull. Mark lamps and other outputs that
-must not switch with the track power as `chaos=0` in the track's
-configuration.
+> **Warning:** The track power comes on by itself at power-up. Wire the
+> track so that this is safe.
+
+- Keep at least one chaos button within reach.
+- Use outputs that hold the power off while the controller does not
+  drive them (e.g. a resistor that holds a relay off), since a pin the
+  controller lets go of is an input without pull.
+- Mark lamps and other outputs that must not switch with the track power
+  as `chaos=0` in the track's configuration.
 
 How each board tells a power-up from another start:
 
@@ -86,6 +97,7 @@ How each board tells a power-up from another start:
 | Raspberry Pi Pico 2 and Pico 2 W | the Arduino-Pico core's reset reason "power-on" |
 | Arduino Due | the reset controller's "general reset" (the supply came on) |
 
-A USB cable that powers the board counts as switching it on. Flashing
-new firmware by cable erases the stored configuration on the Arduino Due
-(bossac erases the whole flash); on the ESP32 and the Pico it stays.
+- A USB cable that powers the board counts as switching it on.
+- Flashing new firmware by cable erases the stored configuration on the
+  Arduino Due (bossac erases the whole flash); on the ESP32 and the Pico
+  it stays.
