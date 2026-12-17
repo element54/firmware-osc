@@ -58,7 +58,8 @@ constexpr uint32_t kDrainUs = 50'000;
 /// control lines (DTR low) while at 1200 baud: this looks at the state, so
 /// it also reacts when the host sets 1200 baud while DTR is low already,
 /// and does not wait the core's 250 ms in which the host may change its
-/// mind. Either way a host must not use 1200 baud (README).
+/// mind. Either way a host must not use 1200 baud (the handbook,
+/// docs/user/src/getting-started/arduino-due.md).
 bool bootloader_touch() {
   return SerialUSB.baud() == 1200 && !SerialUSB.dtr();
 }

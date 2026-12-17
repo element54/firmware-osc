@@ -11,7 +11,7 @@ namespace osc {
 
 namespace {
 
-/// The setup access point's own address (docs/wifi.md).
+/// The setup access point's own address (docs/user/src/using/wifi.md).
 constexpr uint32_t kAccessPoint = 0xC0A80401;
 
 /// A netmask of /8 to /30.

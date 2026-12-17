@@ -1,9 +1,10 @@
 # Third-party code in the firmware images
 
-OSC's own code is under the [MIT License](LICENSE). A firmware image built
+<!-- ANCHOR: body -->
+OSC's own code is under the [MIT License](https://github.com/element54/firmware-osc/blob/main/LICENSE). A firmware image built
 from it also contains code of others, linked in from the SDK or core of its
 board. This file lists it per board, with its licence; the licence texts are
-in [`licenses/`](licenses/). Every release carries this file and
+in [`licenses/`](https://github.com/element54/firmware-osc/tree/main/licenses). Every release carries this file and
 `osc-<version>-licenses.zip` (this file, `LICENSE` and `licenses/`) beside
 the images.
 
@@ -132,3 +133,4 @@ Robotics for a commercial licence then. The Pico 2 image contains neither.
 - **Mbed TLS** is used under Apache-2.0, of its two licences.
 - **GPL.** No code under the GPL is in any image apart from GCC's runtime
   libraries, whose exception puts no conditions on the image.
+<!-- ANCHOR_END: body -->
