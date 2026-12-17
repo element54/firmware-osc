@@ -50,16 +50,9 @@ ctest --test-dir build/osc-host --output-on-failure
 
 ## What CI runs
 
-`.github/workflows/ci.yml` runs on every push to a branch and every pull request; for a version tag the release workflow calls it instead, once ([releasing.md](releasing.md)). Its jobs:
+`.github/workflows/ci.yml` runs on every push to a branch and every pull request, and is called by the release workflow (`workflow_call`; a version tag gets its CI there, not twice): the host tests (job `host`), the handbook built and its links checked (job `handbook`: mdBook 0.5.4 and lychee 0.24.2, the same versions as `pages.yml`), the ESP32 firmware built in the `espressif/idf` image (job `firmware-esp32`, a matrix of ESP32-C3, ESP32-S3 and one entry per board; `idf.py … build merge-bin`, so `merged-binary.bin` too) and the PlatformIO firmware (job `firmware-platformio`, a matrix of the Due's `due` and `due_update` and the Pico's `pico2` and `pico2w`; for the Pico `firmware.uf2`, `install.uf2` and `update.bin` too), binaries kept as artifacts (one per matrix entry, a missing file failing the upload); it runs with `contents: read` only, a new push to a pull request cancels the run still going there (pushes never cancel or wait for one another; the concurrency group starts with a fixed `ci-`, since `github.workflow` in a called workflow is the caller's name); its actions are pinned by commit SHA (the image by digest, PlatformIO by exact version) and Dependabot (`.github/dependabot.yml`) updates the actions monthly in one grouped PR.
 
-| Job | What it does |
-| --- | --- |
-| `host` | Builds the core, its tests and the simulator and runs `ctest`, as [above](#tests-on-the-host). |
-| `handbook` | Builds the handbook with mdBook 0.5.4 and checks the links of the docs with lychee 0.24.2 (`lychee.toml`), as in [getting-started.md](getting-started.md#the-handbook-and-the-link-check). |
-| `firmware-esp32` | Builds the ESP32 firmware in Espressif's `espressif/idf` image (ESP-IDF 6.1.1): ESP32-C3, ESP32-S3 and the Waveshare board, each with `merge-bin`. |
-| `firmware-platformio` | Builds the PlatformIO firmware with PlatformIO 6.2.0: the Due's `due` and `due_update`, the Pico's `pico2` and `pico2w`. |
-
-Each firmware build keeps its files as an artifact (`osc-<board>`), which the release takes; a missing file fails the job. How to build the same by hand is in [building.md](building.md). The workflow's actions are pinned by commit SHA, and Dependabot (`.github/dependabot.yml`) updates them monthly.
+How to build the same by hand is in [building.md](building.md); the release takes the artifacts ([releasing.md](releasing.md#what-the-release-workflow-does)).
 
 ## Trying a board
 

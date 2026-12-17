@@ -98,6 +98,8 @@ Flash writes stop both cores and every interrupt for a moment: input
 edges meanwhile are missed, so the controller reads its inputs again
 after each write. The watchdog (1 s) restarts the board if it hangs.
 
+A board without the A/B partition table gets `.pio/build/<env>/install.uf2` once (BOOTSEL drive); `update.bin` is the image a host sends with `UPDATE` (`firmware.bin`/`firmware.uf2` are for flashing by hand).
+
 ### Flash layout
 
 The flash (4 MB): the partition table at 0 (8 KB), partition A from

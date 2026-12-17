@@ -54,7 +54,7 @@ lychee '*.md' 'docs/**/*.md' 'ports/*/*/README.md' 'docs/user/book/**/*.html'   
 tools/pages.sh build dev <out-dir>   # the online handbook of dev/, as GitHub Pages gets it (or vX.Y.Z: vX.Y/ and latest/)
 ```
 
-`.github/workflows/pages.yml` publishes the handbook on GitHub Pages (https://element54.github.io/firmware-osc/, branch `gh-pages`, one commit pushed with `--force-with-lease`) through `tools/pages.sh`: every push to `main` as `dev/` (with the notice of the development version, `docs/user/online/dev-notice.js`), every release, called by `release.yml` after publishing, as `vX.Y/` and, unless it is a pre-release, `latest/`, which never goes back to an older version; the root leads to `latest/`, or to `dev/` while there is no release.
+How CI builds and tests is in `docs/development/testing.md`, how a release gets out (workflows, changelog, the handbook on GitHub Pages) in `docs/development/releasing.md`.
 
 Firmware: ESP-IDF 6.1, installed under `/opt/esp-idf` on the development machine:
 
@@ -81,21 +81,13 @@ pio run                      # build both environments
 pio run -e pico2w -t upload  # flash over USB, or copy .pio/build/<env>/firmware.uf2 in BOOTSEL mode
 ```
 
-A board without the A/B partition table gets `.pio/build/<env>/install.uf2` once (BOOTSEL drive); `update.bin` is the image a host sends with `UPDATE` (`firmware.bin`/`firmware.uf2` are for flashing by hand).
-
-`.github/workflows/ci.yml` runs on every push to a branch and every pull request, and is called by the release workflow (`workflow_call`; a version tag gets its CI there, not twice): the host tests (job `host`), the handbook built and its links checked (job `handbook`: mdBook 0.5.4 and lychee 0.24.2, the same versions as `pages.yml`), the ESP32 firmware built in the `espressif/idf` image (job `firmware-esp32`, a matrix of ESP32-C3, ESP32-S3 and one entry per board; `idf.py … build merge-bin`, so `merged-binary.bin` too) and the PlatformIO firmware (job `firmware-platformio`, a matrix of the Due's `due` and `due_update` and the Pico's `pico2` and `pico2w`; for the Pico `firmware.uf2`, `install.uf2` and `update.bin` too), binaries kept as artifacts (one per matrix entry, a missing file failing the upload); it runs with `contents: read` only, a new push to a pull request cancels the run still going there (pushes never cancel or wait for one another; the concurrency group starts with a fixed `ci-`, since `github.workflow` in a called workflow is the caller's name); its actions are pinned by commit SHA (the image by digest, PlatformIO by exact version) and Dependabot (`.github/dependabot.yml`) updates the actions monthly in one grouped PR.
-
-`.github/workflows/release.yml` runs on a pushed tag `v*`: job `version` checks the tag is `v` + `VERSION` (SemVer), job `build` calls `ci.yml` (everything must pass), job `files` downloads its artifacts (`osc-*`, the same run) and names the files to flash `osc-<version>-<board>…` with the board as in `board=` (ESP32 `-full.bin` merged for offset 0, `-update.bin` the app, `-parts.zip` the pieces with `flash_args`; Due `arduino-due.bin`, `arduino-due-update.bin`; Pico `-install.uf2`, `-update.bin`, `.uf2`), adds `THIRD-PARTY.md`, `osc-<version>-licenses.zip` (`THIRD-PARTY.md`, `LICENSE`, `licenses/`) and `SHA256SUMS`, and keeps them as the artifact `release`; job `publish`, only for a pushed tag and the only job with `contents: write`, makes the GitHub release with `gh release create` (the notes are the version's section of `CHANGELOG.md`, cut by `tools/release-notes.sh`; job `version` fails early when the section is missing, a dry run only warns; a prerelease when the tag has a `-`); job `pages` then calls `pages.yml` for the version's handbook. Run by hand (`workflow_dispatch`) it is a dry run: everything but `publish`. An artifact name in `ci.yml` or a file the release takes changes in both workflows together.
-
-Changelog, from the repo root (git-cliff 2.x, `cliff.toml`: Keep a Changelog groups from the Conventional Commits; only `feat`, `fix`, `perf` and breaking changes are listed; the first release gets the summary written in `cliff.toml` instead of its commits, a placeholder until it is rewritten before that release):
+Changelog, from the repo root (git-cliff 2.x, `cliff.toml`):
 
 ```sh
 git-cliff -o CHANGELOG.md                  # regenerate the changelog from the commits; never edit it by hand
 git-cliff --tag vX.Y.Z -o CHANGELOG.md     # before tagging a release: the new commits under that version
 tools/release-notes.sh <version>           # the release notes of a version (e.g. 0.2.0) from CHANGELOG.md, as the release publishes them
 ```
-
-Releases: set `VERSION`, run `git-cliff --tag v<version> -o CHANGELOG.md`, commit both, tag `v<version>` on that commit and push the tag; nothing else publishes. Until the first release the README links the handbook's `dev/`; with the first release switch that link to https://element54.github.io/firmware-osc/latest/. `THIRD-PARTY.md` lists the code of others in each image (checked against ESP-IDF 6.1.1, the pinned components, the Arduino SAM core 1.6.12 and Arduino-Pico 6.0.0) with the texts in `licenses/`: check it again when one of those versions changes or a port links another part of its SDK.
 
 ## Conventions
 
