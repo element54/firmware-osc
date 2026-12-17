@@ -53,7 +53,7 @@ Regions, in pages:
 | `boot2` | – | 1 |
 | `own` | 31 | 28 |
 
-The addresses are in [building.md](building.md#flash-layout-1).
+The addresses are in [building.md](building.md#flash-layout-of-the-due).
 
 ## Firmware update: the build `due_update`
 

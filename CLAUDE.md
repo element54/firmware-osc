@@ -4,9 +4,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-OSC (Open Slot Central) is open firmware for a slot-car track controller that speaks OSRP, the Open Slot Racing Protocol. It is C++17 with ESP-IDF on the ESP32-C3 (the first board) and the ESP32-S3, with PlatformIO and the Arduino core on the Arduino Due, and with PlatformIO and the Arduino-Pico core on the Raspberry Pi Pico 2 and Pico 2 W. Race management software such as SlotPilot (https://github.com/element54/slotpilot) talks to it over USB, TCP (Wi-Fi; Ethernet on the Waveshare board) or Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W). `README.md` is a short overview: what OSC is, the boards in a line each, links to the handbook and the port READMEs, the licence. The user documentation is the handbook in `docs/user/` (below); each port's `ports/<maker>/<port>/README.md` is a short pointer to the handbook and to `docs/development/`; `docs/development/` (plain Markdown, not in the book) has the developer docs: the guides (getting started, building and flashing from source, tests, releases) and how the code works, per area (see "Where the internals are described"). Keep the docs where they belong when changing a port or the core.
+OSC (Open Slot Central) is open firmware for a slot-car track controller that speaks OSRP, the Open Slot Racing Protocol.
 
-The user handbook is an mdBook in `docs/user/` (`book.toml`, pages in `src/`, `SUMMARY.md` the outline), in English, for hobbyists who build a controller from an off-the-shelf board and for firmware developers; wiring is shown as pin tables only. The pages per topic are in `src/using/` (own operation, Wi-Fi, Ethernet, Bluetooth LE, the board's button and settings, firmware update with a section per port, …), the pin tables in `src/boards/`, flashing and the USB connection per board in `src/getting-started/`; `src/reference/licences.md` takes in `THIRD-PARTY.md` with `{{#include}}` between its `ANCHOR` comments, so that file's links are absolute URLs.
+- **Boards and toolchains:** C++17 with ESP-IDF on the ESP32-C3 (the first board) and the ESP32-S3; PlatformIO and the Arduino core on the Arduino Due; PlatformIO and the Arduino-Pico core on the Raspberry Pi Pico 2 and Pico 2 W.
+- **Hosts:** race management software such as SlotPilot (https://github.com/element54/slotpilot) talks to it over USB, TCP (Wi-Fi; Ethernet on the Waveshare board) or Bluetooth LE (ESP32-C3, ESP32-S3, Pico 2 W).
+
+### Docs
+
+Keep the docs where they belong when changing a port or the core:
+
+- `README.md` is a short overview: what OSC is, the boards in a line each, links to the handbook and the port READMEs, the licence.
+- The user documentation is the handbook in `docs/user/` ([below](#the-handbook)).
+- Each port's `ports/<maker>/<port>/README.md` is a short pointer to the handbook and to `docs/development/`.
+- `docs/development/` (plain Markdown, not in the book) has the developer docs: the guides (getting started, building and flashing from source, tests, releases) and how the code works, per area ([Where the internals are described](#where-the-internals-are-described)).
+
+### The handbook
+
+The user handbook is an mdBook in `docs/user/` (`book.toml`, pages in `src/`, `SUMMARY.md` the outline), in English, for hobbyists who build a controller from an off-the-shelf board and for firmware developers; wiring is shown as pin tables only.
+
+- `src/using/`: the pages per topic (own operation, Wi-Fi, Ethernet, Bluetooth LE, the board's button and settings, firmware update with a section per port, …).
+- `src/boards/`: the pin tables.
+- `src/getting-started/`: flashing and the USB connection per board.
+- `src/reference/licences.md` takes in `THIRD-PARTY.md` with `{{#include}}` between its `ANCHOR` comments, so that file's links are absolute URLs.
+
+### Code
 
 - `osrp/` is a Git submodule with the OSRP specification and its test vectors: the only source of truth, against which this firmware and every host are tested. A protocol change is made in the specification first (commit and push in its repository), then the submodule commit is committed here with the firmware change.
 - `lib/osc-core/` is the OSC core: logic shared by ports goes there, test-first, not into a port; it must stay free of any SDK. `host/` has its tests and the simulator `osc_sim`.
@@ -14,7 +35,9 @@ The user handbook is an mdBook in `docs/user/` (`book.toml`, pages in `src/`, `S
 
 ## Where the internals are described
 
-How the code works is described per area in `docs/development/` (for people and for Claude; `README.md` there is the index). Five guides walk people through the work around the code:
+How the code works is described per area in `docs/development/`, for people and for Claude; `README.md` there is the index.
+
+Five guides walk people through the work around the code:
 
 - `docs/development/getting-started.md`: the tools, the clone with its submodule, the first host build and tests, the simulator.
 - `docs/development/building.md`: building and flashing each port from source (ESP-IDF, PlatformIO), consoles, flash layouts, the Waveshare build and the Due's `due_update`.

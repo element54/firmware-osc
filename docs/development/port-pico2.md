@@ -54,7 +54,7 @@ The flash (4 MB) has an RP2350 partition table (`partitions.json`, flashed once 
 - A at 0x2000 and B at 0x1FC000, 2024 KB each, for two firmware images;
 - outside both, the reserved area of 32 KB before Arduino-Pico's EEPROM sector (0x3F7000).
 
-`board_build.filesystem_size = 0`, since Arduino-Pico's OTA stub at the image's start would mount a filesystem beyond the partition. The whole layout is in [building.md](building.md#flash-layout).
+`board_build.filesystem_size = 0`, since Arduino-Pico's OTA stub at the image's start would mount a filesystem beyond the partition. The whole layout is in [building.md](building.md#flash-layout-of-the-pico-2).
 
 The boot ROM maps the running partition to `XIP_BASE`, so everything else (reserved area, other partition) is reached by flash offset through `XIP_NOCACHE_NOALLOC_NOTRANSLATE_BASE` (`flash_storage.hpp`: `reserved_offset`, `flash_read`, `flash_erase`, `flash_program`).
 
