@@ -1,5 +1,8 @@
 # Glossary
 
+The terms this handbook uses, in alphabetical order, each with a link to
+the page that explains it.
+
 **Active connection**
 : The one connection a controller listens to: the one of the newest
   valid `HELLO`, over USB, TCP or Bluetooth LE. On any other connection
