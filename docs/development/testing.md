@@ -86,7 +86,7 @@ ctest --test-dir build/osc-host --output-on-failure
 | Job | What it does |
 | --- | --- |
 | `host` | The host tests. |
-| `handbook` | The handbook built and its links checked: mdBook 0.5.4 and lychee 0.24.2, the same versions as `pages.yml`. |
+| `handbook` | The handbook built and its links checked (with the submodule, which `docs/development/` links into): mdBook 0.5.4 and lychee 0.24.2, the same versions as `pages.yml`. |
 | `firmware-esp32` | The ESP32 firmware built in the `espressif/idf` image: a matrix of ESP32-C3, ESP32-S3 and one entry per board; `idf.py … build merge-bin`, so `merged-binary.bin` too. |
 | `firmware-platformio` | The PlatformIO firmware: a matrix of the Due's `due` and `due_update` and the Pico's `pico2` and `pico2w`; for the Pico `firmware.uf2`, `install.uf2` and `update.bin` too. |
 
