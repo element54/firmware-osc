@@ -26,3 +26,7 @@
 The core has no hardware code and lives outside the ports, so other
 chips and boards only need the glue: a new board goes into the port of its
 chip where it can, a new port into `ports/`, in a folder of its maker.
+
+## Ports
+
+Ports live in `ports/<maker>/<port>/`, grouped by the maker of the board or chip: `espressif/esp32`, `arduino/due`, `raspberrypi/pico2`. A new board goes into the port of its chip where it can (e.g. a board choice in Kconfig), a new port into its maker's folder.
