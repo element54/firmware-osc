@@ -66,8 +66,9 @@ update_failed`). Boards are `esp32c3`, `esp32s3`, `esp32-s3-8di-8ro`
 The magic's last byte was `02` for the firmware before it spoke the
 simplified OSRP. A host that knows only `02` refuses the images of this
 firmware, since it could not talk to them after the update: move a
-controller to this firmware by cable (each port's README says how), and
-update it over OSRP from then on.
+controller to this firmware by cable (the [getting
+started](../getting-started/choosing-a-board.md) page of its board says
+how), and update it over OSRP from then on.
 
 ## Keeping the new firmware
 
@@ -91,16 +92,17 @@ ended first anyway.
 
 ## ESP32-C3 and ESP32-S3
 
-The [ESP32 port](https://github.com/element54/firmware-osc/blob/main/docs/development/port-esp32.md#firmware-update) uses ESP-IDF's two
-app slots and its bootloader's rollback. The image is `build/osc.bin` of
-an ESP-IDF build of this firmware for the same chip and board (in a
-release `osc-<version>-<board>-update.bin`).
+The ESP32 firmware uses ESP-IDF's two app slots and its bootloader's
+rollback ([the port's internals](https://github.com/element54/firmware-osc/blob/main/docs/development/port-esp32.md#firmware-update)).
+The image to send is a release's `osc-<version>-<board>-update.bin` for
+the same chip and board (`build/osc.bin` of an ESP-IDF build of this
+firmware).
 
 ### In short
 
 Capability `update` (OSRP section 8; [firmware update](#what-the-host-sends)):
-a host sends `build/osc.bin` over USB (not over TCP or Bluetooth LE) in
-blocks of 160 bytes into the app slot the firmware does not run from.
+a host sends the update image over USB (not over TCP or Bluetooth LE)
+in blocks of 160 bytes into the app slot the firmware does not run from.
 `UPDATE APPLY` refuses an image for another chip or board (its image
 mark names the board as `board=` does: `esp32c3`, `esp32s3` or
 `esp32-s3-8di-8ro`) and one ESP-IDF finds broken; otherwise the controller restarts into it. The new firmware
@@ -112,9 +114,9 @@ meanwhile (`UPDATE BEGIN` answers `ERR busy`). `HELLO` says `trial=1`
 while it is on trial, `trial=0` once kept.
 
 A controller running firmware from before the simplified OSRP is moved
-to this firmware by cable (`idf.py flash`, or esptool as in
-[firmware update](#esp32-c3-and-esp32-s3)); the
-settings, the name and the Bluetooth bonds stay.
+to this firmware by cable, with a release's `-parts.zip` as on [ESP32-C3
+and ESP32-S3](../getting-started/esp32.md#3-flash-it); the settings, the
+name and the Bluetooth bonds stay.
 
 ### In detail
 
@@ -129,12 +131,10 @@ image mark is missing or names another board (above, e.g. `esp32c3` or
 `esp32-s3-8di-8ro`), then ESP-IDF checks the image itself (segments,
 checksum, SHA-256, chip revision).
 
-**Rollback.** A new firmware starts on trial and is kept by the rule
-above (a host active over USB, TCP or Bluetooth LE for 60 seconds after
-its `HELLO`), marking itself valid for ESP-IDF's bootloader. Until then
-every reset (power off and on, a crash, the watchdog, the button, the
-setup page) starts the old firmware again, and `UPDATE BEGIN` is refused
-(`ERR busy`: the other slot holds the old firmware). So a firmware that
+**Rollback.** When the new firmware is kept by the rule above (a host
+active over USB, TCP or Bluetooth LE for 60 seconds after its `HELLO`),
+it marks itself valid for ESP-IDF's bootloader. Until then the other
+slot holds the old firmware, which every reset starts again. So a firmware that
 no host can talk to, or that fails soon after, is gone after one power
 cycle. The next host after a rollback gets a debug line naming the
 firmware that was not kept, once. Settings, bonds, the own operation's
@@ -142,15 +142,11 @@ configuration and the name live in NVS, not in the slots: the old
 firmware finds them as the new one left them.
 
 **Once by cable.** The first installation goes by cable: the bootloader,
-the partition table, `otadata` and the app, as `idf.py flash` does:
-
-```sh
-idf.py -p /dev/ttyACM0 flash
-```
-
-or, in the folder of the files of a CI build or of a release's
-`osc-<version>-<board>-parts.zip` unpacked (`flash_args`, `osc.bin`,
-`ota_data_initial.bin`, `bootloader/`, `partition_table/`):
+the partition table, `otadata` and the app ([ESP32-C3 and
+ESP32-S3](../getting-started/esp32.md#3-flash-it); [building from
+source](../reference/building.md) for your own build). In the folder of
+a release's `osc-<version>-<board>-parts.zip` unpacked (`flash_args`,
+`osc.bin`, `ota_data_initial.bin`, `bootloader/`, `partition_table/`):
 
 ```sh
 python -m esptool --chip esp32c3 write-flash @flash_args   # or esp32s3
@@ -164,8 +160,8 @@ not flashed has no second slot and offers no `update`.
 
 ## Raspberry Pi Pico 2 and Pico 2 W
 
-The [Pico port](https://github.com/element54/firmware-osc/blob/main/docs/development/port-pico2.md#firmware-update) uses the RP2350's
-partitions and its boot ROM's "try before you buy":
+The Pico firmware uses the RP2350's partitions and its boot ROM's "try
+before you buy" ([the port's internals](https://github.com/element54/firmware-osc/blob/main/docs/development/port-pico2.md#firmware-update)):
 
 ### In short
 
@@ -195,25 +191,21 @@ partition; the Pico 2 W's firmware is about 560 KB, the Pico 2's about
 
 ### In detail
 
-- **Once per board**, flash `install.uf2` in BOOTSEL mode: it writes a
+- **Once per board**, flash `install.uf2` (a release's
+  `osc-<version>-<board>-install.uf2`) in BOOTSEL mode: it writes a
   partition table with two partitions for firmware, A and B (2024 KB
   each), and the firmware into A. The stored configuration, name, settings
   and Bluetooth bonds stay; they live outside both partitions. Firmware
   flashed without the table runs, but offers no `update`.
-- **The image to send** is `update.bin` of the board's build
-  (`.pio/build/pico2/` or `.pio/build/pico2w/`, the CI artifacts
-  `osc-pico2` and `osc-pico2w`, or a release's
-  `osc-<version>-<board>-update.bin`): `firmware.bin` with its IMAGE_DEF
+- **The image to send** is a release's
+  `osc-<version>-<board>-update.bin` (`update.bin` of the board's build,
+  in `.pio/build/pico2/` or `.pio/build/pico2w/`, or the CI artifacts
+  `osc-pico2` and `osc-pico2w`): `firmware.bin` with its IMAGE_DEF
   flagged "try before you buy". It is the only file of the build that
   carries the flag; `firmware.bin`, `firmware.uf2`, the ELF and
   `install.uf2` do not. `UPDATE APPLY` refuses (`ERR update_failed`) an image without the
   flag, one whose image mark is missing or names another board (`pico2`
-  and `pico2w` are not interchangeable) or no RP2350 Arm image at all. Blocks of 128 bytes,
-  images up to 2024 KB.
-- The image goes into the partition the firmware does not run from.
-  `UPDATE BEGIN` erases that partition's first sector; each further
-  sector is erased when its first block comes (up to 0.4 s for that
-  `DATA`).
+  and `pico2w` are not interchangeable) or no RP2350 Arm image at all.
 - After `UPDATE APPLY` the board restarts into the new image by a flash
   update boot, and the boot ROM starts it on trial. The new firmware
   keeps itself (the boot ROM's explicit buy) when the core keeps it by
@@ -223,11 +215,9 @@ partition; the Pico 2 W's firmware is about 560 KB, the Pico 2's about
   start is the old firmware, which stays in its partition until the new
   one is kept. So after an update, keep a host connected for those 60
   seconds before anything restarts the board.
-- While the running firmware is on trial (not kept yet, `trial=1`),
-  `UPDATE BEGIN` answers `ERR busy`: the other partition holds the
-  firmware to fall back on.
-- Flashing by hand (`pio run -t upload`, which runs `picotool load -x`
-  with `firmware.bin`, or `firmware.uf2` on the BOOTSEL drive) uses the
+- Flashing by hand (a release's `osc-<version>-<board>.uf2`, which is
+  `firmware.uf2`, on the BOOTSEL drive, or, building it yourself,
+  `pio run -t upload`, which runs `picotool load -x` with `firmware.bin`) uses the
   unflagged image: on a board with the table the boot ROM puts it into
   the partition that would not start now and starts it by a flash update
   boot, kept at once, no trial; without the table it goes to the start of
@@ -241,7 +231,7 @@ partition; the Pico 2 W's firmware is about 560 KB, the Pico 2's about
 **Only in the build `due_update`, and not yet tried on a board.** The
 default build `due` has no update and is unchanged by it: linked for
 `0x80000` like any Arduino build, its storage written through the ROM's
-IAP in the original layout. See the
+IAP in the original layout. See
 [the build `due_update` below](#the-build-due_update) and [troubleshooting](troubleshooting.md#getting-a-due-back)
 for flashing it the first time and for getting a Due back with bossac.
 
@@ -274,7 +264,8 @@ for flashing it the first time and for getting a Due back with bossac.
 - The chip itself has no fallback: an image that fails before it gets to
   count its starts (it hangs or crashes at once) leaves the Due stuck in
   it. The SHA-256 and the check of the vector table make that unlikely;
-  the way out is bossac through the programming port (the port's README).
+  the way out is bossac through the programming port ([getting a Due
+  back](troubleshooting.md#getting-a-due-back)).
 
 ### The build `due_update`
 
@@ -282,28 +273,16 @@ for flashing it the first time and for getting a Due back with bossac.
 datasheet and the Arduino core, but has to be proven on a Due first;
 until then keep to the default build for a track.
 
-```sh
-pio run -e due_update                                       # build
-pio run -e due_update -t upload --upload-port /dev/ttyACM0  # flash once, through the programming port
-```
-
-- **Flash it once with bossac** through the programming port. That erases
-  the whole flash (what was stored, too: the host configures again) and
-  writes bank 0. From then on, updates come over OSRP, through the native
-  USB port.
-- The build is linked for address 0, where the chip shows the bank it
-  boots (GPNVM bit 2), so the same image runs from either bank. It takes
-  at most 992 pages (248 KB, `CAP update max=253952`). A plain Arduino
-  build (linked for `0x80000`) is refused as an update, and so is an
-  image without the image mark of `arduino-due`, which both builds carry
-  ([the image mark](#the-image-mark)). Only the
-  board is checked, not the version: an older or the same version is
-  taken too.
-- An update writes the bank the Due does not run from, in blocks of 128
-  bytes, checks the SHA-256, sets GPNVM2 to that bank and resets. The new
-  firmware is on trial until it is kept: at the first line 60 s after the
-  `HELLO` of a host still connected (`KEPT`; the rule of every port).
-  `HELLO` says `trial=1` until then, `trial=0` from then on. Any start
-  after its first one on trial, before it is kept, boots the old firmware
-  again (RESET too). While on trial, `UPDATE BEGIN` answers `ERR busy`.
-  See [keeping the new firmware](#keeping-the-new-firmware).
+- **Flash it once with bossac** through the programming port: the
+  release's `osc-<version>-arduino-due-update.bin` as on [Arduino
+  Due](../getting-started/arduino-due.md#3-flash-it) (building it
+  yourself, the environment `due_update`; [building from
+  source](../reference/building.md)). That erases the whole flash (what
+  was stored, too: the host configures again) and writes bank 0. From
+  then on, updates come over OSRP, through the native USB port, with the
+  same file of a later release.
+- Only the board is checked, not the version: an older or the same
+  version is taken too.
+- `HELLO` says `trial=1` until the new firmware is kept, `trial=0` from
+  then on; a RESET while on trial boots the old firmware too. See
+  [keeping the new firmware](#keeping-the-new-firmware).

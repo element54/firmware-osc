@@ -21,9 +21,9 @@ The network and its password are the OSRP settings `wifi_ssid` and
 change them too (`SET`; they take effect at the next restart). The setup
 page changes them at the device itself, as a button would; it is served
 only while the access point is open, and only to devices that joined it.
-A password is empty (an open network) or 8 to 63 characters. See the
-ports' READMEs ([ESP32](connecting-a-host.md#esp32-c3-and-esp32-s3),
-[Pico 2](button-and-settings.md#raspberry-pi-pico-2-and-pico-2-w)).
+A password is empty (an open network) or 8 to 63 characters. The
+settings of each board: [ESP32](connecting-a-host.md#esp32-c3-and-esp32-s3),
+[Pico 2 W](button-and-settings.md#raspberry-pi-pico-2-and-pico-2-w).
 
 Holding the board's button for 5 seconds forgets the network, and the
 [Bluetooth bonds](bluetooth.md) with it, switches every radio back on
